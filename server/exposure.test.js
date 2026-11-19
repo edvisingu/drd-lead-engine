@@ -140,6 +140,31 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("127.1.2.3 IS loopback (the whole /8)", probe("127.1.2.3") === true);
   }
 
+  section("One bad request cannot take the server down");
+  {
+    // Each of these used to end the process: the async handler threw outside
+    // its own try, and an unhandled rejection exits Node 22. The suite runs
+    // the server in this process, so a regression kills the suite too.
+    for (const bad of ["%", "%zz", "%E0%A4%A"]) {
+      const r = await fetch(base + "/v1/suppressions", { headers: { cookie: "drd_session=" + bad } });
+      ok("a malformed session cookie (" + bad + ") is just not signed in", r.status === 401, r.status);
+    }
+    const pub = await fetch(base + "/u/doesnotexist", { headers: { cookie: "x=1; drd_session=%" } });
+    ok("a malformed cookie on a public route is ignored", pub.status === 404, pub.status);
+
+    // A client that starts a POST body and drops the connection: flaky mobile
+    // networks do this, and so can anyone, on the public unsubscribe route.
+    await new Promise((resolve) => {
+      const s = require("net").connect(srv.address().port, "127.0.0.1", () => {
+        s.write("POST /u/abc HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"a\":");
+        setTimeout(() => { s.destroy(); setTimeout(resolve, 100); }, 50);
+      });
+      s.on("error", () => {});
+    });
+    const after = await get("/v1/readiness");
+    ok("the server still answers after a client aborts mid-body", after.status === 401, after.status);
+  }
+
   if (!hadDecoy) { try { fs.unlinkSync(decoy); } catch (e) {} }
   console.log("\n" + "=".repeat(56));
   if (fail === 0) {

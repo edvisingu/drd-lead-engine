@@ -84,7 +84,13 @@ function readCookie(req, name) {
   const raw = req.headers.cookie || "";
   for (const part of raw.split(";")) {
     const i = part.indexOf("=");
-    if (i > 0 && part.slice(0, i).trim() === name) return decodeURIComponent(part.slice(i + 1).trim());
+    if (i > 0 && part.slice(0, i).trim() === name) {
+      // A malformed value ("%", "%zz") makes decodeURIComponent throw. The
+      // cookie header is attacker-controlled and read before sign-in, so a
+      // throw here was one unauthenticated request away from ending the
+      // process. Unreadable means not signed in.
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch (e) { return null; }
+    }
   }
   return null;
 }
@@ -1201,7 +1207,7 @@ function create(opts) {
     fs.createReadStream(file).pipe(res);
   }
 
-  const server = http.createServer(async (req, res) => {
+  const handle = async (req, res) => {
     const started = Date.now();
     const u = new URL(req.url, "http://localhost");
     const SEC = {
@@ -1321,6 +1327,22 @@ function create(opts) {
       log("ERROR", u.pathname, e.message);
       send(500, { error: "internal_error", message: e.message });
     }
+  };
+
+  /* Backstop. The handler is async, so anything it throws outside its own
+   * try (auth, cookie parsing, URL parsing, body reading) becomes a rejected
+   * Promise, and on Node 22 an unhandled rejection ends the process: one bad
+   * request took the whole server down. Answer 500 instead, and say nothing
+   * about the cause to a caller who may not be signed in. */
+  const server = http.createServer((req, res) => {
+    handle(req, res).catch((e) => {
+      log("ERROR", req.method, req.url && req.url.split("?")[0], (e && e.message) || String(e));
+      if (res.headersSent) { res.destroy(); return; }
+      const payload = JSON.stringify({ error: "internal_error" });
+      res.writeHead(500, { "content-type": "application/json", "content-length": Buffer.byteLength(payload),
+        "cache-control": "no-store", "x-content-type-options": "nosniff" });
+      res.end(payload);
+    });
   });
 
   server.on("close", () => { try { db.close(); } catch (e) {} });
