@@ -1,0 +1,326 @@
+#!/usr/bin/env node
+/* Async transports through the single gate.
+ *
+ *   node server/transport.test.js
+ *
+ * Every other suite drives sending.send() with the synchronous dryrun
+ * transport. The Gmail transport is async. Before this suite existed,
+ * sending.send() read .ok off the un-awaited Promise, so a Gmail draft that
+ * really was created was recorded as FAILED with no thread id (replies could
+ * never be matched to it), the lead advanced to its next step anyway, real
+ * sends were invisible to the daily cap and minimum gap, and a network error
+ * became an unhandled rejection that ends the Node process.
+ *
+ * The cases below use the real transports/gmail.js with node:https stubbed,
+ * so nothing leaves this machine, plus small fakes for timing and failure.
+ */
+"use strict";
+
+const fs = require("fs");
+const os = require("os");
+const path = require("path");
+const https = require("node:https");
+const { EventEmitter } = require("events");
+const { open, id } = require("./db.js");
+const seqs = require("./sequences.js");
+const runner = require("./runner.js");
+const sending = require("./sending.js");
+const gmail = require("./transports/gmail.js");
+
+let pass = 0, fail = 0;
+const failures = [];
+function ok(name, cond, detail) {
+  if (cond) { pass++; console.log("  \x1b[32mPASS\x1b[0m " + name); }
+  else { fail++; failures.push(name); console.log("  \x1b[31mFAIL\x1b[0m " + name + (detail ? " — " + detail : "")); }
+}
+const section = (t) => console.log("\n\x1b[1m" + t + "\x1b[0m");
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// A rejection that escapes would end the process on Node 22. Record it
+// instead, so the suite can say so rather than just dying.
+const unhandled = [];
+process.on("unhandledRejection", (e) => unhandled.push(String((e && e.message) || e)));
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), "drd-transport-"));
+const db = open(path.join(tmp, "t.db"));
+process.env.DRD_PUBLIC_URL = "https://leads.example.invalid";
+const ALWAYS = JSON.stringify({ days: [0, 1, 2, 3, 4, 5, 6], startHour: 0, endHour: 24 });
+const SEQ2 = [
+  { step: 1, subject: "{{company}} player records", body: "Hi {{first_name}},\n\nDr. D" },
+  { step: 2, delayHours: 72, subject: "Re: {{company}} player records", body: "Hi {{first_name}}, following up.\n\nDr. D" },
+];
+
+/* ------------------------------------------------------------ fixtures */
+function mkOrg() {
+  const org = id("org");
+  db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed,legal_name,mailing_address,contact_email) VALUES (?,?,'Growth',5000,0,1,?,1,?,?,?)")
+    .run(org, "T", Date.now(), "T Inc.", "1 St, Toronto ON", "c@example.invalid");
+  db.prepare("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES (?,?,'P',1,?)")
+    .run("prj_" + org, org, Date.now());
+  return org;
+}
+function mkMailbox(org, provider, over) {
+  const o = over || {};
+  const mid = id("mb");
+  db.prepare("INSERT INTO mailboxes (id,org_id,address,display_name,provider,daily_cap,min_gap_seconds,timezone,status,created_at) VALUES (?,?,?,?,?,?,?,'UTC','Active',?)")
+    .run(mid, org, mid + "@drdsports.com", "Dr. D", provider,
+      o.daily_cap === undefined ? 500 : o.daily_cap, o.min_gap_seconds || 0, Date.now());
+  return mid;
+}
+function mkContact(org, email) {
+  const co = id("co");
+  db.prepare("INSERT INTO companies (id,name,domain,industry,sub,city,region,country,size,origin) VALUES (?,?,?,?,?,?,?,?,?,'import')")
+    .run(co, "Northgate SC", email.split("@")[1], "Sports Club", "Soccer Club", "Oshawa", "Ontario", "Canada", 64);
+  const ct = id("ct");
+  db.prepare("INSERT INTO contacts (id,company_id,name,title,email,origin) VALUES (?,?,?,?,?,'import')")
+    .run(ct, co, "Jane Coach", "Club Director", email);
+  db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,'drdsports','implied_publication',?,?,?,1,?,?,NULL,?)")
+    .run(id("cs"), ct, org, "https://club.example/staff", "evidence/s.png", "Website pitch", Date.now(), "test", Date.now());
+  return ct;
+}
+function mkCampaign(org) {
+  const cid = id("cmp");
+  db.prepare("INSERT INTO campaigns (id,project_id,name,goal,tone,status,autopilot,budget,sequence_json,created_at,brand_id,send_window_json) VALUES (?,?,?,?,?,'Active',0,0,?,?,'drdsports',?)")
+    .run(cid, "prj_" + org, "C " + cid, "Book a call", "direct", JSON.stringify(SEQ2), Date.now(), ALWAYS);
+  return cid;
+}
+const sendRow = (sid) => db.prepare("SELECT * FROM sends WHERE id=?").get(sid);
+const leadOf = (cid, ct) => db.prepare("SELECT * FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(cid, ct);
+const step2Jobs = (cid, ct) => db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ? AND payload_json LIKE ? AND payload_json LIKE '%\"step\":2%'")
+  .get("%" + cid + "%", "%" + ct + "%").n;
+const alertsOf = (org, kind) => db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind=?").get(org, kind).n;
+
+/* A stand-in for Google's two endpoints, installed on node:https so the real
+ * transports/gmail.js runs end to end with nothing leaving the machine. */
+const google = { calls: [], draftStatus: 200, failNetwork: false };
+const realRequest = https.request;
+function fakeRequest(opts, onResponse) {
+  const req = new EventEmitter();
+  let body = "";
+  req.write = (c) => { body += c; };
+  req.destroy = (e) => req.emit("error", e);
+  req.end = () => {
+    setTimeout(() => {   // a real round trip yields to the event loop
+      google.calls.push({ host: opts.host, path: opts.path, body });
+      if (google.failNetwork && opts.host === "gmail.googleapis.com") {
+        req.emit("error", new Error("socket hang up")); return;
+      }
+      let status = 200, json;
+      if (opts.host === "oauth2.googleapis.com") json = { access_token: "at-test", expires_in: 3600 };
+      else if (/\/drafts$/.test(opts.path)) {
+        status = google.draftStatus;
+        json = status === 200 ? { id: "r-draft-1", message: { id: "m-1", threadId: "t-thread-1" } }
+          : { error: { message: "Insufficient Permission: scope" } };
+      } else json = { id: "m-sent-1", threadId: "t-thread-2" };
+      const res = new EventEmitter();
+      res.statusCode = status;
+      onResponse(res);
+      res.emit("data", Buffer.from(JSON.stringify(json)));
+      res.emit("end");
+    }, 5);
+  };
+  return req;
+}
+
+seqs.registerJobs(runner);
+
+(async () => {
+https.request = fakeRequest;
+try {
+
+section("The real Gmail draft transport, through a sequence step");
+{
+  const org = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({
+    mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-draft" }));
+  mkMailbox(org, "gmail-draft");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "director@northgate.example");
+  ok("contact enrolled", seqs.enrol(db, org, cid, [ct]).enrolled === 1);
+
+  const res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 });
+  ok("the step reports a draft", res.decision === "drafted", JSON.stringify(res));
+  ok("Google was asked to create a draft",
+    google.calls.some((c) => c.host === "gmail.googleapis.com" && /\/drafts$/.test(c.path)));
+  const row = sendRow(res.sendId);
+  ok("the row is DRAFTED, not FAILED", row && row.state === "DRAFTED", row && row.state + " " + row.error);
+  ok("the Gmail thread id is stored, so a reply can be matched",
+    row && row.provider_thread_id === "t-thread-1", row && row.provider_thread_id);
+  ok("the RFC Message-ID is stored", row && /^<.+@.+>$/.test(row.rfc_message_id || ""), row && row.rfc_message_id);
+  ok("no send_failed alert was raised", alertsOf(org, "send_failed") === 0);
+  ok("the lead advanced to step 1", leadOf(cid, ct).step === 1);
+  ok("step 2 was queued", step2Jobs(cid, ct) === 1);
+}
+
+section("The real Gmail send transport: sent mail counts against the cap");
+{
+  const org = mkOrg();
+  sending.registerTransport("gmail-send", gmail.createTransport({
+    mode: "send", clientId: "cid", clientSecret: "csec", refreshToken: "rt-send" }));
+  const mb = mkMailbox(org, "gmail-send", { daily_cap: 1 });
+  const a = mkContact(org, "a@sendco.example");
+  const b = mkContact(org, "b@sendco.example");
+
+  const r1 = await sending.send(db, org, { contactId: a, subject: "s", body: "b", brandId: "drdsports" });
+  ok("the message is recorded SENT", r1.state === "SENT", JSON.stringify(r1));
+  ok("the provider's ids are returned", r1.messageId === "m-sent-1" && r1.threadId === "t-thread-2");
+  ok("the daily cap sees it", sending.countSentToday(db, mb) === 1, "used=" + sending.countSentToday(db, mb));
+  const r2 = await sending.send(db, org, { contactId: b, subject: "s", body: "b", brandId: "drdsports" });
+  ok("the next message is refused at the cap", r2.state === "SKIPPED" && r2.skip_reason === "all_mailboxes_at_cap",
+    JSON.stringify(r2));
+}
+
+section("A Gmail refusal is FAILED, keeps its reason, and stops the lead");
+{
+  const org = mkOrg();
+  google.draftStatus = 403;
+  sending.registerTransport("gmail-draft", gmail.createTransport({
+    mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-403" }));
+  mkMailbox(org, "gmail-draft");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "scope@noscope.example");
+  seqs.enrol(db, org, cid, [ct]);
+  const before = db.prepare("SELECT sent FROM campaigns WHERE id=?").get(cid).sent;
+
+  const res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 });
+  google.draftStatus = 200;
+  ok("the step reports a failure", res.decision === "failed", JSON.stringify(res));
+  const row = sendRow(res.sendId);
+  ok("the row is FAILED", row && row.state === "FAILED");
+  ok("Google's reason is kept, not 'unknown'", row && /gmail_403/.test(row.error || "") && /scope/.test(row.error),
+    row && row.error);
+  ok("a send_failed alert was raised", alertsOf(org, "send_failed") === 1);
+  const lead = leadOf(cid, ct);
+  ok("the lead is Blocked with reason send_failed", lead.status === "Blocked" && lead.exit_reason === "send_failed",
+    lead.status + "/" + lead.exit_reason);
+  ok("the lead did not advance", !lead.step);
+  ok("no step 2 was queued", step2Jobs(cid, ct) === 0);
+  ok("campaigns.sent did not move",
+    db.prepare("SELECT sent FROM campaigns WHERE id=?").get(cid).sent === before);
+}
+
+section("Missing credentials: the real transport's own error is recorded");
+{
+  const org = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({
+    mode: "draft", credentialEnv: "DRD_TEST_NOT_SET_REFRESH", clientId: "cid", clientSecret: "csec" }));
+  mkMailbox(org, "gmail-draft");
+  const ct = mkContact(org, "nocreds@club.example");
+  const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
+  ok("FAILED", r.state === "FAILED");
+  ok("the error names the missing variable", /DRD_TEST_NOT_SET_REFRESH/.test(r.error || ""), r.error);
+}
+
+section("A network error is caught, not a process crash");
+{
+  const org = mkOrg();
+  google.failNetwork = true;
+  sending.registerTransport("gmail-draft", gmail.createTransport({
+    mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-net" }));
+  mkMailbox(org, "gmail-draft");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "net@club.example");
+  seqs.enrol(db, org, cid, [ct]);
+  let threw = null, res = null;
+  try { res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 }); } catch (e) { threw = e; }
+  await sleep(20);
+  google.failNetwork = false;
+  ok("runStep did not throw", !threw, threw && threw.message);
+  ok("no unhandled rejection escaped", unhandled.length === 0, JSON.stringify(unhandled));
+  ok("the row is FAILED with the network error",
+    res && sendRow(res.sendId).state === "FAILED" && /socket hang up/.test(sendRow(res.sendId).error || ""),
+    res && JSON.stringify(sendRow(res.sendId)));
+  ok("the lead is Blocked, not advanced", leadOf(cid, ct).status === "Blocked" && step2Jobs(cid, ct) === 0);
+}
+
+section("Through the job runner: the handler's result is awaited");
+{
+  const org = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({
+    mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-runner" }));
+  mkMailbox(org, "gmail-draft");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "runner@club.example");
+  seqs.enrol(db, org, cid, [ct]);
+  const out = await runner.drain(db, { batchSize: 50 });
+  const mine = out.results.find((j) => j.result && j.result.sendId &&
+    db.prepare("SELECT contact_id FROM sends WHERE id=?").get(j.result.sendId).contact_id === ct);
+  ok("the step job finished DONE", mine && mine.state === "DONE", JSON.stringify(out).slice(0, 200));
+  ok("the job's stored result is the decision, not an empty Promise",
+    mine && mine.result.decision === "drafted", mine && JSON.stringify(mine.result));
+  ok("the sends row is DRAFTED", mine && sendRow(mine.result.sendId).state === "DRAFTED");
+}
+
+section("In-flight sends count against the cap and the minimum gap");
+{
+  // A slow async transport: both sends are checked before either settles.
+  let inFlight = 0, peak = 0;
+  sending.registerTransport("slow-async", {
+    async send() {
+      inFlight++; peak = Math.max(peak, inFlight);
+      await sleep(30);
+      inFlight--;
+      return { ok: true, id: "slow-" + Math.random() };
+    },
+  });
+
+  const org = mkOrg();
+  mkMailbox(org, "slow-async", { daily_cap: 1 });
+  const a = mkContact(org, "c1@capco.example"), b = mkContact(org, "c2@capco.example");
+  const [r1, r2] = await Promise.all([
+    sending.send(db, org, { contactId: a, subject: "s", body: "b", brandId: "drdsports" }),
+    sending.send(db, org, { contactId: b, subject: "s", body: "b", brandId: "drdsports" }),
+  ]);
+  const states = [r1.state, r2.state].sort().join(",");
+  ok("cap of 1 holds with two overlapping sends", states === "SENT,SKIPPED", states);
+  ok("the refused one says why", [r1, r2].some((r) => r.skip_reason === "all_mailboxes_at_cap"),
+    JSON.stringify([r1.skip_reason, r2.skip_reason]));
+
+  const org2 = mkOrg();
+  mkMailbox(org2, "slow-async", { daily_cap: 500, min_gap_seconds: 60 });
+  const c = mkContact(org2, "g1@gapco.example"), d = mkContact(org2, "g2@gapco.example");
+  const [g1, g2] = await Promise.all([
+    sending.send(db, org2, { contactId: c, subject: "s", body: "b", brandId: "drdsports" }),
+    sending.send(db, org2, { contactId: d, subject: "s", body: "b", brandId: "drdsports" }),
+  ]);
+  ok("a 60-second minimum gap holds with two overlapping sends",
+    [g1.state, g2.state].sort().join(",") === "SENT,SKIPPED" &&
+    [g1, g2].some((r) => r.skip_reason === "mailbox_throttled"),
+    JSON.stringify([g1.state, g1.skip_reason, g2.state, g2.skip_reason]));
+  ok("only one message was ever on the wire at a time", peak === 1, "peak=" + peak);
+}
+
+section("A synchronous transport still works (dryrun and older fakes)");
+{
+  const org = mkOrg();
+  mkMailbox(org, "dryrun");
+  const ct = mkContact(org, "sync@club.example");
+  const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
+  ok("dryrun still records SENT", r.state === "SENT" && r.dryRun === true, JSON.stringify(r));
+}
+
+} finally {
+  https.request = realRequest;
+}
+
+  ok("no unhandled rejection anywhere in the suite", unhandled.length === 0, JSON.stringify(unhandled));
+
+  console.log("\n" + "=".repeat(60));
+  if (fail === 0) {
+    console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
+    console.log("\nAsync transports are awaited: drafts keep their thread ids, failures");
+    console.log("keep their reason and stop the lead, and in-flight mail counts.");
+  } else {
+    console.log("\x1b[1m\x1b[31m" + pass + " passed, " + fail + " FAILED\x1b[0m");
+    failures.forEach((f) => console.log("  - " + f));
+  }
+  console.log("=".repeat(60));
+  db.close();
+  try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
+  process.exit(fail === 0 ? 0 : 1);
+})().catch((e) => {
+  // The unhandledRejection recorder above must not turn a crashed suite into
+  // a silent pass.
+  console.error("\x1b[31mSUITE CRASHED\x1b[0m", e && e.stack || e);
+  process.exit(1);
+});

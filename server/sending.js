@@ -100,16 +100,25 @@ function countSentToday(db, mailboxId, now) {
   } catch (e) {
     dayStart = at - (at % DAY);
   }
-  // Only SENT counts against a cap. DRAFTED does not: a draft consumes no
+  // SENT counts against a cap. DRAFTED does not: a draft consumes no
   // sending reputation and reaches nobody until a human sends it.
+  //
+  // QUEUED counts too. A QUEUED row is a message handed to the transport and
+  // not yet settled. Real transports are async, so a second send can be
+  // checked while the first is still on the wire; if in-flight mail did not
+  // count, two overlapping sends could both pass a cap with one slot left.
+  // A row left QUEUED by a crash mid-send keeps counting for the rest of the
+  // day, which errs towards sending less.
   return db
-    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state='SENT' AND attempted_at >= ?")
+    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED') AND attempted_at >= ?")
     .get(mailboxId, dayStart).n;
 }
 
+/* In-flight (QUEUED) sends count for the minimum gap for the same reason they
+ * count for the cap. */
 function lastSendAt(db, mailboxId) {
   const r = db
-    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state='SENT'")
+    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED')")
     .get(mailboxId);
   return (r && r.t) || 0;
 }
@@ -252,7 +261,8 @@ function unsubHeaders(unsubUrl) {
 }
 
 // ------------------------------------------------------------- transports
-/* A transport is {name, send(msg) -> {ok, id?, error?}}. The default does
+/* A transport is {name, send(msg) -> {ok, id?, error?}}, returned directly or
+ * as a Promise (the Gmail transport is async; send() awaits both). The default does
  * nothing and says so. Real transports are registered by the operator with
  * credentials from the environment; none ship in this repo. */
 const transports = {
@@ -337,8 +347,14 @@ function canSend(db, orgId, contactId, campaignId, now, brandId) {
 }
 
 /* Record and (if allowed) perform one send. ALWAYS writes a row: a skip is
- * data, not an absence. Returns the sends row. */
-function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }, opts) {
+ * data, not an absence. Resolves to the sends row.
+ *
+ * Async because real transports are: the Gmail transport's send() returns a
+ * Promise. Reading .ok off an un-awaited Promise recorded every Gmail draft or
+ * send as FAILED with no thread id, while the mail still went out, and a
+ * network error became an unhandled rejection that ends the process. Every
+ * caller must await this. */
+async function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }, opts) {
   const at = (opts && opts.now) || Date.now();
   const sid = id("sn");
   const decision = canSend(db, orgId, contactId, campaignId, at, brandId);
@@ -378,9 +394,12 @@ function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }
     dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
 
   const contact = db.prepare("SELECT email,name FROM contacts WHERE id=?").get(contactId);
+  // Everything above this await runs without yielding, so the gate's decision
+  // and the QUEUED row are written together; a concurrent send sees this one
+  // as in flight (see countSentToday). A rejected Promise lands in the catch.
   let res;
   try {
-    res = transport.send({
+    res = await transport.send({
       from: mb.address, fromName: mb.display_name,
       to: contact.email, toName: contact.name,
       subject, body: fullBody,

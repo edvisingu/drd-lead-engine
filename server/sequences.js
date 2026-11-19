@@ -243,11 +243,11 @@ function awayUntil(db, orgId, campaignId, contactId, at) {
 
 /* Execute one step for one lead. Called by the job runner.
  *
- * Returns a decision object; never throws for business reasons, because a
- * business reason is data. Throws only on genuine faults, so the runner can
- * retry those.
+ * Async because sending.send is. Resolves to a decision object; never throws
+ * for business reasons, because a business reason is data. Throws only on
+ * genuine faults, so the runner can retry those.
  */
-function runStep(db, orgId, payload, now) {
+async function runStep(db, orgId, payload, now) {
   const at = now || Date.now();
   const sending = require("./sending.js");
   const runner = require("./runner.js");
@@ -332,7 +332,7 @@ function runStep(db, orgId, payload, now) {
 
   // Hand to the single gate. Consent, suppression, caps, identification and
   // the footer all happen in there.
-  const result = sending.send(db, orgId, {
+  const result = await sending.send(db, orgId, {
     contactId, campaignId, step,
     subject: subject.text, body: body.text,
     brandId: campaign.brand_id,
@@ -352,6 +352,18 @@ function runStep(db, orgId, payload, now) {
     db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason=? WHERE id=?")
       .run(result.skip_reason, lead.id);
     return { decision: "blocked", reason: result.skip_reason };
+  }
+
+  if (result.state === "FAILED") {
+    // The transport refused or errored. Do not advance: a follow-up that says
+    // "following up" to someone who never got step 1 is worse than silence.
+    // Do not retry automatically either: an error can arrive after the
+    // provider accepted the message (a timeout on the response), and a blind
+    // retry would then send it twice. The lead stops with a recorded reason
+    // and sending.send has already raised a send_failed alert for a person.
+    db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE id=?")
+      .run(lead.id);
+    return { decision: "failed", sendId: result.id, error: result.error };
   }
 
   // Sent or drafted: advance, and schedule the next step if there is one.

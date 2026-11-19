@@ -288,7 +288,7 @@ section("Rule 4 — the send window, in the mailbox timezone");
   const ct = mkContact("night@nightclub.example", "Night Director");
   seqs.enrol(db, ORG, cid, [ct]);
   const job = db.prepare("SELECT * FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get('%' + ct + '%');
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 }, night);
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 }, night);
   ok("the step is deferred outside the window", res.decision === "deferred_outside_window",
     JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
@@ -310,7 +310,7 @@ section("Rule 1 — an unresolved variable blocks the send and raises an alert")
   // happen if the template were edited after enrolment.
   db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
     .run(id("cl"), cid, ct, Date.now());
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("the run is blocked", res.decision === "blocked_unresolved_variable", JSON.stringify(res));
   ok("the missing variable is named", (res.missing || []).includes("sport_name"), JSON.stringify(res.missing));
   const skipped = db.prepare("SELECT * FROM sends WHERE campaign_id=? AND state='SKIPPED'").get(cid);
@@ -329,7 +329,7 @@ section("A paused campaign stops sending");
   const ct = mkContact("paused@pausedclub.example", "Paused Director");
   db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
     .run(id("cl"), cid, ct, Date.now());
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("a paused campaign does not send", res.decision === "campaign_not_active", JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
 }

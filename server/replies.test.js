@@ -84,10 +84,13 @@ section("Quoted text is stripped before classification");
   ok("an unquoted reply is untouched", none === "Just a plain reply with no quoting at all.");
 }
 
+/* Sends are async (sending.send awaits its transport), so everything from the
+ * first send onward runs inside one async block, in the same order as before. */
+(async () => {
 section("A prose opt-out suppresses immediately, org-wide");
 {
   const ct = mkContact("optout@club.example", "Opt Out");
-  const s = sendTo(ct);
+  const s = await sendTo(ct);
   ok("the test send went", s.state === "SENT", s.state + " " + (s.skip_reason || ""));
 
   const r = replies.ingestOne(db, ORG, reply({
@@ -101,7 +104,7 @@ section("A prose opt-out suppresses immediately, org-wide");
   ok("consent was revoked",
     db.prepare("SELECT COUNT(*) n FROM consents WHERE contact_id=? AND revoked_at IS NOT NULL").get(ct).n === 1);
   ok("no further send is possible",
-    sendTo(ct).skip_reason === "suppressed", sendTo(ct).skip_reason);
+    (await sendTo(ct)).skip_reason === "suppressed", (await sendTo(ct)).skip_reason);
   ok("an audit row records it",
     db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE org_id=? AND action='opt_out_in_reply'").get(ORG).n >= 1);
 
@@ -131,7 +134,7 @@ section("A prose opt-out suppresses immediately, org-wide");
 section("Auto-replies are stored but are not replies");
 {
   const ct = mkContact("ooo@club.example", "Away");
-  const s = sendTo(ct);
+  const s = await sendTo(ct);
   const r = replies.ingestOne(db, ORG, reply({
     from: "ooo@club.example", threadId: s.threadId,
     subject: "Automatic reply: Player records",
@@ -171,7 +174,7 @@ section("Out-of-office return dates schedule a follow-up");
   // relative to today: a fixed date here turns the suite red once it passes.
   const runner = require("./runner.js");
   const ct = mkContact("ooo2@club.example", "Away Two");
-  const s = sendTo(ct);
+  const s = await sendTo(ct);
   const back = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
   const r = replies.ingestOne(db, ORG, reply({
     from: "ooo2@club.example", threadId: s.threadId,
@@ -190,7 +193,7 @@ section("Out-of-office return dates schedule a follow-up");
 section("A positive reply becomes a hot conversation");
 {
   const ct = mkContact("keen@club.example", "Keen Director");
-  const s = sendTo(ct);
+  const s = await sendTo(ct);
   const r = replies.ingestOne(db, ORG, reply({
     from: "keen@club.example", threadId: s.threadId,
     body: "This is timely. Can you send pricing for a club of about 300 players?",
@@ -213,7 +216,7 @@ section("A positive reply becomes a hot conversation");
 section("Matching — thread, then Message-ID, then address");
 {
   const ct = mkContact("match@club.example", "Match");
-  const s = sendTo(ct);
+  const s = await sendTo(ct);
   const row = db.prepare("SELECT provider_thread_id, rfc_message_id FROM sends WHERE id=?").get(s.id);
   // The dryrun transport returns no ids, so set them as a real send would.
   db.prepare("UPDATE sends SET provider_thread_id='thr_1', rfc_message_id='<abc@example.invalid>' WHERE id=?").run(s.id);
@@ -235,7 +238,7 @@ section("Matching — thread, then Message-ID, then address");
 section("Ingestion is idempotent");
 {
   const ct = mkContact("dup@club.example", "Dup");
-  sendTo(ct);
+  await sendTo(ct);
   const r1 = replies.ingestOne(db, ORG, reply({ gmailId: "gm_fixed", from: "dup@club.example", body: "Interested, send pricing." }));
   const r2 = replies.ingestOne(db, ORG, reply({ gmailId: "gm_fixed", from: "dup@club.example", body: "Interested, send pricing." }));
   ok("the first ingest is processed", !r1.skipped, JSON.stringify(r1).slice(0, 80));
@@ -290,7 +293,7 @@ section("Gmail payload flattening");
 }
 
 section("Polling without credentials fails permanently, not forever");
-(async () => {
+{
   const saved = process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_ID;
   let err = null;
@@ -300,6 +303,7 @@ section("Polling without credentials fails permanently, not forever");
     err && err.permanent === true, err && String(err.permanent));
   ok("the message names the missing variable", err && /NOT_SET_XYZ/.test(err.message), err && err.message);
   if (saved) process.env.GOOGLE_CLIENT_ID = saved;
+}
 
   console.log("\n" + "=".repeat(60));
   if (fail === 0) {
