@@ -334,6 +334,49 @@ section("A paused campaign stops sending");
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
 }
 
+section("An out-of-office reply defers the next step instead of sending into the void");
+{
+  const cid = mkCampaign(SEQ2);
+  const ct = mkContact("away@awayclub.example", "Alex Away");
+  seqs.enrol(db, ORG, cid, [ct]);
+  await runner.drain(db, { batchSize: 10 });
+  const send1 = db.prepare("SELECT * FROM sends WHERE campaign_id=? AND step=1").get(cid);
+  ok("step 1 went out", send1 && send1.state === "SENT");
+
+  // Relative date, so this test does not start failing once a fixed date passes.
+  const back = new Date(Date.now() + 20 * 86400000).toISOString().slice(0, 10);
+  const r = require("./replies.js").ingestOne(db, ORG, {
+    gmailId: "gm_seq_ooo_defer", threadId: send1.thread_id || null,
+    headers: { "auto-submitted": "auto-replied" }, from: "away@awayclub.example",
+    fromName: "Alex", subject: "Automatic reply", at: Date.now(),
+    body: "Out of the office until " + back + ".", rawBody: "Out of the office until " + back + ".",
+  });
+  ok("the return date was read", !!r.rescheduledTo, JSON.stringify(r).slice(0, 160));
+
+  // Step 2 comes due while they are still away.
+  const job = db.prepare("SELECT * FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ? AND payload_json LIKE '%\"step\":2%'").get('%' + ct + '%');
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, job.id);
+  await runner.drain(db, { batchSize: 10 });
+  ok("step 2 did not go out while they are away",
+    !db.prepare("SELECT 1 FROM sends WHERE campaign_id=? AND step=2").get(cid));
+  const deferred = db.prepare("SELECT * FROM jobs WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ? AND idempotency_key LIKE '%:ooo%'").get('%' + ct + '%');
+  ok("step 2 was re-queued for after the return date",
+    deferred && deferred.run_at > r.rescheduledTo, deferred && String(deferred.run_at - r.rescheduledTo));
+  ok("the lead is still in the sequence, not exited",
+    db.prepare("SELECT status FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(cid, ct).status === "Active");
+
+  // They are back: the marker and the deferred step both come due.
+  db.prepare("UPDATE jobs SET run_at=? WHERE kind IN ('sequence.step','campaign.followup') AND state='QUEUED' AND payload_json LIKE ?")
+    .run(Date.now() - 1, '%' + ct + '%');
+  await runner.drain(db, { batchSize: 20 });
+  await runner.drain(db, { batchSize: 20 });
+  const step2 = db.prepare("SELECT COUNT(*) n FROM sends WHERE campaign_id=? AND step=2").get(cid).n;
+  ok("step 2 goes out exactly once after they are back", step2 === 1, "step 2 sends=" + step2);
+  const marker = db.prepare("SELECT * FROM jobs WHERE kind='campaign.followup' AND payload_json LIKE ?").get('%' + ct + '%');
+  ok("the return marker completed without sending anything itself",
+    marker && marker.state === "DONE" && /sequence\.step/.test(marker.result_json || ""), marker && marker.state);
+}
+
 section("Status reporting answers 'where is everybody'");
 {
   const cid = mkCampaign(SEQ2);

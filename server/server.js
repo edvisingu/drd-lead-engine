@@ -1293,15 +1293,8 @@ if (require.main === module) {
   {
     const db0 = require("./db.js").open();
     replies.registerJobs(runner);
+    // Also registers campaign.followup, the out-of-office return marker.
     sequences.registerJobs(runner);
-    runner.register("campaign.followup", async (payload, ctx) => {
-      // Placeholder until sequence steps are built: record the intent to
-      // follow up rather than silently dropping it.
-      ctx.db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
-        .run(require("./db.js").id("au"), ctx.orgId, "runner", "followup.due",
-          JSON.stringify(payload), Date.now());
-      return { noted: true };
-    });
     const stop = runner.start(db0, { pollMs: 10000 });
     process.on("SIGTERM", stop);
     process.on("SIGINT", stop);

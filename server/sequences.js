@@ -222,6 +222,22 @@ function exitReason(db, orgId, campaignId, contactId) {
   return null;
 }
 
+/* When replies.js reads a return date from an out-of-office reply it queues a
+ * campaign.followup job for the day after. Returns that time if it is still
+ * ahead of `at`, else null. */
+function awayUntil(db, orgId, campaignId, contactId, at) {
+  const rows = db
+    .prepare("SELECT run_at, payload_json FROM jobs WHERE org_id=? AND kind='campaign.followup' AND state='QUEUED' AND run_at > ?")
+    .all(orgId, at);
+  let until = null;
+  for (const r of rows) {
+    let p = {};
+    try { p = JSON.parse(r.payload_json || "{}"); } catch (e) {}
+    if (p.contactId === contactId && p.campaignId === campaignId && (!until || r.run_at > until)) until = r.run_at;
+  }
+  return until;
+}
+
 /* Execute one step for one lead. Called by the job runner.
  *
  * Returns a decision object; never throws for business reasons, because a
@@ -262,6 +278,18 @@ function runStep(db, orgId, payload, now) {
   if (!def) {
     db.prepare("UPDATE campaign_leads SET status='Done', exited_at=? WHERE id=?").run(at, lead.id);
     return { decision: "sequence_complete", steps: seq.length };
+  }
+
+  // An out-of-office reply with a return date defers the step until then.
+  // This can only delay or remove a send, never add one: the step keeps its
+  // own job, and the follow-up job is a marker of when they are back.
+  const away = awayUntil(db, orgId, campaignId, contactId, at);
+  if (away) {
+    runner.enqueue(db, orgId, "sequence.step", payload, {
+      runAt: away,
+      idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + step + ":ooo" + away,
+    });
+    return { decision: "deferred_out_of_office", until: away };
   }
 
   // Rule 4: the send window, in the mailbox's timezone.
@@ -441,9 +469,18 @@ function status(db, orgId, campaignId) {
 
 function registerJobs(runner) {
   runner.register("sequence.step", async (payload, ctx) => runStep(ctx.db, ctx.orgId, payload));
+  // The return-date marker. It deliberately sends nothing: the lead's own
+  // sequence.step job was deferred to this moment by runStep and goes through
+  // the gate as normal. Running a step from here as well would send it twice,
+  // because runStep relies on the job's idempotency key, not on the sends table.
+  runner.register("campaign.followup", async (payload, ctx) => {
+    ctx.db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
+      .run(id("au"), ctx.orgId, "runner", "followup.due", JSON.stringify(payload), Date.now());
+    return { noted: true, resumesVia: "sequence.step" };
+  });
 }
 
 module.exports = {
   render, contextFor, validateSequence, dryRunSequence, windowCheck, isInside,
-  exitReason, runStep, enrol, status, registerJobs, HOUR, DAY,
+  exitReason, awayUntil, runStep, enrol, status, registerJobs, HOUR, DAY,
 };
