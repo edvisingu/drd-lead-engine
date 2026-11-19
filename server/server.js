@@ -19,6 +19,7 @@ const { hashToken } = require("./seed.js");
 const { DATA, ENGINE } = require("./shared.js");
 const AI = require("./ai.js");
 const memory = require("./research-memory.js");
+const assets = require("./assets.js");
 
 const ROOT = path.join(__dirname, "..");
 
@@ -863,6 +864,62 @@ function create(opts) {
     }) };
   }, true);
 
+  // ---- personalised asset pages ------------------------------------------
+  // Drafted from remembered research, approved by a named person, then
+  // reachable as {{asset_link}} and at the public /p/<token>. See assets.js.
+  R("GET", /^\/v1\/assets$/, (ctx) => ({ status: 200, body: {
+    data: assets.list(db, ctx.org.id, { status: ctx.query.get("status"), contactId: ctx.query.get("contact_id") }),
+    video_hosts: [...assets.allowedVideoHosts()] } }));
+
+  R("POST", /^\/v1\/assets$/, async (ctx) => {
+    const b = ctx.body || {};
+    const contact = getContact(b.contact_id);
+    if (!contact) return { status: 404, body: { error: "contact_not_found" } };
+    let fields = b;
+    if (!b.headline || !b.brief) {
+      // Checked before any model call, so an ineligible contact costs nothing.
+      const blocked = assets.blockedReason(db, ctx.org.id, contact.id, b.brand_id);
+      if (blocked) return { status: 409, body: { error: "contact_not_eligible", reason: blocked } };
+      const co = getCompany(contact.companyId);
+      let remembered = memory.latest(db, co.id, { contactId: contact.id });
+      if (!remembered) {
+        const report = await AI.deepResearch(co, contact, {});
+        memory.remember(db, co.id, contact.id, report);
+        meter(ctx.org.id, "research", 4, 0.12, co.id);
+        remembered = memory.latest(db, co.id, { contactId: contact.id });
+      }
+      const brand = (DATA.brands || []).find((x) => x.id === b.brand_id);
+      const draft = assets.draftFromResearch(co, contact, remembered, brand);
+      fields = Object.assign({}, b, {
+        headline: b.headline || draft.headline, brief: b.brief || draft.brief,
+        ai_assisted: draft.ai_assisted, generator: draft.generator, research_id: draft.research_id,
+        inputs: { company_id: co.id, research_id: draft.research_id },
+      });
+    }
+    const r = assets.create(db, ctx.org.id, fields, { actor: ctx.actor });
+    return { status: r.ok ? 201 : (r.error === "contact_not_eligible" ? 409 : 400), body: r };
+  });
+
+  R("POST", /^\/v1\/assets\/([\w-]+)$/, (ctx, m) => {
+    const r = assets.update(db, ctx.org.id, m[1], ctx.body || {}, { actor: ctx.actor });
+    return { status: r.ok ? 200 : (r.error === "asset_not_found" ? 404 : 400), body: r };
+  });
+
+  R("POST", /^\/v1\/assets\/([\w-]+)\/approve$/, (ctx, m) => {
+    const r = assets.approve(db, ctx.org.id, m[1], ctx.body && ctx.body.reviewer);
+    return { status: r.ok ? 200 : (r.error === "asset_not_found" ? 404 : r.error === "contact_not_eligible" ? 409 : 400), body: r };
+  });
+
+  R("POST", /^\/v1\/assets\/([\w-]+)\/revoke$/, (ctx, m) => {
+    const r = assets.revoke(db, ctx.org.id, m[1], ctx.body && ctx.body.reason, { actor: ctx.actor });
+    return { status: r.ok ? 200 : 404, body: r };
+  });
+
+  R("GET", /^\/p\/([\w-]+)$/, (ctx, m) => {
+    const out = assets.page(db, m[1]);
+    return { status: out.status, html: out.html, headers: out.headers };
+  }, true);
+
   // ---- meetings: slots and booking --------------------------------------
   // Free/busy comes from Google every time. Offering slots computed from our
   // own meetings table would double-book the real calendar.
@@ -1196,11 +1253,12 @@ function create(opts) {
       res.writeHead(200, Object.assign({ "content-type": "text/javascript", "cache-control": "no-store" }, SEC));
       return res.end(js);
     }
-    // Routed paths are the API under /v1/ plus the public unsubscribe handler
-    // at /u/<token>. Everything else is a static asset. The unsubscribe path
+    // Routed paths are the API under /v1/, the public unsubscribe handler
+    // at /u/<token>, and the public personalised page at /p/<token>.
+    // Everything else is a static asset. The unsubscribe path
     // is deliberately short and outside /v1/: it appears in the body of every
     // message we send, and it must work for a recipient with no session.
-    const ROUTED = /^\/(v1\/|u\/)/;
+    const ROUTED = /^\/(v1\/|u\/|p\/)/;
     if (!ROUTED.test(u.pathname)) return serveStatic(req, res, u.pathname);
 
     const route = routes.find((r) => r.method === req.method && r.pattern.test(u.pathname));

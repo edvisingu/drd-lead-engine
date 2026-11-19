@@ -92,6 +92,9 @@ function contextFor(db, contactId, brandId) {
     category: c.sub,
     staff: c.size,
     brand: brandId || "",
+    // Only an approved, live page resolves. Anything else is undefined, which
+    // render() treats as missing, so a template using it can only send less.
+    asset_link: require("./assets.js").linkFor(db, null, contactId, brandId || null),
   };
 }
 
