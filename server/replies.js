@@ -238,15 +238,66 @@ function ingestOne(db, orgId, reply, opts) {
     intent === "Unsubscribe" || intent === "DoNotContact";
 
   const rowId = id("in");
-  db.prepare(
-    "INSERT INTO inbound_messages (id,org_id,gmail_id,thread_id,send_id,contact_id,from_email,from_name," +
-      "subject,body,intent,confidence,auto_reply,opt_out,matched_via,received_at,created_at)" +
-      " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
-  ).run(rowId, orgId, reply.gmailId, reply.threadId || null, send ? send.id : null,
-    send ? send.contact_id : null, reply.from, reply.fromName, reply.subject,
-    reply.body, intent, confidence, auto ? 1 : 0, optOut ? 1 : 0, via, reply.at, now);
-
   const outcome = { gmailId: reply.gmailId, id: rowId, matchedVia: via, intent, auto, optOut };
+
+  /* Phase 1, atomic: the "already ingested" marker and the opt-out commit
+   * together or not at all. The marker used to be written first, on its own;
+   * if anything after it failed, the next poll saw "already_ingested" and the
+   * person's request to be removed was never honoured. Now a failure here
+   * rolls back the marker as well, the message is picked up again on the next
+   * poll, and the error reaches the caller. A savepoint, not BEGIN, so this
+   * also works inside a caller's transaction. */
+  db.exec("SAVEPOINT ingest_optout");
+  try {
+    db.prepare(
+      "INSERT INTO inbound_messages (id,org_id,gmail_id,thread_id,send_id,contact_id,from_email,from_name," +
+        "subject,body,intent,confidence,auto_reply,opt_out,matched_via,received_at,created_at)" +
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)"
+    ).run(rowId, orgId, reply.gmailId, reply.threadId || null, send ? send.id : null,
+      send ? send.contact_id : null, reply.from, reply.fromName, reply.subject,
+      reply.body, intent, confidence, auto ? 1 : 0, optOut ? 1 : 0, via, reply.at, now);
+
+
+    // Act on an opt-out immediately. Not queued for review: under CASL a
+    // withdrawal does not require the recipient to use our link, and the cost
+    // of over-suppressing is one prospect while under-suppressing is a breach.
+    if (optOut) {
+      // Only "already suppressed" is safe to ignore. Anything else (a trigger
+      // refusal, a schema problem) must fail loudly and roll back, instead of
+      // being swallowed while the marker says the message was handled.
+      const suppress = (value) => {
+        try {
+          db.prepare(
+            "INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at,channel,honored_at)" +
+              " VALUES (?,?,'Person',?,?,'Global',?,'email',?)"
+          ).run(id("sup"), orgId, value, "Opt-out requested in a reply", now, now);
+        } catch (e) {
+          if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+        }
+      };
+      suppress(reply.from);
+      if (send && send.contact_id) {
+        // Suppression matching compares the exact stored address. Suppress the
+        // address we actually hold for this contact as well, so a difference in
+        // letter case (or a reply from another address on the same thread)
+        // cannot leave the contact emailable. Consent is revoked for this
+        // contact below in any case, so this suppresses no one new.
+        const held = db.prepare("SELECT email FROM contacts WHERE id=?").get(send.contact_id);
+        if (held && held.email && held.email !== reply.from) suppress(held.email);
+        db.prepare("UPDATE consents SET revoked_at=?, revoke_reason='opt_out_in_reply' WHERE contact_id=? AND revoked_at IS NULL")
+          .run(now, send.contact_id);
+      }
+      db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
+        .run(id("au"), orgId, "recipient", "opt_out_in_reply",
+          reply.from + " asked to be removed in a reply; suppressed org-wide", now);
+      outcome.suppressed = true;
+    }
+    db.exec("RELEASE ingest_optout");
+  } catch (e) {
+    db.exec("ROLLBACK TO ingest_optout");
+    db.exec("RELEASE ingest_optout");
+    throw e;
+  }
 
   if (!send) {
     // A reply we cannot attribute is still worth knowing about: it may be a
@@ -257,82 +308,81 @@ function ingestOne(db, orgId, reply, opts) {
     outcome.unmatched = true;
   }
 
-  // Act on an opt-out immediately. Not queued for review: under CASL a
-  // withdrawal does not require the recipient to use our link, and the cost
-  // of over-suppressing is one prospect while under-suppressing is a breach.
-  if (optOut) {
-    try {
-      db.prepare(
-        "INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at,channel,honored_at)" +
-          " VALUES (?,?,'Person',?,?,'Global',?,'email',?)"
-      ).run(id("sup"), orgId, reply.from, "Opt-out requested in a reply", now, now);
-    } catch (e) { /* already suppressed */ }
-    if (send && send.contact_id) {
-      db.prepare("UPDATE consents SET revoked_at=?, revoke_reason='opt_out_in_reply' WHERE contact_id=? AND revoked_at IS NULL")
-        .run(now, send.contact_id);
-    }
-    db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
-      .run(id("au"), orgId, "recipient", "opt_out_in_reply",
-        reply.from + " asked to be removed in a reply; suppressed org-wide", now);
-    outcome.suppressed = true;
-  }
+  /* Phase 2: inbox bookkeeping (out-of-office rescheduling, conversation,
+   * hot-reply alert, campaign counters). A failure here is rolled back on its
+   * own and reported. It cannot undo the opt-out above, and the reply itself
+   * stays stored in inbound_messages for a person to read. */
+  db.exec("SAVEPOINT ingest_inbox");
+  try {
+    const finished = (() => {
+      // Out of office: reschedule rather than treating silence as disinterest.
+      if (auto) {
+        const back = returnDate(reply.rawBody, now);
+        if (back && send) {
+          outcome.rescheduledTo = back;
+          try {
+            require("./runner.js").enqueue(db, orgId, "campaign.followup", {
+              contactId: send.contact_id, campaignId: send.campaign_id,
+              brandId: send.brand_id, step: (send.step || 0) + 1,
+            }, {
+              runAt: back + 86400000,   // the day after they are back, not the day of
+              idempotencyKey: "ooo:" + send.id + ":" + back,
+            });
+          } catch (e) { /* the reply is recorded either way */ }
+        }
+        return Object.assign(outcome, { treatedAs: "auto_reply_not_a_reply" });
+      }
 
-  // Out of office: reschedule rather than treating silence as disinterest.
-  if (auto) {
-    const back = returnDate(reply.rawBody, now);
-    if (back && send) {
-      outcome.rescheduledTo = back;
-      try {
-        require("./runner.js").enqueue(db, orgId, "campaign.followup", {
-          contactId: send.contact_id, campaignId: send.campaign_id,
-          brandId: send.brand_id, step: (send.step || 0) + 1,
-        }, {
-          runAt: back + 86400000,   // the day after they are back, not the day of
-          idempotencyKey: "ooo:" + send.id + ":" + back,
-        });
-      } catch (e) { /* the reply is recorded either way */ }
-    }
-    return Object.assign(outcome, { treatedAs: "auto_reply_not_a_reply" });
-  }
+      // Attach to a conversation so the reply shows up in the inbox view, and mark
+      // hot intents for the operator.
+      if (send && send.contact_id) {
+        const HOT = new Set(["Interested", "MeetingRequest", "PricingRequest", "InfoRequest", "Referral"]);
+        const hot = intent ? HOT.has(intent) : false;
+        let conv = db.prepare("SELECT * FROM conversations WHERE contact_id=? ORDER BY last_at DESC LIMIT 1")
+          .get(send.contact_id);
+        if (!conv) {
+          const contact = db.prepare("SELECT company_id FROM contacts WHERE id=?").get(send.contact_id);
+          const cid = id("cv");
+          db.prepare(
+            "INSERT INTO conversations (id,campaign_id,contact_id,company_id,subject,status,intent," +
+              "intent_confidence,hot,last_at) VALUES (?,?,?,?,?,'Replied',?,?,?,?)"
+          ).run(cid, send.campaign_id || null, send.contact_id,
+            (contact && contact.company_id) || null, reply.subject, intent, confidence, hot ? 1 : 0, reply.at);
+          conv = { id: cid };
+        } else {
+          db.prepare("UPDATE conversations SET status='Replied', intent=?, intent_confidence=?, hot=?, last_at=? WHERE id=?")
+            .run(intent, confidence, hot ? 1 : 0, reply.at, conv.id);
+        }
+        db.prepare("INSERT INTO messages (id,conversation_id,direction,body,subject,at) VALUES (?,?,'in',?,?,?)")
+          .run(id("ms"), conv.id, reply.body, reply.subject, reply.at);
+        db.prepare("UPDATE inbound_messages SET conversation_id=? WHERE id=?").run(conv.id, rowId);
+        outcome.conversationId = conv.id;
+        outcome.hot = hot;
 
-  // Attach to a conversation so the reply shows up in the inbox view, and mark
-  // hot intents for the operator.
-  if (send && send.contact_id) {
-    const HOT = new Set(["Interested", "MeetingRequest", "PricingRequest", "InfoRequest", "Referral"]);
-    const hot = intent ? HOT.has(intent) : false;
-    let conv = db.prepare("SELECT * FROM conversations WHERE contact_id=? ORDER BY last_at DESC LIMIT 1")
-      .get(send.contact_id);
-    if (!conv) {
-      const contact = db.prepare("SELECT company_id FROM contacts WHERE id=?").get(send.contact_id);
-      const cid = id("cv");
-      db.prepare(
-        "INSERT INTO conversations (id,campaign_id,contact_id,company_id,subject,status,intent," +
-          "intent_confidence,hot,last_at) VALUES (?,?,?,?,?,'Replied',?,?,?,?)"
-      ).run(cid, send.campaign_id || null, send.contact_id,
-        (contact && contact.company_id) || null, reply.subject, intent, confidence, hot ? 1 : 0, reply.at);
-      conv = { id: cid };
-    } else {
-      db.prepare("UPDATE conversations SET status='Replied', intent=?, intent_confidence=?, hot=?, last_at=? WHERE id=?")
-        .run(intent, confidence, hot ? 1 : 0, reply.at, conv.id);
-    }
-    db.prepare("INSERT INTO messages (id,conversation_id,direction,body,subject,at) VALUES (?,?,'in',?,?,?)")
-      .run(id("ms"), conv.id, reply.body, reply.subject, reply.at);
-    db.prepare("UPDATE inbound_messages SET conversation_id=? WHERE id=?").run(conv.id, rowId);
-    outcome.conversationId = conv.id;
-    outcome.hot = hot;
-
-    if (hot) {
-      const contact = db.prepare("SELECT name, email FROM contacts WHERE id=?").get(send.contact_id);
-      sending.raise(db, orgId, "hot_reply", "warn", (contact && contact.email) || reply.from,
-        (intent || "A positive reply") + " from " + ((contact && contact.name) || reply.from) +
-        ': "' + reply.body.slice(0, 160).replace(/\s+/g, " ") + '"');
-    }
-    if (send.campaign_id) {
-      db.prepare("UPDATE campaigns SET replies=replies+1, positive=positive+? WHERE id=?")
-        .run(hot ? 1 : 0, send.campaign_id);
-    }
+        if (hot) {
+          const contact = db.prepare("SELECT name, email FROM contacts WHERE id=?").get(send.contact_id);
+          sending.raise(db, orgId, "hot_reply", "warn", (contact && contact.email) || reply.from,
+            (intent || "A positive reply") + " from " + ((contact && contact.name) || reply.from) +
+            ': "' + reply.body.slice(0, 160).replace(/\s+/g, " ") + '"');
+        }
+        if (send.campaign_id) {
+          db.prepare("UPDATE campaigns SET replies=replies+1, positive=positive+? WHERE id=?")
+            .run(hot ? 1 : 0, send.campaign_id);
+        }
+      }
+      return outcome;
+    })();
+    db.exec("RELEASE ingest_inbox");
+    return finished;
+  } catch (e) {
+    db.exec("ROLLBACK TO ingest_inbox");
+    db.exec("RELEASE ingest_inbox");
+    sending.raise(db, orgId, "reply_ingest_partial", "warn", reply.from,
+      "A reply from " + reply.from + " was stored" + (optOut ? " and the opt-out honoured" : "") +
+      ", but attaching it to the inbox failed: " + ((e && e.message) || e) +
+      ". Read it in inbound messages.");
+    return Object.assign(outcome, { inboxError: (e && e.message) || String(e) });
   }
-  return outcome;
 }
 
 /* Poll the outreach mailbox and ingest anything new.
@@ -360,16 +410,35 @@ async function poll(db, orgId, opts) {
   }
   const ids = ((list.json && list.json.messages) || []).map((m) => m.id);
   const results = [];
+  const problems = [];
+  const sending = require("./sending.js");
   for (const mid of ids) {
     // Skip before fetching: one round trip saved per already-seen message.
     if (db.prepare("SELECT 1 FROM inbound_messages WHERE org_id=? AND gmail_id=?").get(orgId, mid)) continue;
-    const got = await gmailGet(token, "/gmail/v1/users/me/messages/" + mid + "?format=full");
-    if (got.status !== 200 || !got.json) continue;
-    results.push(ingestOne(db, orgId, flatten(got.json), o));
+    // One bad message must not stop the rest, and must not vanish quietly
+    // either: it may be an opt-out. Nothing marks it ingested, so the next
+    // poll tries it again; meanwhile a person is told.
+    try {
+      const got = await gmailGet(token, "/gmail/v1/users/me/messages/" + mid + "?format=full");
+      if (got.status !== 200 || !got.json) {
+        problems.push({ gmailId: mid, stage: "fetch", error: "status " + got.status });
+        continue;
+      }
+      results.push(ingestOne(db, orgId, flatten(got.json), o));
+    } catch (e) {
+      problems.push({ gmailId: mid, stage: "ingest", error: (e && e.message) || String(e) });
+    }
+  }
+  if (problems.length) {
+    sending.raise(db, orgId, "reply_ingest_failed", "critical", "reply polling",
+      problems.length + " message(s) could not be processed and will be retried on the next poll." +
+      " Any of them may be an opt-out. First error (" + problems[0].stage + "): " + problems[0].error);
   }
   return {
     scanned: ids.length,
     ingested: results.length,
+    failed: problems.length,
+    problems,
     hot: results.filter((r) => r.hot).length,
     optOuts: results.filter((r) => r.optOut).length,
     autoReplies: results.filter((r) => r.auto).length,

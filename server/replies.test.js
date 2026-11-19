@@ -14,6 +14,8 @@
  */
 "use strict";
 
+const https = require("node:https");
+
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -290,6 +292,122 @@ section("Gmail payload flattening");
       body: { data: b64("<div>Hello&nbsp;there</div>") } },
   });
   ok("html-only bodies are stripped to text", htmlOnly.body === "Hello there", JSON.stringify(htmlOnly.body));
+}
+
+section("An opt-out is never lost to a failure after it was seen");
+{
+  // Make the suppression insert fail for a reason that is NOT "already
+  // suppressed". The marker must roll back with it, so the next poll retries.
+  const ct = mkContact("rollback@club.example", "Roll Back");
+  await sendTo(ct);
+  db.exec("CREATE TEMP TRIGGER t_fail_sup BEFORE INSERT ON suppressions BEGIN SELECT RAISE(ABORT, 'simulated disk error'); END;");
+  const msg = reply({ gmailId: "gm_rollback", from: "rollback@club.example", body: "Please remove me from your list." });
+  let err = null;
+  try { replies.ingestOne(db, ORG, msg); } catch (e) { err = e; }
+  db.exec("DROP TRIGGER t_fail_sup");
+  ok("the failure is raised, not swallowed", !!err && /simulated disk error/.test(err.message), err && err.message);
+  ok("the message is NOT marked ingested",
+    db.prepare("SELECT COUNT(*) n FROM inbound_messages WHERE gmail_id='gm_rollback'").get().n === 0);
+  ok("consent was not half-revoked",
+    db.prepare("SELECT COUNT(*) n FROM consents WHERE contact_id=? AND revoked_at IS NOT NULL").get(ct).n === 0);
+
+  const again = replies.ingestOne(db, ORG, msg);
+  ok("the retry processes it", again.suppressed === true && !again.skipped, JSON.stringify(again));
+  ok("and the person is now suppressed", (await sendTo(ct)).skip_reason === "suppressed");
+}
+
+section("An inbox failure cannot undo an opt-out");
+{
+  const ct = mkContact("inboxfail@club.example", "Inbox Fail");
+  await sendTo(ct);
+  db.exec("CREATE TEMP TRIGGER t_fail_msg BEFORE INSERT ON messages BEGIN SELECT RAISE(ABORT, 'simulated inbox error'); END;");
+  let r = null, err = null;
+  try {
+    r = replies.ingestOne(db, ORG, reply({ gmailId: "gm_inboxfail", from: "inboxfail@club.example",
+      body: "Unsubscribe me please." }));
+  } catch (e) { err = e; }
+  db.exec("DROP TRIGGER t_fail_msg");
+  ok("ingestion does not throw", !err, err && err.message);
+  ok("the opt-out was honoured", r && r.suppressed === true &&
+    db.prepare("SELECT COUNT(*) n FROM suppressions WHERE org_id=? AND value='inboxfail@club.example'").get(ORG).n === 1);
+  ok("the reply is stored for a person to read",
+    db.prepare("SELECT COUNT(*) n FROM inbound_messages WHERE gmail_id='gm_inboxfail'").get().n === 1);
+  ok("the inbox error is reported back", r && /simulated inbox error/.test(r.inboxError || ""), r && r.inboxError);
+  ok("an alert tells a person",
+    db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='reply_ingest_partial'").get(ORG).n === 1);
+  ok("the half-written conversation was rolled back",
+    db.prepare("SELECT COUNT(*) n FROM conversations WHERE contact_id=?").get(ct).n === 0);
+}
+
+section("An opt-out suppresses the address we hold, whatever its letter case");
+{
+  // Contacts created outside the importer can keep mixed case; replies are
+  // lowercased. Suppression matching compares exact strings.
+  const ct = mkContact("Coach.Mixed@Club.Example", "Mixed Case");
+  const s = await sendTo(ct);
+  const row = db.prepare("SELECT provider_thread_id FROM sends WHERE id=?").get(s.id);
+  const r = replies.ingestOne(db, ORG, reply({ gmailId: "gm_case", from: "coach.mixed@club.example",
+    threadId: row && row.provider_thread_id, body: "Please take me off your list." }));
+  ok("the reply was matched to the send", !r.unmatched, JSON.stringify(r));
+  ok("the stored address is suppressed exactly as held",
+    db.prepare("SELECT COUNT(*) n FROM suppressions WHERE org_id=? AND value='Coach.Mixed@Club.Example'").get(ORG).n === 1);
+  // Fresh consent (say, a re-import) must not make them emailable again.
+  db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,'drdsports','implied_publication','https://club.example/staff','e.png','pitch',1,?,'test',NULL,?)")
+    .run(id("cs"), ct, ORG, Date.now(), Date.now());
+  ok("new consent does not override the opt-out", (await sendTo(ct)).skip_reason === "suppressed",
+    (await sendTo(ct)).skip_reason);
+}
+
+section("Polling: one bad message does not stop the rest, and is not lost");
+{
+  const realRequest = https.request;
+  const b64u = (t) => Buffer.from(t, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const message = (mid, from, body) => ({ id: mid, threadId: "t_" + mid, internalDate: String(Date.now()),
+    payload: { mimeType: "text/plain", headers: [{ name: "From", value: from }, { name: "Subject", value: "Re: hi" }],
+      body: { data: b64u(body) } } });
+  const ctA = mkContact("polla@club.example", "Poll A");
+  const ctC = mkContact("pollc@club.example", "Poll C");
+  await sendTo(ctA); await sendTo(ctC);
+  https.request = (opts, onRes) => {
+    const req = new (require("events").EventEmitter)();
+    req.write = () => {}; req.destroy = (e) => req.emit("error", e);
+    req.end = () => setTimeout(() => {
+      let status = 200, json;
+      if (opts.host === "oauth2.googleapis.com") json = { access_token: "at", expires_in: 3600 };
+      else if (/\/messages\?/.test(opts.path)) json = { messages: [{ id: "gp_a" }, { id: "gp_b" }, { id: "gp_c" }] };
+      else if (/gp_a/.test(opts.path)) json = message("gp_a", "Poll A <polla@club.example>", "Remove me from your list.");
+      else if (/gp_b/.test(opts.path)) { status = 500; json = { error: { message: "backend error" } }; }
+      else json = message("gp_c", "Poll C <pollc@club.example>", "Please unsubscribe me.");
+      const res = new (require("events").EventEmitter)();
+      res.statusCode = status; onRes(res);
+      res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+    }, 1);
+    return req;
+  };
+  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, rt: process.env.DRD_TEST_POLL_RT };
+  process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.DRD_TEST_POLL_RT = "rt-poll";
+  // gp_c will fail to ingest; gp_a must still be processed.
+  db.exec("CREATE TEMP TRIGGER t_fail_c BEFORE INSERT ON inbound_messages WHEN NEW.gmail_id='gp_c' BEGIN SELECT RAISE(ABORT, 'simulated ingest error'); END;");
+  let out = null, err = null;
+  try { out = await replies.poll(db, ORG, { credentialEnv: "DRD_TEST_POLL_RT" }); } catch (e) { err = e; }
+  db.exec("DROP TRIGGER t_fail_c");
+  ok("the poll completes", !err, err && err.message);
+  ok("the good message was ingested and its opt-out honoured", out && out.ingested === 1 &&
+    (await sendTo(ctA)).skip_reason === "suppressed", JSON.stringify(out && out.results));
+  ok("both failures are reported, by stage", out && out.failed === 2 &&
+    out.problems.some((p) => p.gmailId === "gp_b" && p.stage === "fetch") &&
+    out.problems.some((p) => p.gmailId === "gp_c" && p.stage === "ingest"), JSON.stringify(out && out.problems));
+  ok("a critical alert is raised",
+    db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='reply_ingest_failed' AND severity='critical'").get(ORG).n === 1);
+  ok("the failed ones are not marked, so they are retried",
+    db.prepare("SELECT COUNT(*) n FROM inbound_messages WHERE gmail_id IN ('gp_b','gp_c')").get().n === 0);
+  const retry = await replies.poll(db, ORG, { credentialEnv: "DRD_TEST_POLL_RT" });
+  ok("on the next poll the ingest failure succeeds", retry.ingested === 1 &&
+    (await sendTo(ctC)).skip_reason === "suppressed", JSON.stringify(retry.problems));
+  https.request = realRequest;
+  if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id; else delete process.env.GOOGLE_CLIENT_ID;
+  if (saved.sec) process.env.GOOGLE_CLIENT_SECRET = saved.sec; else delete process.env.GOOGLE_CLIENT_SECRET;
+  delete process.env.DRD_TEST_POLL_RT;
 }
 
 section("Polling without credentials fails permanently, not forever");
