@@ -3,7 +3,9 @@
 **Branch:** `student-build/phase1-safe-parallel`
 **Started:** 19 November 2026
 **Scope agreed with the team:** Phase 1 fixes, plus the parts of Phase 3 that never send anything (research memory, job queue view, reviewed personal pages). Teammate integrations are parked for now. Dr. D's video approach: **one human-recorded video per segment**, with AI used only for the written brief around it.
-**Status of sending:** unchanged. Still **NOT ACTIVATED**. Nothing on this branch arms, sends, or loosens a gate.
+**Updated:** 19 November 2026, after a second pass. The second pass reran the audit by executing the code, then fixed what it confirmed. That work is in §3.3 and §4.7 to §4.12.
+**Status of sending:** still **NOT ACTIVATED**. Nothing on this branch arms, sends, or loosens a gate. Every change in the second pass refuses more, records more, or only reads mail.
+**Frozen files:** the second pass changed `sending.js` and `readiness.js`. Each change was approved explicitly in the session that made it, **but not yet by Andre**. Commits `71a1360` and `10a4272` need his review before anything is armed (§7, C12).
 
 This report covers what was found, what was changed and why, what the research says about AI-personalised video, how to use the new pieces, and every concern that needs a human decision.
 
@@ -13,11 +15,11 @@ This report covers what was found, what was changed and why, what the research s
 
 | | |
 |---|---|
-| Frozen files touched | **None.** `consent.js`, `sending.js`, `readiness.js`, `db.js` are byte-identical to `main`. |
-| Test suites | 12 (was 11). New: `server/assets.test.js`. |
-| Checks passing | **625** on Windows / Node 26 (was 567 measurable; the handoff's "548" was already out of date). The UI suite still **skips** (see §3.2). |
-| Mutation-tested | Yes. Each new rule was broken deliberately and the suite went red, then the change was reverted. See §4. |
-| Can it send more than before? | No. Every change either delays a send, blocks a send, or does not touch sending. The reasoning for each is in §4. |
+| Frozen files touched | First pass: **none**. Second pass: **`sending.js` and `readiness.js`**, approved in the session and **awaiting Andre's review** (C12). `consent.js` and `db.js` are untouched. |
+| Test suites | 13 (was 11). New: `server/assets.test.js` (first pass), `server/transport.test.js` (second pass). |
+| Checks passing | **750, 0 failed**, on Linux / Node 22.23.5, with the UI suite actually running (14 checks). The first pass measured 625 on Windows / Node 26 with the UI suite skipped. The handoff's "548" is out of date. |
+| Mutation-tested | Yes. Each new rule in both passes was broken deliberately, the suite went red, and the change was reverted. The second pass broke 31 rules and caught all 31; three tests had to be strengthened first (§4.12). |
+| Can it send more than before? | No. Every change delays a send, blocks a send, records a failure that used to be hidden, only reads mail, or does not touch sending. The reasoning for each is in §4. |
 
 What changed, in one line each:
 
@@ -27,6 +29,15 @@ What changed, in one line each:
 4. Deep research has a per-account memory: reused while fresh, refreshed on request, built on rather than restarted.
 5. New **personal pages**: one reviewed web page per prospect, reached from a single `{{asset_link}}` in a plain-text email. It holds the brief, Dr. D's segment video and a booking link.
 6. Two new screens: **Job queue** and **Personal pages** (the review queue).
+
+Second pass:
+
+7. Gmail drafts and sends are now **awaited**. Before, every Gmail draft was recorded as FAILED, its reply could never be matched, the lead advanced anyway, and a network error crashed the server (§4.7).
+8. **One bad request can no longer stop the server**, whether a malformed cookie or a client dropping mid-upload (§4.8).
+9. **An opt-out written in a reply can no longer be lost** to a failure partway through processing (§4.9).
+10. **Readiness now checks the mailbox setup that actually sends**, and a mistyped provider no longer silently acts as dry-run (§4.10).
+11. **Reply polling runs on its own**, survives outages, and cannot be told to read an arbitrary secret (§4.11).
+12. **Password guessing is throttled**, and request sizes and job schedules are bounded (§4.12).
 
 ---
 
@@ -38,9 +49,18 @@ What changed, in one line each:
 | `2ae368d` | Research memory per account |
 | `e7ed326` | Personal asset pages and `{{asset_link}}` |
 | `be874c3` | Job queue and Personal pages screens; brand check before paid research |
-| *(this file)* | The report |
+| `7a57b3d` | The report (first version) |
+| `71a1360` | Second pass: await async transports in the sending gate (**frozen `sending.js`**) |
+| `4cddc5e` | Second pass: one bad request cannot end the server process |
+| `564128d` | Second pass: never lose an opt-out found in a reply |
+| `10a4272` | Second pass: readiness checks the setup that actually sends (**frozen `readiness.js`, `sending.js`**) |
+| `8afd78c` | Second pass: schedule reply polling and keep it alive through outages |
+| `b8f28c3` | Second pass: throttle password guessing, cap request sizes, bound job schedules |
+| *(this update)* | The report and the other docs brought up to date |
 
 Method, in order: read the handoff → ran every suite before touching anything → independent code audit → web research on personalised video, deliverability and Canadian law → agreed scope with the team → built in small commits, each with tests that fail without the change → mutation-tested the new rules → exercised the UI in a real browser against a seeded local server → independent code review of the branch.
+
+Second pass, in order: a separate read-only audit of `f729561` (eight reviewers: architecture, security, silent failures, tests, database, accessibility, JavaScript, system map), which ran nothing → reran every suite on the current branch → reproduced the audit's most serious claims by **executing** them (§3.3) → asked the session owner, one decision at a time, whether to fix, escalate or park each one → fixed in the order chosen, one commit per finding, each with tests that fail without it, a full `npm run verify` before every commit, and mutation testing of every new rule.
 
 ---
 
@@ -68,9 +88,33 @@ Method, in order: read the handoff → ran every suite before touching anything 
 | A9 | The default model name `claude-opus-5` in `server/ai.js` is hard-coded. If the account does not have it, every AI call silently falls back to deterministic output (the `_fallback` field records why). | Low | Noted. Set `DRD_MODEL` explicitly in deployment. |
 | A10 | The server's access log prints the request path, which includes the `/u/<token>` and now `/p/<token>` secrets. | Low | Noted (§7, C9). Same as existing behaviour for `/u/`. |
 
+### 3.3 Second pass: confirmed by running the code
+
+The first audit read the code but did not run it against these paths. The second pass ran each claim below before fixing it. Every suite was green throughout: **none of these was visible to the existing tests**, because every test used the synchronous dry-run transport and no test drove the server with malformed input.
+
+| # | Finding | Severity | How it was confirmed | What was done |
+|---|---|---|---|---|
+| B1 | `sending.send()` did not `await` the transport, and the Gmail transport is async. A Gmail draft that **was** created was recorded `FAILED "unknown"` with no thread id or Message-ID, so a reply to it could never be matched. The lead still advanced and step 2 was queued. In send mode, real mail was invisible to the daily cap, the minimum gap and the bounce brake. | Critical (blocks Phase 1 tasks 5 and 6) | A script drove a Gmail-shaped async transport through the real `runStep` and `sending.send` | **Fixed**, §4.7 |
+| B2 | A network error in the Gmail transport became an unhandled Promise rejection, which **exits the process** on Node 22. | Critical | Ran it: exit code 1 | **Fixed**, §4.7 |
+| B3 | One unauthenticated request with `Cookie: drd_session=%` crashed the server. A client dropping its connection mid-POST also crashed it, including on the public `/u/` route. | High | Started a server and sent both; it stopped answering | **Fixed**, §4.8 |
+| B4 | Reply ingestion wrote its "already ingested" marker **before** suppressing the sender, with no transaction, and the suppression insert swallowed every error. A failure in between meant the opt-out was never honoured, because the next poll skipped the message. A contact stored with capital letters stayed unsuppressed, because replies are lowercased and suppression matching is exact. | High (CASL) | Forced failures with temporary SQLite triggers in tests | **Fixed**, §4.9 |
+| B5 | Readiness and sending disagreed about Gmail mailboxes. The send-as check looked for provider `google`, which no transport uses, so it never ran for the documented `gmail-draft` setup. Sending ignored the mailbox's `credential_env`. An unregistered provider name silently fell back to dry-run: recorded `SENT`, leads advanced, nothing delivered. | High | Read the code, then tested each case | **Fixed**, §4.10 |
+| B6 | Nothing scheduled reply polling, so replies were read only on demand. A recurring job died for good after five transient failures. `POST /v1/replies/poll` and `POST /v1/jobs` let a caller name any environment variable to be read and sent to Google as a refresh token. | High | Read the code; tests over real HTTP | **Fixed**, §4.11 |
+| B7 | Login had no throttle, because the rate limiter only covered signed-in callers. Request bodies had no size limit, including on public routes. `POST /v1/jobs` accepted a 1 ms repeat. | High | Tests over real HTTP | **Fixed**, §4.12 |
+
+Still open from the second-pass audit, not fixed (each needs a decision or is lower priority):
+
+- **No duplicate-send key in the data.** Nothing stops the same (campaign, contact, step) being sent twice if a process dies between the send and the lead update. The fix belongs in frozen `sending.js` or `db.js`.
+- **The UI shows sample data and fake controls as live.** In backend mode "Run agent cycle", "Create key" and several settings are simulated, while the top bar says "Live backend".
+- **Calendar booking emails an invite** (`sendUpdates=all`) without the suppression and consent checks the send gate applies (reported by a reviewer, not yet verified).
+- **Suppression handling in frozen files:** any suppression, including an unsubscribe, can be deleted with one call; manual entries are matched case-sensitively.
+- **The bounce brake is inert**, because nothing calls `settle()` outside tests.
+- **An empty database cannot be used** without seeding and purging, and the purge deletes send evidence without a backup step.
+- Lower: no `busy_timeout` on SQLite; daily-cap day boundary on DST days; no CSRF Origin check; no CSP while the client uses `innerHTML`; CSV formula injection on export; accessibility (keyboard access to rows, drawer focus, contrast of two colour tokens).
+
 ---
 
-## 4. What was built, and why each is safe
+## 4. What was built or fixed, and why each is safe
 
 The handoff's boundary: *nothing you build may cause a message to be sent that the current system would have refused.* Each item below states how it stays inside that line.
 
@@ -152,6 +196,60 @@ contact with live consent for brand X
 
 The review queue for §4.4: draft from research, edit headline, brief, video and booking link inline, approve with your name, withdraw with a reason. Verified in a browser against a seeded local server, including the public page a prospect would see.
 
+### 4.7 Async transports are awaited (B1, B2) — commit `71a1360`, frozen `sending.js`
+
+- **Why:** without it, the first draft-mode campaign records every draft as a failure, cannot match any reply, sends step 2 to people who never received step 1, and can be crashed by one network error.
+- **What:**
+  - `sending.send()` is `async` and awaits the transport. A rejected Promise is caught and recorded `FAILED` with its real error, for example `gmail_403: Insufficient Permission`.
+  - **In-flight sends count.** `QUEUED` rows now count towards the daily cap and the minimum gap. Once `send()` yields, two overlapping sends (the background runner plus a manual `POST /v1/jobs/drain`) could otherwise both pass a cap with one slot left.
+  - `runStep` awaits `send()`. A `FAILED` send no longer advances the lead: it is marked `Blocked` with `exit_reason='send_failed'`, step 2 is not queued, and `campaigns.sent` does not move. It is **not retried automatically**, because Gmail can return an error after it accepted the message, and a blind retry would send it twice. A `send_failed` alert tells a person.
+- **Safety:** the gate decides exactly as before for every contact. Counting in-flight mail can only refuse more.
+- **Visible effect:** the mailbox list's "sent today" now includes messages in flight.
+- **Tests:** new suite `server/transport.test.js` runs the **real** `transports/gmail.js` through the gate with `node:https` stubbed, so nothing leaves the machine. Four mutations (no await; cap ignores in-flight; gap ignores in-flight; FAILED advances the lead) each turn it red. The existing stress test that sends 20 messages at once against a cap of 5 now really interleaves, and still holds.
+
+### 4.8 One bad request cannot end the server (B3) — commit `4cddc5e`
+
+- **What:** an unreadable cookie value now means "not signed in". The request handler is wrapped, so anything it throws outside its own `try` answers a bare 500 (or drops the socket if headers were sent) and is logged, instead of ending the process.
+- **Tests:** `exposure.test.js` runs the server in-process, so a regression kills the suite. It covers three malformed cookies, a public route, and a client aborting mid-body.
+
+### 4.9 An opt-out in a reply is never lost (B4) — commit `564128d`
+
+- **What:** `ingestOne` now works in two phases.
+  - **Phase 1** writes the marker and the opt-out (suppression, consent revoke, audit row) together, or neither. On failure it throws and the next poll retries the message. Only "already suppressed" (a UNIQUE violation) is ignored.
+  - **Phase 2** does the inbox bookkeeping (out-of-office, conversation, hot-reply alert, counters). A failure there is rolled back on its own and raises `reply_ingest_partial`. It cannot undo phase 1.
+  - When a reply matches a send, the contact's **stored** address is suppressed as well, so letter case cannot leave them emailable. Consent was already revoked for that contact, so this suppresses no one new.
+  - `poll()` handles each message on its own. Failures are reported by stage, raise a critical `reply_ingest_failed` alert, and are retried next poll.
+- **Safety:** frozen `consent.js` is untouched. Every change suppresses more or reports more.
+
+### 4.10 Readiness checks the setup that actually sends (B5) — commit `10a4272`, frozen `readiness.js`, `sending.js`
+
+- **What:**
+  - Send-as verification runs for `gmail-draft` and `gmail-send`.
+  - `send()` passes the mailbox's `credential_env` to the transport, so each mailbox sends from the Google account readiness checked. Before, everything went through `GMAIL_REFRESH_TOKEN`, where Gmail silently rewrites an unowned From.
+  - A mailbox whose provider has no registered transport is skipped. If none is usable, the send is skipped as `transport_unavailable` with a critical alert. Sequences treat that as transient, like `no_active_mailbox`, so leads wait for the setup to be fixed rather than being blocked.
+  - Readiness gains a **blocking** `transport_available` check, and counts only registered transports as real.
+- **Safety:** refuses more, never less.
+- **Practical consequence:** `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` must be set **before the server starts**. Otherwise the Gmail transports are not registered and readiness blocks (see `docs/CAMPAIGN-SETUP.md`).
+
+### 4.11 Reply polling is scheduled (B6) — commit `8afd78c`
+
+- **What:**
+  - One recurring `replies.poll` job runs per Gmail mailbox that is not Disabled. Paused mailboxes are still read, because opt-outs must be honoured.
+  - The job is created at server start and when a mailbox is added. Creation is idempotent, and a job that died is revived.
+  - The interval is `DRD_REPLY_POLL_MS`: default 5 minutes, minimum 1.
+  - The payload is only `{mailboxId}`, and credentials come from that mailbox's `credential_env`. The HTTP route and the job handler drop any caller-supplied `credentialEnv`.
+  - In `runner.js`, a recurring job that exhausts its retries on transient errors re-arms at its normal interval and raises `job_repeating_failing`. Permanent errors still go to DEAD. One-off jobs are unchanged.
+- **Safety:** reading mail sends nothing, so polling runs whether or not sending is armed. That matters in draft mode, where a person sends the drafts by hand.
+- **Checked on the real server:** one job, every 5 minutes, and no duplicate on a second start.
+
+### 4.12 Login throttle, request limits, job bounds (B7) — commit `b8f28c3`
+
+- **What:**
+  - **Failed logins** are limited to 10 per client address and 50 across all clients per 15 minutes. While locked, the answer is 429 with `Retry-After`, and **the password is not checked at all**. The trade-off: an attacker can lock the operator out for up to 15 minutes.
+  - **Request bodies** are capped at 64 KB on public routes and 5 MB elsewhere (raise with `DRD_MAX_BODY_BYTES` for large CSV imports). The cap is counted while streaming, so a body with no declared length is held to it too. Over the limit: 413, and the connection closes.
+  - **`POST /v1/jobs`** requires `repeat_every_ms` ≥ 60000 and `max_attempts` between 1 and 20.
+- **Test-quality note:** in this pass, two mutations (reply-polling injection) first survived because the tests sent a mailbox id alongside the injected variable name. A third (body cap) made the suite hang instead of fail, because a test socket stayed open. All three tests were strengthened until the mutation failed cleanly.
+
 ---
 
 ## 5. Research: AI-personalised video and other options
@@ -230,7 +328,7 @@ The full brief was produced from web sources on 19 November 2026. Where a source
 - Approve a page for every contact **before enrolling** them. Enrolment refuses anyone without one, with `unresolved_template_variable` in the rejection report.
 - Keep a follow-up step that does **not** use `{{asset_link}}` if you want it to go out regardless of the page's state.
 - `{{asset_link|https://drdsports.com}}` is supported (the existing fallback syntax) but sends the email without a personal page. Use it deliberately or not at all.
-- Run the first campaign in Gmail **draft mode**, as the handoff says, and read every message and every page before anything is sent.
+- Run the first campaign in Gmail **draft mode**, as the handoff says, and read every message and every page before anything is sent. Before the second pass this path was broken (§3.3, B1): drafts were recorded as failures and their replies could not be matched. It now works and is tested against the real Gmail transport with the network stubbed. It has **not** yet run against a real Google account.
 
 ### 6.3 Measuring
 
@@ -259,11 +357,15 @@ Items marked **Escalate** fall under the handoff's "escalate rather than decide"
 | C4 | **AI disclosure wording and page-load logging** need legal review alongside the existing CASL review. Also update the privacy policy to mention the page and what it records. | Add to counsel's list. | Andre / counsel |
 | C5 | **Reviewer identity is free text.** There are no user accounts, so "approved by" is whatever name is typed. Acceptable for a single operator; not an audit trail between people. | Revisit if more than one person operates the system. | Team |
 | C6 | **Video hosting** is not built. Someone needs to pick and configure a host on our own domain. | Decide during Phase 1 DNS work, since it is the same DNS conversation. | Andre |
-| C7 | **The UI suite silently skips** without Playwright (A2). New screens were checked manually in a browser, not by an automated suite. | Install `playwright-core` on at least one machine that runs `verify` before commits, or make the skip fail in CI. | Team |
+| C7 | **The UI suite silently skips** without Playwright (A2). New screens were checked manually in a browser, not by an automated suite. The second pass ran the suite on a Linux machine that has Chromium, and all 14 checks passed, but the skip still counts as a pass elsewhere. | Install `playwright-core` on at least one machine that runs `verify` before commits, or make the skip fail in CI. | Team |
 | C8 | **The deterministic drafts are poor for sports clubs** (A8). They are acceptable only because a human must rewrite them. | Fix in Phase 2's vocabulary work, or turn on the Claude provider with an explicit `DRD_MODEL`. | Team |
 | C9 | **Tokens in access logs** (A10). Anyone who can read the logs can open a prospect's page or unsubscribe them. | Redact `/u/` and `/p/` tokens in the request log. Low effort; touches `server.js` only. | Next change |
 | C10 | **No rate limit on `/p/`** (same as `/u/`). Tokens are 144 bits, so guessing is not practical; this is about load, not secrecy. | Low priority. | — |
 | C11 | **Phase order.** The handoff says do not start Phase 3 before Phase 1 has produced real replies. These items were built early by team decision because none of them can send. Phase 2 (whitelabel) has **not** been started and should not be. | Keep Phase 2 parked until real replies exist. | Team |
+| C12 | **Frozen-file changes made in the second pass.** `71a1360` (await transports; count in-flight sends; failed sends stop the lead) and `10a4272` (per-mailbox credential; unregistered providers refused; readiness checks the real providers) change `sending.js` and `readiness.js`. They were approved in the session, after each defect was reproduced, but not by Andre. All of them refuse more, never less, and every rule is mutation-tested. | **Escalate.** Andre reviews both commits before anything is armed. | Andre |
+| C13 | **No duplicate-send key in the data** (§3.3, still open). Protection against sending a step twice rests on a job lease, not on a unique row. | **Escalate.** A unique (campaign, contact, step) guard needs frozen `sending.js` or `db.js`. | Andre |
+| C14 | **`credential_env` is free text** chosen by an authenticated caller. Since §4.11, polling no longer lets a request choose it, but the mailbox route still stores any name. | Restrict names to `GMAIL_REFRESH_*` in a later change. | Next change |
+| C15 | **The login lockout can be triggered by anyone** (§4.12). This is the price of stopping password guessing. | Acceptable for one operator. Revisit with per-user accounts. | Team |
 
 ---
 
@@ -275,8 +377,11 @@ Nothing on this branch moves these. They are operational and belong to other peo
 - [ ] The real list, imported with zero rejections
 - [ ] Clearance from external legal counsel and the CPA
 - [ ] First campaign run in draft mode, every message read
-- [ ] Replies ingested and classified
+- [ ] Replies ingested and classified. The code side is now in place: polling is scheduled per Gmail mailbox (§4.11). It still needs a real mailbox to read.
 - [ ] A written note of everything that broke
+- [ ] Andre's review of the two frozen-file commits (C12)
+
+Code-side blockers that the second pass **removed**: drafts recorded as failures (B1), a crash on a network error (B2), a crash on one malformed request (B3), opt-outs lost in reply processing (B4), readiness checking a different setup from the one that sends (B5), and replies never being read automatically (B6).
 
 ---
 
@@ -284,18 +389,21 @@ Nothing on this branch moves these. They are operational and belong to other peo
 
 | Suite | Checks | Result |
 |---|---|---|
-| `test` (API integration) | 144 | pass (+9 new: research memory) |
-| `stress` | 97 | pass |
-| `e2e` | 30 | pass |
-| `test:gmail` | 43 | pass |
-| `test:runner` | 55 | pass |
-| `test:replies` | 56 | pass (date fix) |
-| `test:sequences` | 74 | pass (+7 new: out-of-office) |
-| `test:calendar` | 26 | pass |
-| `test:unsub` | 17 | pass |
-| `test:exposure` | 41 | pass |
-| `test:assets` | 42 | pass (new suite) |
-| `test:ui` | — | **skipped** (Playwright not installed) |
-| **Total** | **625** | **0 failed** |
+| Suite | First pass (Windows) | Now | What the second pass added |
+|---|---|---|---|
+| `test` (API integration) | 144 | 144 | — |
+| `stress` | 97 | 97 | sends are awaited; the 20-at-once cap test now really interleaves |
+| `e2e` | 30 | 37 | reply-poll scheduling and credential injection over HTTP; body cap; job bounds |
+| `test:gmail` | 43 | 43 | — |
+| `test:runner` | 55 | 61 | recurring jobs re-arm; permanent errors still stop them |
+| `test:replies` | 56 | 88 | opt-out atomicity; inbox failure isolation; letter case; per-message polling; poll scheduling |
+| `test:sequences` | 74 | 74 | `runStep` awaited |
+| `test:calendar` | 26 | 26 | — |
+| `test:unsub` | 17 | 17 | — |
+| `test:exposure` | 41 | 55 | crash-proof request handling; body caps; login throttle |
+| `test:assets` | 42 | 42 | — |
+| `test:transport` | — | 52 | **new suite:** real Gmail transport through the gate; in-flight caps; per-mailbox credentials; unregistered providers; readiness |
+| `test:ui` | skipped | 14 | ran (Chromium present) |
+| **Total** | **625** | **750** | **0 failed** |
 
-Run on Windows, Node 26.13.1, with `npm run verify`.
+First pass: Windows, Node 26.13.1. Second pass: Linux, Node 22.23.5. Both with `npm run verify`.

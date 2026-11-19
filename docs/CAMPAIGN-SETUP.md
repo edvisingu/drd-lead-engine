@@ -101,6 +101,25 @@ accidental send is structurally impossible rather than merely against policy.
 Switch to `gmail-send` only once the drafts have been consistently right for a
 while.
 
+Three things that are easy to get wrong:
+
+- **Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` before starting the
+  server.** The Gmail transports register at startup only if both are present.
+  Without them, a `gmail-draft` mailbox has no transport: readiness fails the
+  blocking `transport_available` check, and any send is skipped as
+  `transport_unavailable` with a critical alert. Before 19 November it silently
+  behaved as dry-run.
+- **`credential_env` is used for everything this mailbox does.** That covers
+  sending, readiness's send-as check, and reply polling. Each mailbox works from
+  the Google account whose refresh token that variable holds. Use the provider
+  names exactly: `gmail-draft` or `gmail-send` (not `google`).
+- **Replies are polled automatically** once the mailbox exists and is not
+  Disabled: one recurring job per Gmail mailbox, every 5 minutes by default
+  (`DRD_REPLY_POLL_MS`, minimum 60000). Polling only reads mail, so it runs
+  whether or not sending is armed. A paused mailbox is still read, so opt-outs
+  are still honoured. If polling keeps failing, a `job_repeating_failing` or
+  `reply_ingest_failed` alert says why.
+
 A draft is recorded as `DRAFTED`, never `SENT`. It does not consume the daily
 cap and does not enter bounce or complaint denominators, because a draft has
 reached nobody.
@@ -157,6 +176,15 @@ arm. Full list of checks in `docs/GO-LIVE.md`.
 
 Once armed, drafts appear in the outreach account's Gmail. Read them, send the
 ones that are right, and the replies land in that mailbox as ordinary email.
+The poller picks them up within a few minutes. It matches each reply to its
+send by the Gmail thread id stored when the draft was made, classifies it, and
+suppresses the sender at once if they ask to be removed.
+
+If a draft fails (wrong OAuth scope, revoked token, Gmail outage), the send is
+recorded `FAILED` with Gmail's own reason and a `send_failed` alert, and that
+lead is marked `Blocked` (`send_failed`). It is not retried automatically,
+because a retry after an error Gmail had in fact accepted would duplicate the
+message. Fix the cause, then re-enrol the lead deliberately.
 
 ---
 
@@ -164,15 +192,16 @@ ones that are right, and the replies land in that mailbox as ordinary email.
 
 From the competitive research, ranked by what actually unblocks the next thing:
 
-1. **A durable job runner.** This is the real architectural hole. Scheduled
-   follow-ups, recurring enrichment and signal polling all need it, and none
-   of them are hard once it exists. Everything else on this list is downstream.
-   Options: `n8n` (currently needs reconnecting, and is the natural fit since
-   it is already in the stack), or a SQLite-backed queue in-process.
-2. **Reply ingestion.** Pull replies from the outreach mailbox, thread them
-   onto conversations, and run the existing 12-intent classifier. Closes the
-   loop that currently stops at "sent".
-3. **Calendar booking.** Google Calendar is connected. The hard part is not the
+1. ~~**A durable job runner.**~~ Built: `server/runner.js`, a SQLite-backed
+   queue in-process with leases, idempotency keys and recurring jobs. It
+   carries sequence steps and reply polling, and its health is on the Job
+   queue screen.
+2. ~~**Reply ingestion.**~~ Built: `server/replies.js`, scheduled per Gmail
+   mailbox since 19 November (see `docs/STUDENT-BUILD-REPORT.md` §4.9, §4.11).
+3. ~~**Calendar booking.**~~ Built: `server/calendar.js`. Open concern: a booking
+   sends a Google invite (`sendUpdates=all`) without the suppression and
+   consent checks the send gate applies (`docs/STUDENT-BUILD-REPORT.md` §3.3).
+   The original note: Google Calendar is connected. The hard part is not the
    API, it is authority over free/busy: computing slots from our own meetings
    table will double-book the real calendar, so read free/busy from Google and
    treat it as the source of truth.

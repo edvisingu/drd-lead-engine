@@ -20,7 +20,7 @@ our reading of CASL and is pending qualified Canadian legal review. See
 |---|---|
 | Engine, scoring, research, reply classification | **working** |
 | Consent provenance, import, suppression | **working** |
-| Sequence executor, job runner, reply ingestion | **working** |
+| Sequence executor, job runner, reply ingestion | **working**; reply polling runs on its own, one job per Gmail mailbox |
 | Readiness gate, alerts, calendar booking | **working** |
 | Sending | **built, disarmed, draft-first** |
 | Contact data | **none yet.** The graph ships empty; the seed is generated sample data and is opt-in |
@@ -46,7 +46,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all ten test suites
+npm run verify       # all thirteen test suites (750 checks)
 npm run readiness    # print the go-live gate for the default org
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1)
@@ -60,19 +60,25 @@ fiction makes every figure on every screen meaningless.
 ### Tests
 
 ```
-npm test               105   API and engine, against a live server and database
-npm run stress          93   safety invariants under adversarial input
-npm run e2e             30   operator journey over real HTTP
-npm run test:gmail      40   RFC 822, RFC 2047, RFC 8058 message construction
-npm run test:runner     55   job queue: crash recovery, races, idempotency
-npm run test:replies    56   reply ingestion, opt-out detection, auto-replies
-npm run test:sequences  67   the five sequence rules
+npm test               144   API and engine, against a live server and database
+npm run stress          97   safety invariants under adversarial input
+npm run e2e             37   operator journey over real HTTP
+npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
+npm run test:runner     61   job queue: crash recovery, races, idempotency, recurring jobs
+npm run test:replies    88   reply ingestion, opt-out atomicity, auto-replies, poll scheduling
+npm run test:sequences  74   the five sequence rules, out-of-office deferral
 npm run test:calendar   26   slot arithmetic, buffers, timezones
 npm run test:unsub      17   the public unsubscribe route, incl. an XSS probe
+npm run test:exposure   55   secrets unreachable, crash-proof requests, body caps, login throttle
+npm run test:assets     42   reviewed personal pages behind {{asset_link}}
+npm run test:transport  52   the real Gmail transport through the send gate, network stubbed
 npm run test:ui         14   the operator flow driven through a real browser
                        ---
-                       503
+                       750
 ```
+
+`test:ui` prints `SKIP` and exits 0 when Playwright or Chromium is missing, so
+on such a machine `verify` passes with 736 checks. Check its output for `SKIP`.
 
 The browser and HTTP layers are not redundant. Between them they caught a
 repaint function that did not exist, an import report destroyed by its own
@@ -114,8 +120,10 @@ server/
   importer.js      CSV import, provenance enforcement, dedupe
   sending.js       the single send gate: caps, rates, footer, unsubscribe
   sequences.js     the step executor
-  runner.js        durable job queue
-  replies.js       reply ingestion and classification
+  runner.js        durable job queue (recurring jobs survive transient outages)
+  replies.js       reply ingestion, classification, scheduled polling
+  assets.js        reviewed personal pages and {{asset_link}}
+  research-memory.js  per-account research reuse
   calendar.js      Google Calendar free/busy and booking
   readiness.js     the go-live gate
   transports/gmail.js   draft-first Gmail transport
@@ -124,6 +132,7 @@ docs/
   GO-LIVE.md       the ordered path to sending
   CAMPAIGN-SETUP.md  Workspace, DNS, OAuth, the first campaign
   COMPLIANCE.md    what is settled, what is not, what counsel must decide
+  STUDENT-BUILD-REPORT.md  what the student build changed, why, and what needs a decision
 reports/           the competitive gap analysis
 research_notes/    the raw research behind it
 ```

@@ -218,7 +218,14 @@ curl -X POST localhost:8787/v1/mailboxes -H "Authorization: Bearer $KEY" \
 ```
 
 Credentials never go in the database or the repository. `credential_env` names
-an environment variable; the transport reads it.
+an environment variable, and the transport reads it for **this mailbox**: for
+sending, for the send-as check, and for reply polling. A request cannot choose
+a different variable.
+
+The provider must name a registered transport: `dryrun`, or `gmail-draft` or
+`gmail-send` when `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` were set at
+startup. Any other name is refused. Readiness blocks on it, and sends skip as
+`transport_unavailable`. It no longer silently falls back to dry-run.
 
 `provider: "dryrun"` is the default and delivers nothing. It stays that way
 until a sending provider is chosen, and **that choice is unresolved** — see the
@@ -265,14 +272,17 @@ Blocking checks — arming is refused while any fails:
 | `consent_coverage` | every real contact has a live basis |
 | `sender_identification` | legal name, mailing address, contact details |
 | `has_active_mailbox` | one or more active mailboxes |
+| `transport_available` | every active mailbox names a registered transport (`dryrun`, `gmail-draft`, `gmail-send`) |
+| `sender_send_as` | for `gmail-draft`/`gmail-send` mailboxes: each From address is a confirmed send-as on the account named by that mailbox's `credential_env` |
 | `mailbox_timezone` | every timezone valid |
 | `no_critical_alerts` | nothing critical outstanding |
 | `unsubscribe_url` | `DRD_PUBLIC_URL` set to an https base |
 | `email_authentication` | SPF and DMARC present on every sending domain |
 | `clearance_recorded` | a clearance record exists |
 
-Advisory checks report but do not block: `transport_configured`,
-`consent_expiring`, `mailboxes_paused`, `dmarc_policy_*`.
+Advisory checks report but do not block: `transport_configured` (counts only
+registered, non-dryrun transports), `consent_expiring`, `mailboxes_paused`,
+`dmarc_policy_*`.
 
 Note that `email_authentication` blocks when it is **unverified**, not only
 when it fails. DNS is unreachable from some sandboxes, and an unverifiable
@@ -293,6 +303,15 @@ authentication posture is treated as not-ready rather than assumed fine.
   volume is a defect.
 - **Hard bounces and complaints suppress the address immediately**, not on a
   nightly sweep.
+- **Mail in flight counts.** A message handed to the transport but not yet
+  settled counts towards the daily cap and the minimum gap, so two overlapping
+  sends cannot both take the last slot.
+- **A failed send stops that lead.** It is recorded with the provider's reason,
+  raises `send_failed`, and the lead is `Blocked`, not advanced to a follow-up
+  that refers to a message they never got. It is not retried automatically.
+- **Opt-outs in replies are atomic.** The reply is marked as processed only
+  together with the suppression. If either fails, both roll back and the next
+  poll retries.
 - **Every send records the consent record it relied on.** CompuFinder's actual
   failure was log granularity, not consent quality: without knowing who
   received which message when, it could not produce evidence of consent for a
@@ -337,9 +356,20 @@ have to happen outside this codebase, and the first one gates everything.
 ## Running the checks
 
 ```sh
-npm run verify      # all three suites
-npm test            #  105 API and engine tests
-npm run stress      #   87 safety-invariant checks
-npm run e2e         #   27 end-to-end HTTP checks
+npm run verify      # all thirteen suites, 750 checks (see README for the list)
+npm test            #  144 API and engine tests
+npm run stress      #   97 safety-invariant checks
+npm run e2e         #   37 end-to-end HTTP checks
 npm run readiness   # print the gate for the default org
 ```
+
+### Settings that affect a public deployment
+
+| Variable | Default | What it does |
+|---|---|---|
+| `DRD_REPLY_POLL_MS` | `300000` (5 min) | How often each Gmail mailbox is polled for replies. Minimum 60000. |
+| `DRD_MAX_BODY_BYTES` | 5 MB | Largest request body for signed-in routes (CSV import). Public routes are fixed at 64 KB. |
+
+Login is throttled: 10 failed attempts per client address and 50 across all
+clients per 15 minutes. While locked, sign-in answers 429 with `Retry-After`
+and does not check the password, even a correct one.
