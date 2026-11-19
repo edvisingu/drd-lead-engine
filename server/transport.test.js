@@ -26,6 +26,7 @@ const seqs = require("./sequences.js");
 const runner = require("./runner.js");
 const sending = require("./sending.js");
 const gmail = require("./transports/gmail.js");
+const readiness = require("./readiness.js");
 
 let pass = 0, fail = 0;
 const failures = [];
@@ -62,8 +63,8 @@ function mkOrg() {
 function mkMailbox(org, provider, over) {
   const o = over || {};
   const mid = id("mb");
-  db.prepare("INSERT INTO mailboxes (id,org_id,address,display_name,provider,daily_cap,min_gap_seconds,timezone,status,created_at) VALUES (?,?,?,?,?,?,?,'UTC','Active',?)")
-    .run(mid, org, mid + "@drdsports.com", "Dr. D", provider,
+  db.prepare("INSERT INTO mailboxes (id,org_id,address,display_name,provider,credential_env,daily_cap,min_gap_seconds,timezone,status,created_at) VALUES (?,?,?,?,?,?,?,?,'UTC','Active',?)")
+    .run(mid, org, mid + "@drdsports.com", "Dr. D", provider, o.credential_env || null,
       o.daily_cap === undefined ? 500 : o.daily_cap, o.min_gap_seconds || 0, Date.now());
   return mid;
 }
@@ -297,6 +298,89 @@ section("A synchronous transport still works (dryrun and older fakes)");
   const ct = mkContact(org, "sync@club.example");
   const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
   ok("dryrun still records SENT", r.state === "SENT" && r.dryRun === true, JSON.stringify(r));
+}
+
+section("Each mailbox sends from the Google account named by its credential_env");
+{
+  const org = mkOrg();
+  process.env.GMAIL_REFRESH_TOKEN_SAVED = process.env.GMAIL_REFRESH_TOKEN || "";
+  process.env.GMAIL_REFRESH_TOKEN = "rt-default-account";
+  process.env.DRD_TEST_REFRESH_OUTREACH = "rt-outreach-account";
+  // Registered the way registerGmail() does it: no per-transport token.
+  sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec" }));
+  mkMailbox(org, "gmail-draft", { credential_env: "DRD_TEST_REFRESH_OUTREACH" });
+  const ct = mkContact(org, "acct@club.example");
+  const mark = google.calls.length;
+  const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
+  const tokenCalls = google.calls.slice(mark).filter((c) => c.host === "oauth2.googleapis.com");
+  ok("the draft was created", r.state === "DRAFTED", JSON.stringify(r));
+  ok("the mailbox's own refresh token was used",
+    tokenCalls.length === 1 && /refresh_token=rt-outreach-account/.test(tokenCalls[0].body),
+    tokenCalls.map((c) => c.body).join(" | "));
+  ok("the default account's token was not used",
+    !google.calls.slice(mark).some((c) => /rt-default-account/.test(c.body)));
+  if (process.env.GMAIL_REFRESH_TOKEN_SAVED) process.env.GMAIL_REFRESH_TOKEN = process.env.GMAIL_REFRESH_TOKEN_SAVED;
+  else delete process.env.GMAIL_REFRESH_TOKEN;
+  delete process.env.GMAIL_REFRESH_TOKEN_SAVED;
+  delete process.env.DRD_TEST_REFRESH_OUTREACH;
+}
+
+section("A provider with no registered transport delivers nothing and says so");
+{
+  const org = mkOrg();
+  mkMailbox(org, "google");   // the old name readiness looked for; no transport has it
+  const ct = mkContact(org, "noprov@club.example");
+  const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
+  ok("the send is skipped as transport_unavailable", r.state === "SKIPPED" && r.skip_reason === "transport_unavailable",
+    JSON.stringify(r));
+  ok("the reason names the provider", /'google'/.test(r.detail || ""), r.detail);
+  ok("nothing was recorded as sent (it used to be a silent dryrun SENT)",
+    db.prepare("SELECT COUNT(*) n FROM sends WHERE org_id=? AND state IN ('SENT','QUEUED','DRAFTED')").get(org).n === 0);
+  ok("a critical alert names the mailbox",
+    db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='transport_unavailable' AND severity='critical'").get(org).n === 1);
+
+  const cid = mkCampaign(org);
+  const ct2 = mkContact(org, "noprov2@club.example");
+  seqs.enrol(db, org, cid, [ct2]);
+  const step = await seqs.runStep(db, org, { campaignId: cid, contactId: ct2, step: 1 });
+  ok("a sequence step waits for the setup to be fixed instead of giving up",
+    step.decision === "retry_later" && step.reason === "transport_unavailable", JSON.stringify(step));
+  ok("the lead did not advance or get blocked", leadOf(cid, ct2).status !== "Blocked" && !leadOf(cid, ct2).step,
+    JSON.stringify(leadOf(cid, ct2)));
+
+  const org2 = mkOrg();
+  mkMailbox(org2, "google");
+  mkMailbox(org2, "dryrun");
+  const ct3 = mkContact(org2, "mixed@club.example");
+  const r3 = await sending.send(db, org2, { contactId: ct3, subject: "s", body: "b", brandId: "drdsports" });
+  ok("a working mailbox is still used when another is misconfigured", r3.state === "SENT" && r3.dryRun === true,
+    JSON.stringify(r3));
+}
+
+section("Readiness checks the setup that actually sends");
+{
+  const org = mkOrg();
+  mkMailbox(org, "google");
+  const r = await readiness.evaluate(db, org, { skipDns: true });
+  const tc = r.checks.find((c) => c.key === "transport_available");
+  ok("an unregistered provider fails a blocking check", tc && tc.blocking && tc.status === "fail", JSON.stringify(tc));
+  ok("it is not counted as a real transport",
+    (r.checks.find((c) => c.key === "transport_configured") || {}).status !== "pass");
+  ok("arming is refused", r.canArm === false);
+
+  const org2 = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec" }));
+  mkMailbox(org2, "gmail-draft", { credential_env: "DRD_TEST_REFRESH_NOT_SET" });
+  const savedId = process.env.GOOGLE_CLIENT_ID;
+  delete process.env.GOOGLE_CLIENT_ID;   // verifiedSendAs then stops before any request
+  const r2 = await readiness.evaluate(db, org2, { skipDns: true });
+  if (savedId) process.env.GOOGLE_CLIENT_ID = savedId;
+  const sa = r2.checks.find((c) => c.key === "sender_send_as");
+  ok("the send-as check now runs for a gmail-draft mailbox", !!sa, r2.checks.map((c) => c.key).join(","));
+  ok("and blocks when that mailbox's credentials are missing, naming them",
+    sa && sa.blocking && sa.status === "fail" && /DRD_TEST_REFRESH_NOT_SET/.test(sa.summary || ""), sa && sa.summary);
+  ok("a registered gmail-draft mailbox passes transport_available",
+    (r2.checks.find((c) => c.key === "transport_available") || {}).status === "pass");
 }
 
 } finally {

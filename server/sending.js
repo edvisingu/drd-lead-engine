@@ -280,9 +280,14 @@ function registerTransport(name, impl) {
 /* Register the Gmail transports when Workspace credentials are present.
  *
  * Both modes are registered so a mailbox can choose per-mailbox: one brand can
- * be drafting while another sends. Absent credentials, neither is registered
- * and a mailbox configured for them falls back to dryrun, which the readiness
- * gate reports rather than hiding.
+ * be drafting while another sends. Absent credentials, neither is registered,
+ * and a mailbox that names one is unusable: canSend skips it and the readiness
+ * gate blocks on it. It used to fall back to dryrun, which recorded SENT and
+ * moved leads through their sequence while delivering nothing.
+ *
+ * One transport per mode serves every mailbox; the refresh token is chosen
+ * per send from the mailbox's credential_env (see send()), so each mailbox
+ * sends from the Google account readiness verified for it.
  *
  * "gmail-draft" writes a Gmail draft and delivers nothing. For a first campaign
  * that is the right posture — an accidental send becomes structurally
@@ -327,14 +332,25 @@ function canSend(db, orgId, contactId, campaignId, now, brandId) {
 
   // Pick the eligible mailbox with the most headroom; skip ones at cap or
   // inside their minimum gap. Reasons are reported if none qualifies.
-  let best = null, blocked = [];
+  let best = null, blocked = [], unavailable = [];
   for (const mb of mailboxes) {
+    // A mailbox whose provider names no registered transport cannot deliver.
+    // Skip it rather than quietly treating it as dryrun.
+    if (!transports[mb.provider]) { blocked.push("transport"); unavailable.push(mb); continue; }
     const used = countSentToday(db, mb.id, at);
     if (used >= mb.daily_cap) { blocked.push("cap"); continue; }
     const gap = at - lastSendAt(db, mb.id);
     if (gap < mb.min_gap_seconds * 1000) { blocked.push("gap"); continue; }
     const headroom = mb.daily_cap - used;
     if (!best || headroom > best.headroom) best = { mb, headroom };
+  }
+  if (!best && unavailable.length === mailboxes.length) {
+    return {
+      allow: false, reason: "transport_unavailable",
+      detail: unavailable.map((m) => m.address + " uses provider '" + m.provider + "'").join("; ") +
+        ", which is not a registered transport (registered: " + Object.keys(transports).join(", ") + ")",
+      unavailable,
+    };
   }
   if (!best) {
     return {
@@ -360,6 +376,14 @@ async function send(db, orgId, { contactId, campaignId, step, subject, body, bra
   const decision = canSend(db, orgId, contactId, campaignId, at, brandId);
 
   if (!decision.allow) {
+    if (decision.reason === "transport_unavailable") {
+      for (const m of decision.unavailable) {
+        raise(db, orgId, "transport_unavailable", "critical", m.address,
+          "Mailbox " + m.address + " names provider '" + m.provider + "', which is not a registered " +
+          "transport, so nothing can be sent from it. For Gmail use gmail-draft or gmail-send, and set " +
+          "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET so those transports register at startup.");
+      }
+    }
     db.prepare(
       "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,skip_reason,subject,dry_run,queued_at,settled_at)" +
         " VALUES (?,?,?,?,NULL,?,'SKIPPED',?,?,1,?,?)"
@@ -369,7 +393,7 @@ async function send(db, orgId, { contactId, campaignId, step, subject, body, bra
 
   const org = db.prepare("SELECT * FROM organizations WHERE id=?").get(orgId);
   const mb = decision.mailbox;
-  const transport = transports[mb.provider] || transports.dryrun;
+  const transport = transports[mb.provider];   // canSend only returns mailboxes with one
   const dryRun = transport.name === "dryrun";
 
   // Footer and unsubscribe are not optional and not the caller's choice.
@@ -404,6 +428,10 @@ async function send(db, orgId, { contactId, campaignId, step, subject, body, bra
       to: contact.email, toName: contact.name,
       subject, body: fullBody,
       headers: unsubHeaders(unsubUrl),
+      // Which refresh token to use: the one readiness verified send-as with
+      // for this mailbox. Ignoring it sent every mailbox through the default
+      // account, where Gmail rewrites an unowned From: without an error.
+      credentialEnv: mb.credential_env || undefined,
     });
   } catch (e) {
     res = { ok: false, error: e.message };

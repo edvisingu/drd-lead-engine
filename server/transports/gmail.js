@@ -307,12 +307,16 @@ function createTransport(opts) {
     async send(msg) {
       const clientId = o.clientId || process.env.GOOGLE_CLIENT_ID;
       const clientSecret = o.clientSecret || process.env.GOOGLE_CLIENT_SECRET;
-      const refresh = o.refreshToken || process.env[o.credentialEnv || "GMAIL_REFRESH_TOKEN"];
+      // The sending gate passes the mailbox's credential_env with each
+      // message, so one transport serves several mailboxes, each from its own
+      // Google account: the same account readiness checked send-as against.
+      const envName = msg.credentialEnv || o.credentialEnv || "GMAIL_REFRESH_TOKEN";
+      const refresh = o.refreshToken || process.env[envName];
 
       const missing = [];
       if (!clientId) missing.push("GOOGLE_CLIENT_ID");
       if (!clientSecret) missing.push("GOOGLE_CLIENT_SECRET");
-      if (!refresh) missing.push(o.credentialEnv || "GMAIL_REFRESH_TOKEN");
+      if (!refresh) missing.push(envName);
       if (missing.length) {
         return { ok: false, error: "missing_credentials: " + missing.join(", ") +
           " not set in the environment. Credentials never live in the database." };

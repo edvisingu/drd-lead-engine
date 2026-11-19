@@ -341,7 +341,10 @@ async function runStep(db, orgId, payload, now) {
   if (result.state === "SKIPPED") {
     // A transient skip (cap reached, inside the minimum gap) should retry.
     // A terminal one (no consent, suppressed, demo data) should not.
-    const TRANSIENT = new Set(["all_mailboxes_at_cap", "mailbox_throttled", "no_active_mailbox"]);
+    const TRANSIENT = new Set(["all_mailboxes_at_cap", "mailbox_throttled", "no_active_mailbox",
+      // A mailbox set up with a provider that is not registered: an operator
+      // problem, not a reason to give up on this contact.
+      "transport_unavailable"]);
     if (TRANSIENT.has(result.skip_reason)) {
       runner.enqueue(db, orgId, "sequence.step", payload, {
         runAt: at + 2 * HOUR,
