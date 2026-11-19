@@ -410,6 +410,112 @@ section("Polling: one bad message does not stop the rest, and is not lost");
   delete process.env.DRD_TEST_POLL_RT;
 }
 
+section("Reply polling is scheduled, one job per Gmail mailbox");
+{
+  const runner = require("./runner.js");
+  replies.registerJobs(runner);
+  const ORG2 = "org_poll";
+  db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES (?,?,'Growth',5000,0,1,?)")
+    .run(ORG2, "Poll Org", Date.now());
+  const mkBox = (provider, status, cred) => {
+    const m = id("mb");
+    db.prepare("INSERT INTO mailboxes (id,org_id,address,provider,credential_env,daily_cap,min_gap_seconds,timezone,status,created_at) VALUES (?,?,?,?,?,500,0,'UTC',?,?)")
+      .run(m, ORG2, m + "@poll.example", provider, cred || null, status, Date.now());
+    return m;
+  };
+  const gDraft = mkBox("gmail-draft", "Active", "DRD_TEST_MB_RT");
+  const gPaused = mkBox("gmail-send", "Paused", "DRD_TEST_MB_RT");
+  mkBox("gmail-send", "Disabled");
+  mkBox("dryrun", "Active");
+  const pollJobs = () => db.prepare("SELECT * FROM jobs WHERE org_id=? AND kind='replies.poll'").all(ORG2);
+
+  const first = replies.ensurePolling(db, runner, { orgId: ORG2 });
+  ok("one poll per Gmail mailbox that is not disabled", first.length === 2 && pollJobs().length === 2,
+    JSON.stringify(first));
+  ok("a paused mailbox is still read (opt-outs must be honoured)", pollJobs().some((j) => j.payload_json.includes(gPaused)));
+  ok("the jobs recur, no faster than once a minute", pollJobs().every((j) => j.repeat_every_ms >= 60000),
+    pollJobs().map((j) => j.repeat_every_ms).join(","));
+  ok("the payload is only the mailbox id", pollJobs().every((j) => Object.keys(JSON.parse(j.payload_json)).join() === "mailboxId"));
+  replies.ensurePolling(db, runner, { orgId: ORG2 });
+  ok("running it again creates no duplicates", pollJobs().length === 2);
+
+  const draftJob = pollJobs().find((j) => j.payload_json.includes(gDraft));
+  db.prepare("UPDATE jobs SET state='DEAD', error='credentials not configured' WHERE id=?").run(draftJob.id);
+  const again = replies.ensurePolling(db, runner, { orgId: ORG2 });
+  ok("a DEAD poll is revived (restart or mailbox change is when config gets fixed)",
+    db.prepare("SELECT state FROM jobs WHERE id=?").get(draftJob.id).state === "QUEUED" &&
+    again.some((r) => r.revived), JSON.stringify(again));
+
+  // The job uses the mailbox's own credential, whatever the payload says.
+  const realRequest = https.request;
+  const tokenBodies = [];
+  https.request = (opts, onRes) => {
+    const req = new (require("events").EventEmitter)();
+    let body = "";
+    req.write = (c) => { body += c; }; req.destroy = (e) => req.emit("error", e);
+    req.end = () => setTimeout(() => {
+      if (opts.host === "oauth2.googleapis.com") tokenBodies.push(body);
+      const json = opts.host === "oauth2.googleapis.com" ? { access_token: "at-poll", expires_in: 3600 } : { messages: [] };
+      const res = new (require("events").EventEmitter)();
+      res.statusCode = 200; onRes(res);
+      res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+    }, 1);
+    return req;
+  };
+  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET };
+  process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec";
+  process.env.DRD_TEST_MB_RT = "rt-mailbox-own";
+  process.env.DRD_TEST_SECRET_VAR = "a-secret-that-must-not-leave";
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, draftJob.id);
+  db.prepare("UPDATE jobs SET payload_json=? WHERE id=?")
+    .run(JSON.stringify({ mailboxId: gDraft, credentialEnv: "DRD_TEST_SECRET_VAR" }), draftJob.id);
+  const ran = await runner.drain(db, { batchSize: 50 });
+  https.request = realRequest;
+  const mine = ran.results.find((r) => r.id === draftJob.id);
+  ok("the scheduled poll ran and re-armed", mine && mine.state === "QUEUED" && mine.repeated === true, JSON.stringify(mine));
+  ok("it used the mailbox's credential_env", tokenBodies.some((b) => /refresh_token=rt-mailbox-own/.test(b)),
+    tokenBodies.join(" | "));
+  ok("a credentialEnv in the payload is ignored, so no other variable is read and sent to Google",
+    !tokenBodies.some((b) => /a-secret-that-must-not-leave/.test(b)));
+  // The real attack sends no mailbox at all, only a variable name.
+  https.request = (opts, onRes) => {
+    const req = new (require("events").EventEmitter)();
+    let body = "";
+    req.write = (c) => { body += c; }; req.destroy = (e) => req.emit("error", e);
+    req.end = () => setTimeout(() => {
+      if (opts.host === "oauth2.googleapis.com") tokenBodies.push(body);
+      const res = new (require("events").EventEmitter)();
+      res.statusCode = 200; onRes(res);
+      res.emit("data", Buffer.from(JSON.stringify(opts.host === "oauth2.googleapis.com" ? { access_token: "x", expires_in: 3600 } : { messages: [] })));
+      res.emit("end");
+    }, 1);
+    return req;
+  };
+  const savedDefault = process.env.GMAIL_REFRESH_TOKEN;
+  delete process.env.GMAIL_REFRESH_TOKEN;
+  const inj = runner.enqueue(db, ORG2, "replies.poll", { credentialEnv: "DRD_TEST_SECRET_VAR" }, {});
+  const injRun = await runner.drain(db, { batchSize: 50 });
+  https.request = realRequest;
+  if (savedDefault) process.env.GMAIL_REFRESH_TOKEN = savedDefault;
+  const injRes = injRun.results.find((r) => r.id === inj.id);
+  ok("a job carrying only a credentialEnv never reads that variable",
+    !tokenBodies.some((b) => /a-secret-that-must-not-leave/.test(b)) &&
+    injRes && injRes.state === "DEAD" && /GMAIL_REFRESH_TOKEN/.test(injRes.error || ""), JSON.stringify(injRes));
+  delete process.env.DRD_TEST_MB_RT; delete process.env.DRD_TEST_SECRET_VAR;
+  if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id; else delete process.env.GOOGLE_CLIENT_ID;
+  if (saved.sec) process.env.GOOGLE_CLIENT_SECRET = saved.sec; else delete process.env.GOOGLE_CLIENT_SECRET;
+
+  const safe = replies.safePollOptions({ mailboxId: "mb_x", credentialEnv: "PATH", max: 1e9, query: "in:inbox" });
+  ok("HTTP and job inputs are reduced to mailbox, query and a bounded size",
+    !("credentialEnv" in safe) && safe.max === 100 && safe.mailboxId === "mb_x" && safe.query === "in:inbox",
+    JSON.stringify(safe));
+
+  const disabled = db.prepare("SELECT id FROM mailboxes WHERE org_id=? AND status='Disabled'").get(ORG2).id;
+  const h = runner.handlers.get("replies.poll");
+  const skipped = await h({ mailboxId: disabled }, { db, orgId: ORG2 });
+  ok("a disabled mailbox is not read", skipped && skipped.skipped === "mailbox_not_polled", JSON.stringify(skipped));
+}
+
 section("Polling without credentials fails permanently, not forever");
 {
   const saved = process.env.GOOGLE_CLIENT_ID;

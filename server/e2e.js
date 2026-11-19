@@ -117,6 +117,21 @@ srv.listen(0,"127.0.0.1",async()=>{
   const bad=await fetch(base+"/v1/readiness");
   ok("readiness requires auth",bad.status===401||bad.status===403,bad.status);
 
+  console.log("\n10. Reply polling is scheduled for a Gmail mailbox, and callers cannot pick the credential");
+  r=await call("POST","/v1/mailboxes",{address:"replies@example.invalid",provider:"gmail-draft",status:"Active",credential_env:"GMAIL_REFRESH_E2E",daily_cap:20,min_gap_seconds:0});
+  ok("gmail mailbox created",r.status===201,r.status);
+  const gmb=r.body&&r.body.id;
+  const db4=open(path);
+  const pj=db4.prepare("SELECT * FROM jobs WHERE kind='replies.poll' AND payload_json LIKE ?").all("%"+gmb+"%");
+  db4.close();
+  ok("creating it scheduled one recurring reply poll",pj.length===1&&pj[0].repeat_every_ms>=60000,JSON.stringify(pj.map(j=>j.repeat_every_ms)));
+  r=await call("POST","/v1/replies/poll",{mailbox_id:gmb,credentialEnv:"PATH"});
+  ok("a manual poll uses the mailbox's credential, not one named in the body",
+    r.status===503&&/GMAIL_REFRESH_E2E/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
+  r=await call("POST","/v1/replies/poll",{credentialEnv:"PATH"});
+  ok("a manual poll with no mailbox ignores a credential named in the body",
+    r.status===503&&/GMAIL_REFRESH_TOKEN/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

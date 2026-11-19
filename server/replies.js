@@ -391,12 +391,27 @@ function ingestOne(db, orgId, reply, opts) {
 async function poll(db, orgId, opts) {
   const o = opts || {};
   const gmail = require("./transports/gmail.js");
+  // With a mailbox, read that mailbox's inbox using the credential it sends
+  // with. The scheduled job and the HTTP route only ever pass a mailbox id, so
+  // a caller cannot choose which environment variable is read. credentialEnv
+  // stays for direct, in-process callers (tests).
+  let credentialEnv = o.credentialEnv;
+  if (o.mailboxId) {
+    const mb = db.prepare("SELECT id, credential_env, provider FROM mailboxes WHERE id=? AND org_id=?")
+      .get(o.mailboxId, orgId);
+    if (!mb) {
+      const e = new Error("Mailbox " + o.mailboxId + " not found for reply polling");
+      e.permanent = true;
+      throw e;
+    }
+    credentialEnv = mb.credential_env || undefined;
+  }
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
-  const refresh = process.env[o.credentialEnv || "GMAIL_REFRESH_TOKEN"];
+  const refresh = process.env[credentialEnv || "GMAIL_REFRESH_TOKEN"];
   if (!clientId || !clientSecret || !refresh) {
     const e = new Error("Gmail credentials not configured for reply polling (" +
-      (o.credentialEnv || "GMAIL_REFRESH_TOKEN") + ")");
+      (credentialEnv || "GMAIL_REFRESH_TOKEN") + ")");
     e.permanent = true;   // waiting will not supply a credential
     throw e;
   }
@@ -447,12 +462,66 @@ async function poll(db, orgId, opts) {
   };
 }
 
+/* Only these fields of a job payload reach poll(). Payloads can come from
+ * POST /v1/jobs, and a client-chosen credentialEnv would make the server read
+ * any environment variable and send it to Google as a refresh token. */
+function safePollOptions(p) {
+  const x = p || {};
+  const out = {};
+  if (typeof x.mailboxId === "string") out.mailboxId = x.mailboxId;
+  if (typeof x.query === "string" && x.query.length <= 200) out.query = x.query;
+  const max = Number(x.max);
+  if (Number.isFinite(max)) out.max = Math.min(100, Math.max(1, Math.floor(max)));
+  return out;
+}
+
 /* Register the recurring poll with the job runner. */
 function registerJobs(runner) {
-  runner.register("replies.poll", async (payload, ctx) => poll(ctx.db, ctx.orgId, payload));
+  runner.register("replies.poll", async (payload, ctx) => {
+    const o = safePollOptions(payload);
+    if (o.mailboxId) {
+      const mb = ctx.db.prepare("SELECT provider, status FROM mailboxes WHERE id=? AND org_id=?").get(o.mailboxId, ctx.orgId);
+      // A mailbox that was disabled or moved off Gmail has nothing to read.
+      // Paused mailboxes are still read: a pause stops sending, and replies,
+      // opt-outs above all, still have to be honoured.
+      if (mb && (!GMAIL_PROVIDERS.has(mb.provider) || mb.status === "Disabled")) {
+        return { skipped: "mailbox_not_polled", provider: mb.provider, status: mb.status };
+      }
+    }
+    return poll(ctx.db, ctx.orgId, o);
+  });
+}
+
+const GMAIL_PROVIDERS = new Set(["gmail-draft", "gmail-send"]);
+
+/* Make sure every Gmail mailbox has exactly one recurring poll.
+ *
+ * Nothing scheduled polling before: replies, and the opt-outs in them, were
+ * read only when someone pressed a button. This runs at server start and when
+ * a mailbox is added. It is idempotent (one job per mailbox, by key) and
+ * revives a poll that went DEAD, because DEAD means it hit a permanent error
+ * such as missing credentials, and a restart or a mailbox change is when that
+ * gets fixed. Reading mail sends nothing, so this runs whether or not sending
+ * is armed: replies to drafts that a person sent by hand still matter. */
+function ensurePolling(db, runner, opts) {
+  const o = opts || {};
+  const every = Math.max(60000, Number(o.everyMs || process.env.DRD_REPLY_POLL_MS) || 5 * 60000);
+  const boxes = db.prepare(
+    "SELECT id, org_id FROM mailboxes WHERE provider IN ('gmail-draft','gmail-send') AND status != 'Disabled'" +
+      (o.orgId ? " AND org_id=?" : "")
+  ).all(...(o.orgId ? [o.orgId] : []));
+  const out = [];
+  for (const mb of boxes) {
+    const r = runner.enqueue(db, mb.org_id, "replies.poll", { mailboxId: mb.id }, {
+      idempotencyKey: "replies.poll:" + mb.id, repeatEveryMs: every,
+    });
+    if (r.duplicate && r.state === "DEAD") runner.revive(db, mb.org_id, r.id);
+    out.push({ mailboxId: mb.id, jobId: r.id, created: !r.duplicate, revived: r.duplicate && r.state === "DEAD" });
+  }
+  return out;
 }
 
 module.exports = {
   poll, ingestOne, flatten, stripQuoted, isAutoReply, returnDate, matchSend,
-  registerJobs, OPT_OUT_PATTERNS,
+  registerJobs, ensurePolling, safePollOptions, OPT_OUT_PATTERNS,
 };

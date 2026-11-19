@@ -771,6 +771,8 @@ function create(opts) {
           b.timezone || "UTC", b.status || "Disabled", Date.now());
     } catch (e) { return { status: 409, body: { error: "mailbox_exists" } }; }
     audit(ctx.org.id, ctx.actor, "mailbox.added", b.address);
+    // A new Gmail mailbox gets its reply poll now, not at the next restart.
+    replies.ensurePolling(db, runner, { orgId: ctx.org.id });
     return { status: 201, body: { id: mid } };
   });
 
@@ -1094,7 +1096,12 @@ function create(opts) {
 
   R("POST", /^\/v1\/replies\/poll$/, async (ctx) => {
     try {
-      return { status: 200, body: await replies.poll(db, ctx.org.id, ctx.body || {}) };
+      // Only a mailbox id, a query and a size reach poll(): the body used to
+      // be passed whole, so a caller could name any environment variable to
+      // be read and sent to Google as a refresh token.
+      const b = ctx.body || {};
+      return { status: 200, body: await replies.poll(db, ctx.org.id,
+        replies.safePollOptions({ mailboxId: b.mailbox_id || b.mailboxId, query: b.query, max: b.max })) };
     } catch (e) {
       return { status: 503, body: { error: "poll_failed", message: e.message, permanent: !!e.permanent } };
     }
@@ -1396,6 +1403,12 @@ if (require.main === module) {
     replies.registerJobs(runner);
     // Also registers campaign.followup, the out-of-office return marker.
     sequences.registerJobs(runner);
+    // Schedule (or revive) one recurring reply poll per Gmail mailbox before
+    // the loop starts. Reading replies sends nothing.
+    try {
+      const polls = replies.ensurePolling(db0, runner);
+      if (polls.length) console.log("reply polling scheduled for " + polls.length + " Gmail mailbox(es)");
+    } catch (e) { console.error("Could not schedule reply polling:", e.message); }
     const stop = runner.start(db0, { pollMs: 10000 });
     process.on("SIGTERM", stop);
     process.on("SIGINT", stop);
