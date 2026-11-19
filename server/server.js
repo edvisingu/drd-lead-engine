@@ -875,6 +875,7 @@ function create(opts) {
     const b = ctx.body || {};
     const contact = getContact(b.contact_id);
     if (!contact) return { status: 404, body: { error: "contact_not_found" } };
+    if (!b.brand_id) return { status: 400, body: { error: "brand_id_required" } };
     let fields = b;
     if (!b.headline || !b.brief) {
       // Checked before any model call, so an ineligible contact costs nothing.
