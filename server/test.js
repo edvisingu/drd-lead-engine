@@ -129,10 +129,27 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("research meters 4 credits", after - before, 4);
   eq("research is retrievable", (await api("GET", "/v1/research/" + rr.body.id)).status, 200);
 
+  // Research memory: a fresh report is reused, not regenerated and re-billed.
+  const again = await api("POST", "/v1/research", { company_id: coId });
+  eq("a second research call reuses the remembered report", again.status, 200);
+  eq("it is the same report", again.body.id, rr.body.id);
+  ok("it says it came from memory", again.body.cached === true, JSON.stringify(again.body).slice(0, 80));
+  eq("reuse costs no credits", (await api("GET", "/v1/usage")).body.data.credits_used, after);
+  const refreshed = await api("POST", "/v1/research", { company_id: coId, refresh: true });
+  eq("an explicit refresh generates a new report", refreshed.status, 201);
+  ok("the refresh builds on the earlier conclusions", !!refreshed.body.built_on, String(refreshed.body.built_on));
+  const hist = await api("GET", "/v1/companies/" + coId + "/research");
+  eq("the account's research history lists both runs, newest first",
+    hist.body.data.map((h) => h.id).join(","), [refreshed.body.id, rr.body.id].join(","));
+  const stale = await api("POST", "/v1/research", { company_id: coId, max_age_days: 0 });
+  eq("a report older than the allowed age is not reused", stale.status, 201);
+
   const contactId = detail.body.data.contacts[0].id;
   const em = await api("POST", "/v1/emails/generate", { contact_id: contactId, tone: "direct" });
   eq("email generate 200", em.status, 200);
   ok("email has subject and body", !!em.body.data.subject && em.body.data.body.length > 60, "");
+  ok("email generation draws on the account's remembered research", !!em.body.research_id,
+    String(em.body.research_id));
 
   // ----------------------------------------------------------- campaigns
   section("Campaigns");

@@ -18,6 +18,7 @@ const calendar = require("./calendar.js");
 const { hashToken } = require("./seed.js");
 const { DATA, ENGINE } = require("./shared.js");
 const AI = require("./ai.js");
+const memory = require("./research-memory.js");
 
 const ROOT = path.join(__dirname, "..");
 
@@ -372,23 +373,39 @@ function create(opts) {
   R("GET", /^\/v1\/segments$/, () => ({ status: 200, body: { data: ENGINE.segments() } }));
 
   // ---- research (async job + inline result) ------------------------------
+  // Reuses the account's most recent report while it is fresh, unless the
+  // caller asks for a refresh. A refresh carries the previous conclusions
+  // forward so the new run builds on them instead of starting from nothing.
   R("POST", /^\/v1\/research$/, async (ctx) => {
     const c = getCompany(ctx.body.company_id);
     if (!c) return { status: 404, body: { error: "company_not_found" } };
     const contact = ctx.body.contact_id ? getContact(ctx.body.contact_id)
       : hydrateContact(db.prepare("SELECT * FROM contacts WHERE company_id=? LIMIT 1").get(c.id));
+    const remembered = memory.latest(db, c.id, { contactId: contact ? contact.id : null,
+      maxAgeMs: ctx.body.max_age_days != null ? Number(ctx.body.max_age_days) * 86400000 : undefined });
+    if (remembered && ctx.body.refresh !== true) {
+      return { status: 200, body: { id: remembered.id, company_id: c.id, cached: true,
+        created_at: remembered.createdAt, data: remembered.report } };
+    }
+    const previous = memory.conclusions(remembered || memory.history(db, c.id, 1)[0]);
     const jobId = id("job");
     db.prepare("INSERT INTO jobs (id,org_id,kind,payload_json,state,created_at,updated_at) VALUES (?,?,?,?,?,?,?)")
       .run(jobId, ctx.org.id, "research", J(ctx.body), "RESEARCHING", Date.now(), Date.now());
-    const report = await AI.deepResearch(c, contact);
-    const rid = id("rr");
-    db.prepare("INSERT INTO research_reports (id,company_id,contact_id,report_json,source,created_at) VALUES (?,?,?,?,?,?)")
-      .run(rid, c.id, contact ? contact.id : null, J(report), report._provider || "deterministic", Date.now());
+    const report = await AI.deepResearch(c, contact, { previous });
+    const rid = memory.remember(db, c.id, contact ? contact.id : null, report);
     db.prepare("UPDATE jobs SET state=?, result_json=?, updated_at=? WHERE id=?")
       .run("DONE", J({ report_id: rid }), Date.now(), jobId);
     meter(ctx.org.id, "research", 4, 0.12, c.id);
     audit(ctx.org.id, ctx.actor, "research.generated", c.name);
-    return { status: 201, body: { id: rid, job_id: jobId, company_id: c.id, data: report } };
+    return { status: 201, body: { id: rid, job_id: jobId, company_id: c.id, cached: false,
+      built_on: previous ? previous.asOf : null, data: report } };
+  });
+
+  R("GET", /^\/v1\/companies\/([\w-]+)\/research$/, (ctx, m) => {
+    if (!getCompany(m[1])) return { status: 404, body: { error: "company_not_found" } };
+    return { status: 200, body: { data: memory.history(db, m[1], Number(ctx.query.get("limit")) || 20)
+      .map((e) => ({ id: e.id, contact_id: e.contactId, source: e.source, created_at: e.createdAt,
+        conclusions: memory.conclusions(e) })) } };
   });
 
   R("GET", /^\/v1\/research\/([\w-]+)$/, (ctx, m) => {
@@ -402,8 +419,11 @@ function create(opts) {
     const contact = getContact(ctx.body.contact_id);
     if (!contact) return { status: 404, body: { error: "contact_not_found" } };
     const c = getCompany(contact.companyId);
-    const em = await AI.generateEmail(c, contact, { tone: ctx.body.tone, goal: ctx.body.goal });
-    return { status: 200, body: { data: em, suppressed: isSuppressed(ctx.org.id, contact.email) } };
+    const remembered = memory.latest(db, c.id, { contactId: contact.id });
+    const em = await AI.generateEmail(c, contact, { tone: ctx.body.tone, goal: ctx.body.goal,
+      research: remembered ? remembered.report : undefined });
+    return { status: 200, body: { data: em, research_id: remembered ? remembered.id : null,
+      suppressed: isSuppressed(ctx.org.id, contact.email) } };
   });
 
   // ---- campaigns ---------------------------------------------------------

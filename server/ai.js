@@ -99,7 +99,9 @@ async function generateEmail(company, contact, opts) {
   opts = opts || {};
   if (provider !== "claude") return Object.assign(ENGINE.generateEmail(company, contact, opts), { _provider: "deterministic" });
   try {
-    const research = ENGINE.deepResearch(company, contact);
+    // Remembered research for this account wins over a fresh deterministic
+    // pass, so the email builds on what earlier runs concluded.
+    const research = opts.research || ENGINE.deepResearch(company, contact);
     const out = await callStructured(
       "You write short, specific B2B outbound emails for an AI-literacy consultancy selling to " +
       "institutions and companies. No hype, no filler, no em dashes. Anchor the opener on a real " +
@@ -117,7 +119,8 @@ async function generateEmail(company, contact, opts) {
   }
 }
 
-async function deepResearch(company, contact) {
+async function deepResearch(company, contact, opts) {
+  opts = opts || {};
   // The deterministic report is the schema of record; Claude enriches the
   // qualitative fields and leaves the structured firmographics untouched.
   const base = ENGINE.deepResearch(company, contact);
@@ -125,8 +128,10 @@ async function deepResearch(company, contact) {
   try {
     const out = await callStructured(
       "You are a B2B research analyst. Produce sharp, specific prospect intelligence. " +
-      "Never invent facts not derivable from the supplied data; say when evidence is thin.",
-      JSON.stringify({ company, contact: contact || null }),
+      "Never invent facts not derivable from the supplied data; say when evidence is thin. " +
+      "If prior_conclusions are supplied, build on them: keep what still holds, and say plainly " +
+      "what has changed since their date.",
+      JSON.stringify({ company, contact: contact || null, prior_conclusions: opts.previous || null }),
       { name: "record_research", description: "Record qualitative prospect research.", strict: true,
         input_schema: { type: "object", additionalProperties: false, properties: {
           overview: { type: "string" }, why_now: { type: "string" }, product_fit: { type: "string" },
