@@ -132,6 +132,14 @@ srv.listen(0,"127.0.0.1",async()=>{
   ok("a manual poll with no mailbox ignores a credential named in the body",
     r.status===503&&/GMAIL_REFRESH_TOKEN/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
 
+  console.log("\n11. Request size and job bounds");
+  r=await call("POST","/v1/import",{csv:"x".repeat(6*1024*1024)});
+  ok("a 6 MB body is refused with 413",r.status===413,r.status);
+  r=await call("POST","/v1/jobs",{kind:"replies.poll",repeat_every_ms:1});
+  ok("a 1 ms repeating job is refused",r.status===400&&r.body.error==="invalid_repeat_every_ms",JSON.stringify(r.body));
+  r=await call("POST","/v1/jobs",{kind:"replies.poll",max_attempts:100000});
+  ok("an unbounded attempt count is refused",r.status===400&&r.body.error==="invalid_max_attempts",JSON.stringify(r.body));
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

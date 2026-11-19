@@ -165,6 +165,59 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("the server still answers after a client aborts mid-body", after.status === 401, after.status);
   }
 
+  section("Request bodies are capped, public routes most tightly");
+  {
+    const big = "x".repeat(100 * 1024);
+    const r = await fetch(base + "/u/abc", { method: "POST", headers: { "content-type": "application/json" }, body: big });
+    ok("an oversized body on a public route is refused with 413", r.status === 413, r.status);
+    // No Content-Length: the limit is counted while streaming.
+    const status = await new Promise((resolve) => {
+      const s = require("net").connect(srv.address().port, "127.0.0.1", () => {
+        s.write("POST /u/abc HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n");
+        const chunk = "y".repeat(16 * 1024);
+        for (let i = 0; i < 8; i++) s.write(chunk.length.toString(16) + "\r\n" + chunk + "\r\n");
+      });
+      let got = "";
+      s.on("data", (d) => { got += d; const m = /^HTTP\/1\.1 (\d{3})/.exec(got); if (m) { resolve(+m[1]); s.destroy(); } });
+      s.on("error", () => resolve(0));
+      // Close the socket on timeout, or a regression would leave the request
+      // open and the suite would hang at srv.close() instead of failing.
+      setTimeout(() => { s.destroy(); resolve(-1); }, 3000);
+    });
+    ok("a chunked body with no length is held to the same limit", status === 413, status);
+    const small = await fetch(base + "/u/doesnotexist", { method: "POST", headers: { accept: "text/html" } });
+    ok("a normal public POST still works", small.status === 404, small.status);
+  }
+
+  section("Password guessing is throttled");
+  {
+    const login = (pw) => fetch(base + "/v1/auth/login", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
+    const good = await login("a-long-test-password");
+    ok("the right password signs in", good.status === 200, good.status);
+    const codes = [];
+    for (let i = 0; i < 10; i++) codes.push((await login("guess-" + i)).status);
+    ok("the first 10 wrong guesses are refused normally", codes.every((c) => c === 401), codes.join(","));
+    const locked = await login("guess-11");
+    ok("the 11th is throttled", locked.status === 429, locked.status);
+    ok("it says when to retry", +locked.headers.get("retry-after") > 0, locked.headers.get("retry-after"));
+    const right = await login("a-long-test-password");
+    ok("while locked, even the right password is not checked", right.status === 429, right.status);
+  }
+
+  section("Guessing from many addresses hits a global limit");
+  {
+    const srv2 = require("./server.js").create({ quiet: true, loginLimit: { perClient: 1000, global: 3 } });
+    await new Promise((r) => srv2.listen(0, "127.0.0.1", r));
+    const b2 = "http://127.0.0.1:" + srv2.address().port;
+    const login2 = (pw) => fetch(b2 + "/v1/auth/login", { method: "POST",
+      headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw }) });
+    const codes = [];
+    for (let i = 0; i < 4; i++) codes.push((await login2("g" + i)).status);
+    ok("failures across all clients are capped too", codes.join(",") === "401,401,401,429", codes.join(","));
+    await new Promise((r) => srv2.close(r));
+  }
+
   if (!hadDecoy) { try { fs.unlinkSync(decoy); } catch (e) {} }
   console.log("\n" + "=".repeat(56));
   if (fail === 0) {

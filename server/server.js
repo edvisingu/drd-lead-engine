@@ -107,6 +107,39 @@ function passwordMatches(given) {
 const RATE = { windowMs: 60000, max: 300 };
 const buckets = new Map();
 
+/* Login is a public route, so the per-session limiter above never applied to
+ * it and password guessing was unlimited. Failures are counted per client
+ * address and across all clients: behind a proxy every client shares one
+ * address, and a spoofed one should not buy unlimited guesses either. While
+ * locked, the password is not checked at all. The cost is that someone can
+ * lock the operator out for one window; that beats an unlimited guess rate. */
+const LOGIN_LIMIT = { windowMs: 15 * 60000, perClient: 10, global: 50 };
+
+/* Request bodies were read with no limit, including on the public /u/ and /p/
+ * routes, so one request could hold the whole of an arbitrary upload in
+ * memory. Public routes need only a few bytes; the CSV import is the largest
+ * legitimate body. DRD_MAX_BODY_BYTES raises the authenticated limit. */
+const BODY_MAX = Math.max(65536, Number(process.env.DRD_MAX_BODY_BYTES) || 5 * 1024 * 1024);
+const PUBLIC_BODY_MAX = 64 * 1024;
+
+/* Read a request body up to `limit` bytes. Resolves {text} or {tooLarge}.
+ * Counted while streaming, so a chunked body with no Content-Length is held
+ * to the same limit. A client abort rejects; the handler's backstop answers. */
+function readBody(req, limit) {
+  return new Promise((resolve, reject) => {
+    const chunks = [];
+    let size = 0, done = false;
+    req.on("data", (c) => {
+      if (done) return;
+      size += c.length;
+      if (size > limit) { done = true; req.pause(); resolve({ tooLarge: true }); return; }
+      chunks.push(c);
+    });
+    req.on("end", () => { if (!done) { done = true; resolve({ text: Buffer.concat(chunks).toString("utf8") }); } });
+    req.on("error", (e) => { if (!done) { done = true; reject(e); } });
+  });
+}
+
 function create(opts) {
   opts = opts || {};
   const db = open(opts.dbFile);
@@ -162,10 +195,28 @@ function create(opts) {
   const routes = [];
   const R = (method, pattern, handler, publicRoute) => routes.push({ method, pattern, handler, publicRoute });
 
+  const loginFails = { byClient: new Map(), global: [] };
+  // Tests pass loginLimit to reach the global limit from one address.
+  const LIM = Object.assign({}, LOGIN_LIMIT, opts.loginLimit || {});
+  const recent = (list, now) => list.filter((t) => now - t < LIM.windowMs);
   R("POST", /^\/v1\/auth\/login$/, (ctx) => {
     if (!ADMIN_PASSWORD) return { status: 503, body: { error: "login_disabled", message: "No admin password configured on this server." } };
-    if (!passwordMatches(ctx.body && ctx.body.password))
+    const now = Date.now();
+    const client = (ctx.req.socket && ctx.req.socket.remoteAddress) || "unknown";
+    const mine = recent(loginFails.byClient.get(client) || [], now);
+    loginFails.global = recent(loginFails.global, now);
+    if (mine.length >= LIM.perClient || loginFails.global.length >= LIM.global) {
+      const oldest = Math.min(...(mine.length >= LIM.perClient ? mine : loginFails.global));
+      const retryMs = Math.max(1000, LIM.windowMs - (now - oldest));
+      return { status: 429, body: { error: "too_many_attempts", retry_after_ms: retryMs,
+        message: "Too many failed sign-in attempts. Try again later." },
+        headers: { "retry-after": String(Math.ceil(retryMs / 1000)) } };
+    }
+    if (!passwordMatches(ctx.body && ctx.body.password)) {
+      mine.push(now); loginFails.byClient.set(client, mine); loginFails.global.push(now);
       return { status: 401, body: { error: "invalid_password" } };
+    }
+    loginFails.byClient.delete(client);
     const expires = Date.now() + SESSION_TTL_MS;
     const flags = ["HttpOnly", "Path=/", "SameSite=Lax", "Max-Age=" + Math.floor(SESSION_TTL_MS / 1000)];
     if (isSecureReq(ctx.req) || PUBLIC) flags.push("Secure");
@@ -1057,6 +1108,15 @@ function create(opts) {
 
   R("POST", /^\/v1\/jobs$/, (ctx) => {
     const b = ctx.body || {};
+    // A 1 ms repeat is a hot loop that starves every other job, and an
+    // unbounded attempt count retries a broken job forever.
+    if (b.repeat_every_ms != null && !(Number.isInteger(b.repeat_every_ms) && b.repeat_every_ms >= 60000)) {
+      return { status: 400, body: { error: "invalid_repeat_every_ms",
+        message: "repeat_every_ms must be a whole number of milliseconds, at least 60000 (one minute)." } };
+    }
+    if (b.max_attempts != null && !(Number.isInteger(b.max_attempts) && b.max_attempts >= 1 && b.max_attempts <= 20)) {
+      return { status: 400, body: { error: "invalid_max_attempts", message: "max_attempts must be a whole number from 1 to 20." } };
+    }
     if (!b.kind) return { status: 400, body: { error: "missing_kind", handlers: runner.registered() } };
     if (!runner.registered().includes(b.kind)) {
       return { status: 400, body: { error: "unknown_kind", message:
@@ -1319,9 +1379,16 @@ function create(opts) {
     // body
     let body = {};
     if (req.method === "POST" || req.method === "PATCH" || req.method === "PUT") {
-      const chunks = [];
-      for await (const c of req) chunks.push(c);
-      const raw = Buffer.concat(chunks).toString("utf8");
+      const limit = route.publicRoute ? PUBLIC_BODY_MAX : BODY_MAX;
+      const tooLarge = () => {
+        // Close the connection rather than read the rest of an oversized body.
+        res.on("finish", () => req.destroy());
+        return send(413, { error: "payload_too_large", limit_bytes: limit }, { connection: "close" });
+      };
+      if (Number(req.headers["content-length"]) > limit) return tooLarge();
+      const got = await readBody(req, limit);
+      if (got.tooLarge) return tooLarge();
+      const raw = got.text;
       if (raw) { body = parseJSON(raw, null); if (body === null) return send(400, { error: "invalid_json" }); }
     }
 
