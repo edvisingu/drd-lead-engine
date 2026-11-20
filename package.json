@@ -26,7 +26,8 @@
     "test:unsub": "node --no-warnings server/unsubscribe.test.js",
     "test:exposure": "node --no-warnings server/exposure.test.js",
     "test:assets": "node --no-warnings server/assets.test.js",
-    "test:transport": "node --no-warnings server/transport.test.js"
+    "test:transport": "node --no-warnings server/transport.test.js",
+    "test:ui:required": "node --no-warnings server/ui/flow.test.js --require-ui"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.70.0"

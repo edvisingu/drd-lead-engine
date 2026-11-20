@@ -16,14 +16,34 @@
  *   - the repaint also reset the operator's toggle, silently changing what the
  *     next import would do
  */
+/* Not running is not passing. Without a browser this suite reports NOT
+ * EXECUTED. That exits 0 for a local checkout with no browser, but exits 1
+ * when the UI checks are required (--require-ui, REQUIRE_UI_TESTS=1 or CI), so
+ * a CI run cannot go green with the browser layer silently missing. */
+const REQUIRED = process.argv.includes("--require-ui") || process.env.REQUIRE_UI_TESTS === "1" || !!process.env.CI;
+function notExecuted(reason) {
+  console.log((REQUIRED ? "FAIL" : "NOT EXECUTED") + ": the 14 UI flow checks did not run: " + reason +
+    (REQUIRED ? " (UI checks are required here)" : ". Run npm run test:ui:required to make this an error."));
+  process.exit(REQUIRED ? 1 : 0);
+}
 let chromium;
 try { chromium = require("playwright-core").chromium; }
 catch (e) {
   try { chromium = require("/opt/node-tools/node_modules/playwright-core").chromium; }
-  catch (e2) { console.log("SKIP: playwright-core not installed"); process.exit(0); }
+  catch (e2) {
+    try { chromium = require("playwright").chromium; }
+    catch (e3) { notExecuted("playwright-core is not installed"); }
+  }
 }
 const BROWSER = process.env.CHROMIUM_PATH || "/opt/pw-browsers/chromium";
-if (!require("fs").existsSync(BROWSER)) { console.log("SKIP: no chromium at " + BROWSER); process.exit(0); }
+if (!require("fs").existsSync(BROWSER)) notExecuted("no Chromium at " + BROWSER + " (set CHROMIUM_PATH)");
+
+/* Hermetic: this suite drives the passwordless loopback owner flow, so it must
+ * not inherit a password, public mode or Google credentials from whoever runs
+ * it. With DRD_ADMIN_PASSWORD set, the app showed the sign-in screen and the
+ * first step timed out (QA-1). */
+for (const k of ["DRD_ADMIN_PASSWORD", "DRD_PUBLIC", "DRD_SESSION_SECRET", "GOOGLE_CLIENT_ID",
+  "GOOGLE_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "ANTHROPIC_API_KEY"]) delete process.env[k];
 const fs = require('fs');
 const p = require("path").join(require("fs").mkdtempSync(require("path").join(require("os").tmpdir(),"drd-ui-")),"uiflow.db");
 process.env.DRD_DB_PATH = p;

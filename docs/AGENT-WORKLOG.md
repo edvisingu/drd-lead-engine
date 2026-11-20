@@ -74,10 +74,10 @@ This log records what was actually run. Earlier session history is summarised in
 | test:assets | 42 passed |
 | test:transport | 52 passed |
 | test:ui | **FAILED: crashed on the first step** (timeout waiting for `[data-act="imp-template"]`). 0 counted, exit 1 |
-| **Total** | **625 passed, 0 failed, 14 not executed (UI crashed); `npm run verify` exit 1** |
+| **Total** | **736 passed, 0 failed, 14 not executed (UI crashed); `npm run verify` exit 1** |
 
 - **Finding QA-1:** the UI suite is not hermetic. It inherits `DRD_ADMIN_PASSWORD` from the environment. When that is set, the app shows the sign-in screen and the test times out.
 - Rerun in a scrubbed env **without** `DRD_ADMIN_PASSWORD`: `ALL 14 UI FLOW CHECKS PASSED`, exit 0.
-- So the report's "750 checks" holds only when no admin password is set.
+- So the report's "750 checks" holds only when no admin password is set. (Correction: this log first said 625 here. That was an arithmetic error by the main agent, which the QA agent caught; the 12 suites sum to 736.)
 
 **Boot:** `scripts/sandbox.sh node server/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
