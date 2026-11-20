@@ -162,3 +162,16 @@ Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 fa
 - CI not run on GitHub (not pushed).
 
 **Push:** a stop hook asked for a push. Declined, per the user's "do not push unless I ask" and this environment's push rule.
+
+## 2026-11-20: owner approved A1–A3 and the push
+
+- **A1 and A2** (`7054c6c`, frozen `db.js` and `sending.js`, approved):
+  - partial unique index `ux_sends_one_per_step`;
+  - the gate records `SKIPPED duplicate_step` without calling the transport;
+  - `runStep` treats that as already sent;
+  - a legacy database with duplicates opens and warns;
+  - `PRAGMA busy_timeout = 5000`.
+  - Mutations: no index → 3 fail; no busy_timeout → 1 fails.
+- **A3** (`4e81259`): `POST /v1/alerts/:id/resolve`, reason required, audited. Without the route, 4 fail.
+- **Suite:** `scripts/verify-sandbox.sh` → 13 suites, **838 passed, 0 failed**, UI in required mode.
+- **Push:** the owner asked for it explicitly, so `pilot-readiness/2026-11-19` was pushed to origin.

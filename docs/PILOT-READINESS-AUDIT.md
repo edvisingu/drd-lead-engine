@@ -24,7 +24,7 @@ The send gate itself is sound and fails closed. Every audit agreed on that, and 
 - internal sales notes reached the prospect page;
 - the UI presented sample data and simulated actions as real.
 
-What still stops a pilot is mostly outside engineering's hands: mailbox and DNS, the real list, legal and CPA clearance. Three engineering items need the owner's approval because they touch frozen files or readiness semantics:
+What still stops a pilot is mostly outside engineering's hands: mailbox and DNS, the real list, legal and CPA clearance. Three engineering items needed the owner's approval because they touch frozen files or readiness semantics. **All three were approved and are done** (`7054c6c`, `4e81259`):
 
 | # | Item |
 |---|---|
@@ -71,7 +71,7 @@ The full list is in the roadmap. The ones that matter most:
 
 | ID | Finding | Severity | Needs |
 |---|---|---|---|
-| A3 / ARCH-5 | One critical alert blocks arming forever (acknowledging doesn't clear it) | High (operational) | Owner approval |
+| A3 / ARCH-5 | One critical alert blocked arming forever | High (operational) | **Done** `4e81259`: resolve with a reason |
 | A4 / BE-10 | The bounce brake has no input (`settle()` is never called), so no auto-pause and no bounce suppression | High | Owner approval; meanwhile watch bounces by hand |
 | ARCH-1 / BE-7 | Lifecycle traps: enrol before Active, or enrol while disarmed, means the step jobs never send; pausing strands follow-ups | High (functional) | Engineering. Pilot order: **arm → Active → enrol**; single-step sequences |
 | ARCH-3 | Intent-name mismatch, so hot replies are never flagged | Medium | Engineering |
@@ -94,7 +94,7 @@ This is the output of the `engineering:deploy-checklist` skill, adapted to this 
 - [ ] Dedicated outreach mailbox; SPF, DKIM and DMARC verified; readiness `email_authentication` is green **without** `skip_dns`.
 - [ ] Mailbox created as `gmail-draft` with `credential_env=GMAIL_REFRESH_<NAME>`. `transport_available` and `sender_send_as` are green.
 - [ ] Real list imported with **zero** rejections; every contact has consent evidence; no demo rows (`no_demo_data` green).
-- [ ] Exactly one instance (`fly scale count 1`), and no CLI writers while armed (until A1 and A2 land).
+- [ ] Exactly one instance (`fly scale count 1`). A1 and A2 are in place, but each Fly machine has its own volume, so two machines means two databases.
 - [ ] Backup taken: `sqlite3 /data/drd.db ".backup /data/pre-pilot.db"`, and the restore tested on a copy.
 
 ### Deploy

@@ -8,9 +8,11 @@ Status keys: **Done** (fixed and tested on this branch) · **Approval** (needs t
 
 ## Awaiting approval
 
+> **Update 2026-11-20:** the owner approved **A1, A2 and A3**. They are implemented and tested in `7054c6c` (A1 and A2) and `4e81259` (A3). A4 to A8 are still awaiting a decision.
+
 These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, `db.js`) or change what readiness or suppression accepts. None has been applied. Each entry lists the defect, a safe reproduction, the minimal diff, the risk and the rollback.
 
-### A1. Durable one-send-per-step key (P0.2, cross-process)
+### A1. Durable one-send-per-step key (P0.2, cross-process): **APPROVED, DONE `7054c6c`**
 
 - **Defect.** `sends` has no unique key on (campaign_id, contact_id, step).
   - `runStep` now refuses a repeat within one process (commit `87d19b0`).
@@ -27,7 +29,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 - **Risk.** Low. It only refuses sends. If an old database holds duplicates, the index creation fails and startup aborts loudly.
 - **Rollback.** `DROP INDEX ux_sends_one_per_step;` and revert the catch.
 
-### A2. `busy_timeout` on every connection
+### A2. `busy_timeout` on every connection: **APPROVED, DONE `7054c6c`**
 
 - **Defect.** `PRAGMA busy_timeout` is 0 (`db.js:6-7` sets only WAL and foreign keys).
   - Any second writer (CLI script, a second handle) makes a write fail at once with "database is locked".
@@ -37,7 +39,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 - **Risk.** Very low. Writers wait up to 5 s instead of failing.
 - **Rollback.** Remove the line.
 
-### A3. A way to resolve alerts (readiness permanently blocked)
+### A3. A way to resolve alerts (readiness permanently blocked): **APPROVED, DONE `4e81259`** (`POST /v1/alerts/:id/resolve`, reason required, audited)
 
 - **Defect.** `openAlerts()` (`sending.js:72-76`, frozen) counts every alert not in `RESOLVED`, and nothing ever writes `RESOLVED`. ACK doesn't count. So **one critical alert blocks arming forever** (architect ARCH-5).
   - This branch adds two new critical alerts (`send_needs_review`, `reply_ingest_failed`), which makes it more likely to happen.
@@ -116,7 +118,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 
 | Pri | Item | Source |
 |---|---|---|
-| 1 | Approval items A1 to A5 once approved | above |
+| 1 | Approval items A4 to A8 (A1 to A3 done) | above |
 | 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
 | 3 | Intent-name mismatch: replies.js expects `MeetingRequest`, engine emits `Meeting Request`, so hot flags are never set | ARCH-3 |
 | 4 | `campaigns.sent` counts drafts and was inflated by the legacy route; dashboards should read `sends` | ARCH-2 |

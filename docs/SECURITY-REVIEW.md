@@ -94,7 +94,7 @@ flowchart TD
 |---|---|---|---|
 | IND-5 | One-click unsubscribe returned 400 (JSON-only body parsing) | Critical (CASL) | **Fixed** `4803121` |
 | P0.1 | Legacy bulk send faked sends, skipped consent, billed | High | **Fixed** `929d20d` |
-| BE-1 to BE-6 / IND-1, IND-2, IND-7 | Same step sent twice (revive, manual job, drain overlap, crash, Blocked lead) | Critical | **Fixed in-process** `87d19b0`, `77dda5e`; cross-process **Approval A1**, A2 |
+| BE-1 to BE-6 / IND-1, IND-2, IND-7 | Same step sent twice (revive, manual job, drain overlap, crash, Blocked lead) | Critical | **Fixed**: in-process `87d19b0`, `77dda5e`; across processes by a unique index plus busy_timeout `7054c6c` (approved A1, A2) |
 | SEC-2 / IND-6 | Calendar invites bypassed the gate | High | **Fixed** `093c933` |
 | IND-3 | A stalled response froze the runner (sends and opt-out polling) | High | **Fixed** `154c49a` |
 | AI-7 | Manual inbound opt-out depended on the classifier | High (CASL) | **Fixed** `0ab9d3d` |
@@ -122,8 +122,8 @@ flowchart TD
 
 ## Remaining risk for a controlled pilot
 
-1. A second process writing to the same database could still double-send in a narrow race until A1 and A2 land. **Run exactly one instance** and no CLI writers while armed.
+1. Duplicate sends are now refused by the database (A1). A database that already held duplicates opens without the index and logs a warning. Still **run one instance**: two machines would mean two databases (Fly volumes are per machine).
 2. Bounces aren't fed back (A4). **Watch the mailbox by hand.**
-3. A single critical alert blocks re-arming (A3).
+3. Critical alerts can now be resolved with an audited reason (A3, `4e81259`).
 4. Single tenant only (SEC-1).
 5. A proxy-wide login lockout is possible (SEC-7).
