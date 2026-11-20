@@ -89,18 +89,8 @@ if (PUBLIC && !process.env.DRD_SESSION_SECRET) {
   process.exit(1);
 }
 
-function signSession(expires) {
-  const mac = crypto.createHmac("sha256", SESSION_SECRET).update(String(expires)).digest("hex");
-  return expires + "." + mac;
-}
-function verifySession(raw) {
-  if (!raw || raw.indexOf(".") < 0) return false;
-  const [exp, mac] = raw.split(".");
-  if (!/^\d+$/.test(exp) || +exp < Date.now()) return false;
-  const expect = crypto.createHmac("sha256", SESSION_SECRET).update(exp).digest("hex");
-  const a = Buffer.from(mac || "", "utf8"), b = Buffer.from(expect, "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
-}
+// Sessions are signed and revocable; see sessions.js (SEC-3).
+const sessions = require("./sessions.js");
 function readCookie(req, name) {
   const raw = req.headers.cookie || "";
   for (const part of raw.split(";")) {
@@ -171,6 +161,7 @@ function redactPath(p) {
 function create(opts) {
   opts = opts || {};
   const db = open(opts.dbFile);
+  sessions.ensureTable(db);
   // Resolved at call time, so the log can be captured (and checked for leaked tokens).
   const log = opts.quiet ? () => {} : (...a) => console.log(...a);
 
@@ -275,11 +266,15 @@ function create(opts) {
     const flags = ["HttpOnly", "Path=/", "SameSite=Lax", "Max-Age=" + Math.floor(SESSION_TTL_MS / 1000)];
     if (isSecureReq(ctx.req) || PUBLIC) flags.push("Secure");
     return { status: 200, body: { ok: true, expires },
-      headers: { "set-cookie": COOKIE + "=" + encodeURIComponent(signSession(expires)) + "; " + flags.join("; ") } };
+      headers: { "set-cookie": COOKIE + "=" + encodeURIComponent(sessions.sign(SESSION_SECRET, expires)) + "; " + flags.join("; ") } };
   }, true);
 
-  R("POST", /^\/v1\/auth\/logout$/, () => ({ status: 200, body: { ok: true },
-    headers: { "set-cookie": COOKIE + "=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0" } }), true);
+  R("POST", /^\/v1\/auth\/logout$/, (ctx) => {
+    // End the session on the server too, so a copied cookie stops working.
+    sessions.revoke(db, SESSION_SECRET, readCookie(ctx.req, COOKIE));
+    return { status: 200, body: { ok: true },
+      headers: { "set-cookie": COOKIE + "=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0" } };
+  }, true);
 
   R("GET", /^\/v1\/auth\/me$/, (ctx) => ({ status: 200, body: {
     authenticated: !!ctx.org, login_required: !!ADMIN_PASSWORD } }), true);
@@ -541,7 +536,7 @@ function create(opts) {
   // ---- campaigns ---------------------------------------------------------
   const campaignRow = (c) => ({ id: c.id, name: c.name, icp_id: c.icp_id, goal: c.goal, tone: c.tone,
     status: c.status, autopilot: !!c.autopilot, budget: c.budget, spend: c.spend,
-    sent: c.sent, replies: c.replies, positive: c.positive,
+    ...sequences.sendCounts(db, c.id), replies: c.replies, positive: c.positive,
     sequence: parseJSON(c.sequence_json, []),
     leads: db.prepare("SELECT COUNT(*) n FROM campaign_leads WHERE campaign_id=?").get(c.id).n,
     hot: db.prepare("SELECT COUNT(*) n FROM conversations WHERE campaign_id=? AND hot=1").get(c.id).n,
@@ -611,9 +606,10 @@ function create(opts) {
     if (!c) return { status: 404, body: { error: "campaign_not_found" } };
     const meetings = db.prepare("SELECT COUNT(*) n FROM meetings WHERE campaign_id=?").get(m[1]).n;
     const hot = db.prepare("SELECT COUNT(*) n FROM conversations WHERE campaign_id=? AND hot=1").get(m[1]).n;
-    return { status: 200, body: { data: { campaign_id: m[1], sent: c.sent, replies: c.replies,
-      positive: c.positive, hot, meetings, spend: c.spend,
-      reply_rate: c.sent ? +(c.replies / c.sent * 100).toFixed(1) : 0,
+    const n = sequences.sendCounts(db, m[1]);
+    return { status: 200, body: { data: { campaign_id: m[1], sent: n.sent, drafted: n.drafted, failed: n.failed,
+      replies: c.replies, positive: c.positive, hot, meetings, spend: c.spend,
+      reply_rate: n.sent ? +(c.replies / n.sent * 100).toFixed(1) : 0,
       cost_per_reply: c.replies ? +(c.spend / c.replies).toFixed(2) : 0,
       cost_per_meeting: meetings ? +(c.spend / meetings).toFixed(2) : 0 } } };
   });
@@ -1315,7 +1311,7 @@ function create(opts) {
 
   R("GET", /^\/v1\/analytics$/, (ctx) => {
     const camps = db.prepare("SELECT c.* FROM campaigns c JOIN projects p ON p.id=c.project_id WHERE p.org_id=?").all(ctx.org.id);
-    const ws = { campaigns: camps.map((c) => ({ name: c.name, sent: c.sent, replies: c.replies,
+    const ws = { campaigns: camps.map((c) => ({ name: c.name, sent: sequences.sendCounts(db, c.id).sent, replies: c.replies,
       positive: c.positive, spend: c.spend, leadIds: [],
       hot: db.prepare("SELECT COUNT(*) n FROM conversations WHERE campaign_id=? AND hot=1").get(c.id).n,
       meetings: db.prepare("SELECT COUNT(*) n FROM meetings WHERE campaign_id=?").get(c.id).n })) };
@@ -1487,7 +1483,7 @@ function create(opts) {
       db.prepare("UPDATE api_keys SET last_used_at=? WHERE id=?").run(Date.now(), key.id);
       org = db.prepare("SELECT * FROM organizations WHERE id=?").get(key.org_id);
       actor = key.name; rateKey = key.id;
-    } else if (verifySession(readCookie(req, COOKIE))) {
+    } else if (sessions.verify(db, SESSION_SECRET, readCookie(req, COOKIE))) {
       org = db.prepare("SELECT * FROM organizations ORDER BY created_at LIMIT 1").get();
       actor = "browser"; rateKey = "session";
     } else if (!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)) {

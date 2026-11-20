@@ -448,6 +448,23 @@ section("The database itself allows one send per step (A1) and waits on locks (A
   ok("every connection waits up to 5 s on a lock (A2)", Object.values(bt)[0] === 5000, JSON.stringify(bt));
 }
 
+section("Campaign numbers come from what was actually sent (ARCH-2)");
+{
+  // campaigns.sent was bumped for drafts too, so tiles and reply rates
+  // counted drafts nobody received as sent mail.
+  const org = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-counts" }));
+  mkMailbox(org, "gmail-draft");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "counts@club.example");
+  seqs.enrol(db, org, cid, [ct]);
+  const res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 });
+  ok("the step was drafted", res.decision === "drafted", JSON.stringify(res));
+  ok("a draft does not bump campaigns.sent", db.prepare("SELECT sent FROM campaigns WHERE id=?").get(cid).sent === 0);
+  const counts = seqs.sendCounts(db, cid);
+  ok("sendCounts separates drafted from sent", counts.drafted === 1 && counts.sent === 0, JSON.stringify(counts));
+}
+
 section("A synchronous transport still works (dryrun and older fakes)");
 {
   const org = mkOrg();

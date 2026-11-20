@@ -291,7 +291,11 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   section("Analytics, audit & webhooks");
   const an = await api("GET", "/v1/analytics");
   eq("analytics 200", an.status, 200);
-  ok("analytics has totals", an.body.data.sent > 0 && an.body.data.byCampaign.length > 0, "");
+  // "sent" is real delivered mail from the sends table. The seeded demo
+  // campaigns carry counters but never sent anything, so the total is the
+  // sum of real sends (0 here), not the old inflated counter.
+  ok("analytics has totals", typeof an.body.data.sent === "number" && an.body.data.byCampaign.length > 0 &&
+    an.body.data.sent === an.body.data.byCampaign.reduce((t, c) => t + (c.sent || 0), 0), JSON.stringify({ sent: an.body.data.sent }));
   ok("analytics produces insights", an.body.data.insights.length > 0, "");
 
   const aud = await api("GET", "/v1/audit");

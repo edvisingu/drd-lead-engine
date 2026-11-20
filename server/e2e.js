@@ -189,6 +189,22 @@ srv.listen(0,"127.0.0.1",async()=>{
     ok("a campaign that is not Active is 409",r.status===409&&r.body.error==="campaign_not_active",JSON.stringify(r.body));
   } else ok("found a non-Active campaign to test against",false);
 
+  console.log("\n15. Campaign analytics count real sends, not drafts or counters");
+  const dbc=open(path);
+  dbc.prepare("UPDATE campaigns SET sent=99 WHERE id='cmp_e2e_draft'").run();   // a stale counter
+  if(!dbc.prepare("SELECT 1 FROM contacts WHERE id='ct_e2e_counts'").get()){
+    dbc.prepare("INSERT INTO companies (id,name,domain,origin) VALUES ('co_e2e_counts','Counts FC','counts.example','import')").run();
+    dbc.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('ct_e2e_counts','co_e2e_counts','C','c@counts.example','import')").run();
+  }
+  [["SENT",1],["DRAFTED",2],["DRAFTED",3],["SKIPPED",4],["BOUNCED",5]].forEach(([st,stp])=>
+    dbc.prepare("INSERT INTO sends (id,org_id,campaign_id,contact_id,step,state,dry_run,queued_at) VALUES (?,?,?,?,?,?,0,?)").run("sn_e2e_c"+stp,"org_root","cmp_e2e_draft","ct_e2e_counts",stp,st,Date.now()));
+  dbc.close();
+  r=await call("GET","/v1/campaigns/cmp_e2e_draft/analytics");
+  ok("sent counts delivered mail (SENT and later-bounced), not the stale counter",r.body.data.sent===2,JSON.stringify(r.body.data));
+  ok("drafts are reported separately",r.body.data.drafted===2,JSON.stringify(r.body.data));
+  const lc=(await call("GET","/v1/campaigns")).body.data.find(c=>c.id==="cmp_e2e_draft");
+  ok("the campaign list uses the same numbers",lc&&lc.sent===2&&lc.drafted===2,JSON.stringify(lc&&{sent:lc.sent,drafted:lc.drafted}));
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

@@ -439,7 +439,9 @@ async function runStep(db, orgId, payload, now) {
   }
 
   // Sent or drafted: advance, and schedule the next step if there is one.
-  db.prepare("UPDATE campaigns SET sent=sent+1 WHERE id=?").run(campaignId);
+  // campaigns.sent counts delivered mail only; a draft has reached nobody.
+  // Dashboards read sendCounts() from the sends table instead (ARCH-2).
+  if (result.state === "SENT") db.prepare("UPDATE campaigns SET sent=sent+1 WHERE id=?").run(campaignId);
   const scheduled = advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at);
   return {
     decision: result.state === "DRAFTED" ? "drafted" : "sent",
@@ -630,6 +632,21 @@ function resume(db, orgId, campaignId, contactIds, opts) {
   return { ok: true, results };
 }
 
+/* What actually happened for a campaign, from the gate's own record. "sent"
+ * is mail that left: SENT, plus sends later settled as BOUNCED, COMPLAINED
+ * or UNSUBSCRIBED (those were delivered first). "drafted" reached nobody until
+ * a person sent it from Gmail. Counters on the campaigns row are not used:
+ * they counted drafts, and the legacy bulk route inflated them (ARCH-2). */
+function sendCounts(db, campaignId) {
+  const r = db.prepare(
+    "SELECT SUM(CASE WHEN state IN ('SENT','BOUNCED','COMPLAINED','UNSUBSCRIBED') THEN 1 ELSE 0 END) sent," +
+      " SUM(CASE WHEN state='DRAFTED' THEN 1 ELSE 0 END) drafted," +
+      " SUM(CASE WHEN state='FAILED' THEN 1 ELSE 0 END) failed" +
+      " FROM sends WHERE campaign_id=?"
+  ).get(campaignId) || {};
+  return { sent: r.sent || 0, drafted: r.drafted || 0, failed: r.failed || 0 };
+}
+
 function status(db, orgId, campaignId) {
   const byStatus = db
     .prepare("SELECT status, COUNT(*) n FROM campaign_leads WHERE campaign_id=? GROUP BY status")
@@ -680,5 +697,5 @@ function registerJobs(runner) {
 
 module.exports = {
   render, contextFor, validateSequence, dryRunSequence, windowCheck, isInside,
-  exitReason, awayUntil, runStep, enrol, resume, status, registerJobs, HOUR, DAY,
+  exitReason, awayUntil, runStep, enrol, resume, status, sendCounts, registerJobs, HOUR, DAY,
 };

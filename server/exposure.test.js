@@ -183,6 +183,26 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("a same-site request with no Origin header still works", noOrigin.status === 201, noOrigin.status);
   }
 
+  section("Logging out ends the session on the server (SEC-3)");
+  {
+    // The cookie was a signed expiry with nothing stored server-side, so
+    // logout only cleared it in that browser; a copied cookie stayed valid
+    // for 12 hours.
+    const srv6 = require("./server.js").create({ quiet: true, loginLimit: { perClient: 1000, global: 1000 } });
+    await new Promise((r) => srv6.listen(0, "127.0.0.1", r));
+    const b6 = "http://127.0.0.1:" + srv6.address().port;
+    const login6 = async () => ((await fetch(b6 + "/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: "a-long-test-password" }) })).headers.get("set-cookie") || "").split(";")[0];
+    const c1 = await login6(), c2 = await login6();
+    const me = async (cookie) => (await fetch(b6 + "/v1/suppressions", { headers: { cookie } })).status;
+    ok("a fresh session works", (await me(c1)) === 200 && (await me(c2)) === 200);
+    const out = await fetch(b6 + "/v1/auth/logout", { method: "POST", headers: { cookie: c1 } });
+    ok("logout succeeds", out.status === 200, out.status);
+    ok("the logged-out cookie no longer works, even if it was copied", (await me(c1)) === 401, await me(c1));
+    ok("another session is unaffected", (await me(c2)) === 200);
+    await new Promise((r) => srv6.close(r));
+  }
+
   section("Behind a trusted proxy, each client has its own login budget (SEC-7)");
   {
     // Behind Fly every request comes from the proxy's address, so ten wrong
