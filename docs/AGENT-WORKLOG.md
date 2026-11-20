@@ -119,3 +119,46 @@ Each commit had its regression test written first and seen to fail, the fix reve
 | `4803121` | IND-5: form-encoded bodies parsed, so RFC 8058 one-click unsubscribe works | the previous server fails 3 of 20 |
 
 Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 failed**, UI in required mode.
+
+## 2026-11-20: Phase D completion, Phase E review and verification
+
+**More fixes** (local commits): `1b835e2` log redaction; `08dec12` UI honesty and a11y; `c78f13e` AI-4 brief; `2d9b951` CSRF; `242378b` CSV; `97cde7b` CI; `a4a4663` the gaps the review of fixes found (FIX-6 multipart one-click, FIX-7 project bootstrap, FIX-9 pasted suppression shapes, FIX-19 toasts, `.env.test.example`).
+
+**Skills actually invoked:**
+
+| Skill | What happened |
+|---|---|
+| `engineering:architecture` | ADRs in `docs/DECISIONS.md` |
+| `engineering:debug` | P0.1 reproduction |
+| `security-review` (built-in) | First failed: no `origin/HEAD`. Fixed by `git remote set-head origin student-build/phase1-safe-parallel` (local, reversible). Run through one analysis subagent; result: no high-confidence vulnerabilities in the diff |
+| `engineering:code-review` | Main agent review; one deploy note (CSRF Host check behind a proxy) |
+| `engineering:deploy-checklist` | Pilot checklist in `docs/PILOT-READINESS-AUDIT.md` §5 |
+
+**Not invoked:**
+- `engineering:testing-strategy`: the QA agent applied the lens in `docs/audit/qa.md`.
+- `design:*` and `engineering:documentation`: the UI agent applied the design-critique, accessibility and ux-copy lenses as instructed in its prompt; the main agent did not invoke these skills itself.
+- Built-in `/review`: not available in this session.
+- Graphify: connected, but the repo is not indexed.
+
+**Agents:**
+- 7 Phase B auditors, resumed after a usage-limit stop.
+- 1 security-review analysis subagent.
+- The independent reviewer, resumed for an adversarial review of the fixes → `docs/audit/independent-review-of-fixes.md`. It confirmed FIX-6, 7, 9 and 19 (fixed), and FIX-2, 3, 8 and 16 (open, in the roadmap).
+
+**Final verification on `a4a4663`:**
+
+| Check | Result |
+|---|---|
+| `scripts/verify-sandbox.sh` | 13 suites, **824 passed, 0 failed, 0 skipped, 0 not executed** (UI in required mode, real Chromium) |
+| `node --check` on all tracked JS | pass |
+| `npm audit --omit=dev` | ENOLOCK (no lockfile; 0 runtime deps) |
+| UI suite with no browser and CI=1 | FAIL, exit 1 (as designed) |
+| Frozen files (`consent.js`, `sending.js`, `readiness.js`, `db.js`) | unchanged vs `b6f554a` |
+| Branch diff | 33 files, +2412 / −220 |
+
+**Not done:**
+- No end-to-end browser re-drive of every screen after the fixes. The UI agent's run was before the fixes; after them, only the 22 flow checks ran.
+- No real Gmail or Calendar call (by rule).
+- CI not run on GitHub (not pushed).
+
+**Push:** a stop hook asked for a push. Declined, per the user's "do not push unless I ask" and this environment's push rule.
