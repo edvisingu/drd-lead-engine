@@ -150,6 +150,25 @@ srv.listen(0,"127.0.0.1",async()=>{
   r=await call("POST","/v1/jobs",{kind:"sequence.step",payload:{campaignId:"c",contactId:"x",step:1},idempotency_key:"manual-1"});
   ok("sequence.step cannot be enqueued by hand",r.status===400&&r.body.error==="internal_kind",JSON.stringify(r.body));
 
+  console.log("\n13. A critical alert can be resolved by a person, with a reason (A3)");
+  const dba=open(path);
+  dba.prepare("INSERT INTO alerts (id,org_id,kind,severity,subject,detail,state,count,first_at,last_at) VALUES ('al_e2e','org_root','send_needs_review','critical','e2e','test alert','OPEN',1,?,?)").run(Date.now(),Date.now());
+  dba.close();
+  const crit=async()=>((await call("GET","/v1/readiness?skip_dns=1")).body.checks||[]).find(c=>c.key==="no_critical_alerts");
+  ok("an open critical alert fails readiness",(await crit()).status==="fail");
+  await call("POST","/v1/alerts/al_e2e/ack");
+  ok("acknowledging it does not clear readiness (by design)",(await crit()).status==="fail");
+  r=await call("POST","/v1/alerts/al_e2e/resolve",{});
+  ok("resolving without a reason is refused",r.status===400&&r.body.error==="reason_required",JSON.stringify(r.body));
+  r=await call("POST","/v1/alerts/al_e2e/resolve",{reason:"Checked the mailbox: delivered once."});
+  ok("resolving with a reason works",r.status===200&&r.body.state==="RESOLVED",JSON.stringify(r.body));
+  ok("readiness no longer counts it",(await crit()).status==="pass");
+  const dbb=open(path);
+  ok("the resolution is in the audit log with its reason",dbb.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='alert.resolved' AND detail LIKE '%delivered once%'").get().n===1);
+  dbb.close();
+  r=await call("POST","/v1/alerts/al_nope/resolve",{reason:"x"});
+  ok("an unknown alert is 404",r.status===404,r.status);
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

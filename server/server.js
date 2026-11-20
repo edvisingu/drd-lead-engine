@@ -902,6 +902,23 @@ function create(opts) {
     return { status: 200, body: { id: m[1], state: "ACK" } };
   });
 
+  /* Resolve an alert (approved change A3). Nothing ever wrote RESOLVED, and
+   * readiness counts every critical alert that is not RESOLVED, so a single
+   * critical alert (say a send_needs_review after an ambiguous attempt)
+   * blocked arming forever. A person must give a reason; it is audited. If the
+   * problem recurs, raise() reopens the alert. */
+  R("POST", /^\/v1\/alerts\/([\w-]+)\/resolve$/, (ctx, m) => {
+    const r = db.prepare("SELECT * FROM alerts WHERE id=? AND org_id=?").get(m[1], ctx.org.id);
+    if (!r) return { status: 404, body: { error: "alert_not_found" } };
+    const reason = String((ctx.body && ctx.body.reason) || "").trim();
+    if (reason.length < 5) {
+      return { status: 400, body: { error: "reason_required", message: "Say what was checked or fixed before resolving." } };
+    }
+    db.prepare("UPDATE alerts SET state='RESOLVED' WHERE id=?").run(m[1]);
+    audit(ctx.org.id, ctx.actor, "alert.resolved", r.kind + "/" + r.subject + ": " + reason.slice(0, 500));
+    return { status: 200, body: { id: m[1], state: "RESOLVED" } };
+  });
+
   R("GET", /^\/v1\/sends\/skip-report$/, (ctx) => ({ status: 200, body: {
     data: sending.skipReport(db, ctx.org.id, ctx.query.get("since") ? Number(ctx.query.get("since")) : undefined) } }));
 
