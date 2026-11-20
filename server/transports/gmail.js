@@ -33,7 +33,6 @@
  */
 "use strict";
 
-const https = require("node:https");
 const crypto = require("node:crypto");
 
 const TOKEN_HOST = "oauth2.googleapis.com";
@@ -169,22 +168,8 @@ function toRaw(mime) {
 /* ----------------------------------------------------------------- HTTP */
 
 function request(host, path, method, headers, payload) {
-  return new Promise((resolve, reject) => {
-    const req = https.request({ host, path, method, headers, timeout: 20000 }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("utf8");
-        let json = null;
-        try { json = JSON.parse(text); } catch (e) {}
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on("timeout", () => { req.destroy(new Error("gmail request timed out")); });
-    req.on("error", reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
+  // Shared helper with a hard deadline: a stalled response used to hang forever.
+  return require("../https-json.js").requestJson({ host, path, method, headers, body: payload, label: "gmail" });
 }
 
 /* Access tokens last an hour; cache per refresh token so a batch of sends

@@ -361,6 +361,39 @@ section("A step is never sent twice, whatever re-runs it");
   ok("and stays Blocked", leadOf(cid, e).status === "Blocked");
 }
 
+section("A response that stalls mid-body cannot hang the sender (IND-3)");
+{
+  // Headers and one chunk, then nothing, ever. Before the fix the Promise
+  // never settled; the runner's single-flight flag then blocked every later
+  // tick, stopping sends and reply polling (opt-outs) with no alert.
+  const savedDeadline = process.env.DRD_HTTP_DEADLINE_MS;
+  process.env.DRD_HTTP_DEADLINE_MS = "300";
+  const stalled = https.request;
+  https.request = (opts, onRes) => {
+    const req = new EventEmitter();
+    req.write = () => {}; req.destroy = () => {};
+    req.end = () => setTimeout(() => {
+      const res = new EventEmitter(); res.statusCode = 200; onRes(res);
+      res.emit("data", Buffer.from('{"access_tok'));   // and then silence
+    }, 5);
+    return req;
+  };
+  const org = mkOrg();
+  sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec", refreshToken: "rt-stall" }));
+  mkMailbox(org, "gmail-draft");
+  const ct = mkContact(org, "stall@club.example");
+  const t0 = Date.now();
+  const outcome = await Promise.race([
+    sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" }),
+    sleep(3000).then(() => ({ hung: true })),
+  ]);
+  https.request = stalled;
+  if (savedDeadline === undefined) delete process.env.DRD_HTTP_DEADLINE_MS; else process.env.DRD_HTTP_DEADLINE_MS = savedDeadline;
+  ok("the send settles instead of hanging", !outcome.hung, "hung after " + (Date.now() - t0) + "ms");
+  ok("it is recorded FAILED with a deadline error", outcome.state === "FAILED" && /did not complete within/.test(outcome.error || ""),
+    JSON.stringify(outcome));
+}
+
 section("A synchronous transport still works (dryrun and older fakes)");
 {
   const org = mkOrg();

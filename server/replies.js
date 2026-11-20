@@ -31,7 +31,6 @@
  */
 "use strict";
 
-const https = require("node:https");
 const { id } = require("./db");
 
 /* Phrases that are an opt-out regardless of what the classifier decides. The
@@ -92,25 +91,10 @@ function returnDate(text, now) {
 /* ------------------------------------------------------------ Gmail read */
 
 function gmailGet(token, path) {
-  return new Promise((resolve, reject) => {
-    const req = https.request(
-      { host: "gmail.googleapis.com", path, method: "GET", timeout: 20000,
-        headers: { authorization: "Bearer " + token } },
-      (res) => {
-        const chunks = [];
-        res.on("data", (c) => chunks.push(c));
-        res.on("end", () => {
-          const text = Buffer.concat(chunks).toString("utf8");
-          let json = null;
-          try { json = JSON.parse(text); } catch (e) {}
-          resolve({ status: res.statusCode, json, text });
-        });
-      }
-    );
-    req.on("timeout", () => req.destroy(new Error("gmail read timed out")));
-    req.on("error", reject);
-    req.end();
-  });
+  // Shared helper with a hard deadline: a stalled response used to hang the
+  // runner, and with it reply polling (opt-outs).
+  return require("./https-json.js").requestJson({ host: "gmail.googleapis.com", path, method: "GET",
+    headers: { authorization: "Bearer " + token }, label: "gmail read" });
 }
 
 /* Flatten a Gmail message resource into the shape this module works with. */

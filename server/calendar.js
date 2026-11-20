@@ -27,7 +27,6 @@
  */
 "use strict";
 
-const https = require("node:https");
 const { id } = require("./db");
 
 const MIN = 60000;
@@ -38,28 +37,14 @@ const API_HOST = "www.googleapis.com";
 /* ------------------------------------------------------------------ HTTP */
 
 function call(token, method, path, payload) {
-  return new Promise((resolve, reject) => {
-    const body = payload ? JSON.stringify(payload) : null;
-    const headers = { authorization: "Bearer " + token };
-    if (body) {
-      headers["content-type"] = "application/json";
-      headers["content-length"] = Buffer.byteLength(body);
-    }
-    const req = https.request({ host: API_HOST, path, method, headers, timeout: 20000 }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("utf8");
-        let json = null;
-        try { json = JSON.parse(text); } catch (e) {}
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on("timeout", () => req.destroy(new Error("calendar request timed out")));
-    req.on("error", reject);
-    if (body) req.write(body);
-    req.end();
-  });
+  const body = payload ? JSON.stringify(payload) : null;
+  const headers = { authorization: "Bearer " + token };
+  if (body) {
+    headers["content-type"] = "application/json";
+    headers["content-length"] = Buffer.byteLength(body);
+  }
+  // Shared helper with a hard deadline: a stalled response used to hang forever.
+  return require("./https-json.js").requestJson({ host: API_HOST, path, method, headers, body, label: "calendar" });
 }
 
 function token() {
