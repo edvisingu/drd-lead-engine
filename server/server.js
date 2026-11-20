@@ -145,6 +145,19 @@ function create(opts) {
   const db = open(opts.dbFile);
   const log = opts.quiet ? () => {} : console.log;
 
+  /* A fresh database needs its one organization row, or every authenticated
+   * route answers 401 and the browser falls back to its demo pipeline. Nothing
+   * created it except seed.js (demo data) and the tests, so the documented
+   * workaround was seed-then-purge, which risks real rows (BE-13, UI-1).
+   * Created disarmed, unidentified, with no autopilot and no data. Readiness
+   * still refuses to arm until identity, a mailbox, consented contacts and a
+   * clearance exist. Only ever runs on a database with no organizations. */
+  if (db.prepare("SELECT COUNT(*) n FROM organizations").get().n === 0) {
+    db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,demo_data,send_armed)" +
+      " VALUES ('org_root','My organization','Growth',5000,0,0,?,0,0)").run(Date.now());
+    log("created the organization record for a new database (disarmed; set sender identity next)");
+  }
+
   // ---------------------------------------------------------------- helpers
   const J = (o) => JSON.stringify(o);
   const parseJSON = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };

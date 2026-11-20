@@ -165,6 +165,31 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("the server still answers after a client aborts mid-body", after.status === 401, after.status);
   }
 
+  section("A brand-new empty database is usable without seed-and-purge");
+  {
+    // There used to be no code path that created the organizations row, so a
+    // fresh install answered 401 to everything after sign-in and the UI fell
+    // back to its in-browser demo pipeline (BE-13, UI-1).
+    const freshDb = pathm.join(fs.mkdtempSync(pathm.join(os.tmpdir(), "drd-fresh-")), "fresh.db");
+    const srv3 = require("./server.js").create({ quiet: true, dbFile: freshDb });
+    await new Promise((r) => srv3.listen(0, "127.0.0.1", r));
+    const b3 = "http://127.0.0.1:" + srv3.address().port;
+    const li = await fetch(b3 + "/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: "a-long-test-password" }) });
+    const cookie = (li.headers.get("set-cookie") || "").split(";")[0];
+    const rd = await fetch(b3 + "/v1/readiness?skip_dns=1", { headers: { cookie } });
+    const rj = await rd.json().catch(() => ({}));
+    ok("after sign-in, a fresh install answers authenticated routes", li.status === 200 && rd.status === 200, li.status + "/" + rd.status);
+    ok("it starts disarmed and cannot arm", rj.armed === false && rj.canArm === false, JSON.stringify({ armed: rj.armed, canArm: rj.canArm }));
+    const { open: open3 } = require("./db.js");
+    const d3 = open3(freshDb);
+    const orgRow = d3.prepare("SELECT COUNT(*) n, MAX(send_armed) armed FROM organizations").get();
+    const demo = d3.prepare("SELECT COUNT(*) n FROM contacts").get().n;
+    d3.close();
+    ok("exactly one org, disarmed, and no demo data was added", orgRow.n === 1 && orgRow.armed === 0 && demo === 0, JSON.stringify({ orgRow, demo }));
+    await new Promise((r) => srv3.close(r));
+  }
+
   section("Request bodies are capped, public routes most tightly");
   {
     const big = "x".repeat(100 * 1024);
