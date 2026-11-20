@@ -205,6 +205,14 @@ srv.listen(0,"127.0.0.1",async()=>{
   const lc=(await call("GET","/v1/campaigns")).body.data.find(c=>c.id==="cmp_e2e_draft");
   ok("the campaign list uses the same numbers",lc&&lc.sent===2&&lc.drafted===2,JSON.stringify(lc&&{sent:lc.sent,drafted:lc.drafted}));
 
+  console.log("\n16. A missing id is a client error, never a 500");
+  for (const pth of ["/v1/meetings","/v1/research","/v1/emails/generate","/v1/assets"]) {
+    r=await call("POST",pth,{});
+    ok("POST "+pth+" with no id answers 4xx, not 500",r.status>=400&&r.status<500,r.status+" "+JSON.stringify(r.body));
+    r=await call("POST",pth,{contact_id:12345,company_id:{x:1}});
+    ok("POST "+pth+" with a non-string id answers 4xx, not 500",r.status>=400&&r.status<500,r.status+" "+JSON.stringify(r.body));
+  }
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

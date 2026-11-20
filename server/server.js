@@ -199,8 +199,12 @@ function create(opts) {
     seniority: r.seniority, department: r.department, email: r.email, emailStatus: r.email_status,
     verified: !!r.verified, phone: r.phone, linkedin: r.linkedin, city: r.city, country: r.country });
 
-  const getCompany = (cid) => hydrateCompany(db.prepare("SELECT * FROM companies WHERE id=?").get(cid));
-  const getContact = (cid) => hydrateContact(db.prepare("SELECT * FROM contacts WHERE id=?").get(cid));
+  // An id must be a non-empty string. A missing or non-string id was passed to
+  // SQLite, which throws on undefined or an object, so a request without an id
+  // got a 500 instead of a "not found" (route smoke test after the split).
+  const validId = (v) => typeof v === "string" && v.length > 0 && v.length <= 200;
+  const getCompany = (cid) => (validId(cid) ? hydrateCompany(db.prepare("SELECT * FROM companies WHERE id=?").get(cid)) : null);
+  const getContact = (cid) => (validId(cid) ? hydrateContact(db.prepare("SELECT * FROM contacts WHERE id=?").get(cid)) : null);
 
   function audit(orgId, actor, action, detail) {
     db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
