@@ -121,13 +121,13 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 1 | Approval items A4 to A8 (A1 to A3 done) | above |
 | 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
 | 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
-| 4 | `campaigns.sent` counts drafts and was inflated by the legacy route; dashboards should read `sends` | ARCH-2 |
-| 5 | Reply polling doesn't paginate past 50 and excludes promotions | BE-15 |
+| 4 | ~~`campaigns.sent` counts drafts~~ **Done**: counts come from the sends table | ARCH-2 |
+| 5 | ~~Reply polling: one page, no Promotions~~ **Done**: up to 10 pages, all categories | BE-15 |
 | 6 | Research and email generation crash (500) on imported companies (`co.sub` null) | AI-3 |
 | 7 | Research lists sources it never consulted; demo "signals" stated as fact | AI-1, AI-2 |
-| 8 | Logout doesn't invalidate the session (12 h replay) | SEC-3 |
-| 9 | Behind a proxy (Fly, Caddy), the login lockout is global; needs a trusted client-IP header | SEC-7 |
-| 10 | No CSP on the app, API or `/u/` | SEC-11 |
+| 8 | ~~Logout doesn't invalidate the session~~ **Done**: revocable sessions | SEC-3 |
+| 9 | ~~Proxy-wide login lockout~~ **Done**: `DRD_TRUSTED_PROXY_HEADER` | SEC-7 |
+| 10 | ~~No CSP~~ **Done** | SEC-11 |
 | 11 | Tenant isolation: most tables have no org_id. Fine for one tenant; **never add a second org or a third-party key** | SEC-1 |
 | 12 | The Personal pages screen doesn't show `reviewer_notes` yet | `c78f13e` |
 | 13 | Daily cap is off on DST changeover days | BE-16 |
@@ -137,7 +137,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
 | 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
 | 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
-| 20 | Two concurrent calendar bookings can both pass the meeting check (plausible, not run) | FIX-16 |
+| 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
 | 21 | A reply-poll job that ends DONE is never revived by `ensurePolling` | IND-14 |
 | 22 | `npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at. Never run it against the pilot DB | review of fixes |
 
