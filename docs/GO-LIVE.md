@@ -369,6 +369,9 @@ npm run readiness   # print the gate for the default org
 |---|---|---|
 | `DRD_REPLY_POLL_MS` | `300000` (5 min) | How often each Gmail mailbox is polled for replies. Minimum 60000. |
 | `DRD_MAX_BODY_BYTES` | 5 MB | Largest request body for signed-in routes (CSV import). Public routes are fixed at 64 KB. |
+| `DRD_TRUSTED_PROXY_HEADER` | unset | Header your proxy sets to the real client IP (`fly-client-ip` on Fly, already in `fly.toml`; `cf-connecting-ip` behind Cloudflare). The login throttle keys on it. Set it **only** when the app cannot be reached except through that proxy. |
+| `DRD_HTTP_DEADLINE_MS` | `30000` | Hard limit on any Google API call; a stalled call is recorded as failed, never left hanging. |
+| `DRD_BACKUP_DIR` / `DRD_BACKUP_KEEP` | `backups/` next to the DB / `14` | Where `npm run backup` writes, and how many snapshots it keeps. |
 
 Login is throttled: 10 failed attempts per client address and 50 across all
 clients per 15 minutes. While locked, sign-in answers 429 with `Retry-After`

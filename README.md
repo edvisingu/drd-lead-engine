@@ -46,10 +46,11 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all thirteen test suites (750 checks)
+npm run verify       # all fourteen test suites (861 checks)
 npm run readiness    # print the go-live gate for the default org
 npm run purge-demo   # remove generated sample contacts
-npm run seed         # build a DEMO database (sets DRD_DEMO=1)
+npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
+npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
 ```
 
 A production database starts **empty**. That is correct, not broken. The
@@ -60,25 +61,27 @@ fiction makes every figure on every screen meaningless.
 ### Tests
 
 ```
-npm test               144   API and engine, against a live server and database
+npm test               155   API and engine, against a live server and database
 npm run stress          97   safety invariants under adversarial input
-npm run e2e             37   operator journey over real HTTP
+npm run e2e             48   operator journey over real HTTP, incl. validation and alert resolution
 npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
 npm run test:runner     61   job queue: crash recovery, races, idempotency, recurring jobs
-npm run test:replies    88   reply ingestion, opt-out atomicity, auto-replies, poll scheduling
+npm run test:replies    96   reply ingestion, opt-out atomicity and phrasing, poll scheduling
 npm run test:sequences  74   the five sequence rules, out-of-office deferral
-npm run test:calendar   26   slot arithmetic, buffers, timezones
-npm run test:unsub      17   the public unsubscribe route, incl. an XSS probe
-npm run test:exposure   55   secrets unreachable, crash-proof requests, body caps, login throttle
-npm run test:assets     42   reviewed personal pages behind {{asset_link}}
-npm run test:transport  52   the real Gmail transport through the send gate, network stubbed
-npm run test:ui         14   the operator flow driven through a real browser
+npm run test:calendar   32   slot arithmetic, timezones, and the invite gate
+npm run test:unsub      22   the public unsubscribe route, RFC 8058 one-click, an XSS probe
+npm run test:exposure   73   secrets, CSRF, CSP, login throttling, body caps, log redaction
+npm run test:assets     46   reviewed personal pages behind {{asset_link}}
+npm run test:transport  79   the real Gmail transport through the gate; duplicate-send guards
+npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
+npm run test:ui         22   the operator flow driven through a real browser
                        ---
-                       750
+                       861
 ```
 
 `test:ui` prints `SKIP` and exits 0 when Playwright or Chromium is missing, so
-on such a machine `verify` passes with 736 checks. Check its output for `SKIP`.
+on such a machine `verify` reports NOT EXECUTED for it. `npm run test:ui:required`
+(and CI) fail instead.
 
 The browser and HTTP layers are not redundant. Between them they caught a
 repaint function that did not exist, an import report destroyed by its own
