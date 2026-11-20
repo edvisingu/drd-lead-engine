@@ -505,6 +505,131 @@ function enrol(db, orgId, campaignId, contactIds, opts) {
 }
 
 /* Per-campaign state, for the UI and for answering "where is everybody". */
+/* Resume stopped leads after a person has looked at them (FIX-3, ARCH-1).
+ *
+ * Blocked and NeedsReview are terminal for the engine, enrol() refuses a
+ * contact that is already enrolled, and a step job that ran while the campaign
+ * was paused or before it was Active is spent. Each of those used to strand a
+ * lead with no way back but SQL. This is the way back, with the same caution
+ * as the rest of the engine:
+ *
+ *  - a reason is required and audited;
+ *  - the campaign must be Active and the org armed, or the queued step would
+ *    strand the lead again;
+ *  - the contact must still pass consent.eligibility (not demo, not
+ *    suppressed, live consent). Resume never contacts anyone the gate refuses,
+ *    and the queued step goes through sending.send() regardless;
+ *  - a lead that ended because the person replied or finished (Exited/Done)
+ *    is never resumed;
+ *  - an ambiguous earlier attempt (QUEUED or FAILED) needs the person to say
+ *    what the mailbox shows: "delivered" records it as sent and moves on,
+ *    "not_delivered" records the review and sends the step again.
+ *
+ * contactIds: up to 200. Returns { ok, results: [{ contactId, ok, ... }] }. */
+function resume(db, orgId, campaignId, contactIds, opts) {
+  const o = opts || {};
+  const runner = require("./runner.js");
+  const consent = require("./consent.js");
+  const reason = String(o.reason || "").trim();
+  if (reason.length < 5) return { ok: false, error: "reason_required" };
+  const ids = Array.isArray(contactIds) ? contactIds.filter((x) => typeof x === "string") : [];
+  if (!ids.length || ids.length > 200) return { ok: false, error: "contact_ids_required", message: "Give 1 to 200 contact ids." };
+  if (o.priorAttempt != null && o.priorAttempt !== "delivered" && o.priorAttempt !== "not_delivered") {
+    return { ok: false, error: "invalid_prior_attempt", message: "prior_attempt must be delivered or not_delivered." };
+  }
+  const campaign = db.prepare(
+    "SELECT c.* FROM campaigns c JOIN projects p ON p.id = c.project_id WHERE c.id=? AND p.org_id=?"
+  ).get(campaignId, orgId);
+  if (!campaign) return { ok: false, error: "campaign_not_found" };
+  if (campaign.status !== "Active") {
+    return { ok: false, error: "campaign_not_active", message: "Set the campaign Active first; a step queued now would be dropped." };
+  }
+  const org = db.prepare("SELECT send_armed FROM organizations WHERE id=?").get(orgId);
+  let seq = [];
+  try { seq = JSON.parse(campaign.sequence_json || "[]"); } catch (e) {}
+  const now = o.now || Date.now();
+  const actor = o.actor || "operator";
+
+  const results = ids.map((contactId) => {
+    const out = { contactId, ok: false };
+    const lead = db.prepare("SELECT * FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(campaignId, contactId);
+    if (!lead) return Object.assign(out, { error: "lead_not_enrolled" });
+    if (lead.status === "Exited" || lead.status === "Done") {
+      return Object.assign(out, { error: "lead_finished", status: lead.status, reason: lead.exit_reason || null });
+    }
+    if (!org || !org.send_armed) return Object.assign(out, { error: "not_armed" });
+    const pending = db.prepare(
+      "SELECT 1 FROM jobs WHERE org_id=? AND kind='sequence.step' AND state IN ('QUEUED','RUNNING')" +
+        " AND json_extract(payload_json,'$.campaignId')=? AND json_extract(payload_json,'$.contactId')=?"
+    ).get(orgId, campaignId, contactId);
+    const stopped = lead.status === "Blocked" || lead.status === "NeedsReview";
+    // A lead that is not stopped and already has a step queued needs nothing.
+    // A stopped lead may still have a job queued (it would end lead_stopped);
+    // it is reused below rather than duplicated, and runStep's per-step check
+    // keeps it from sending twice either way.
+    if (pending && !stopped) return Object.assign(out, { error: "already_scheduled" });
+    const elig = consent.eligibility(db, contactId, now, campaign.brand_id || undefined);
+    if (!elig.eligible) return Object.assign(out, { error: "not_contactable", reason: elig.reason });
+
+    const step = (lead.step || 0) + 1;
+    if (!seq[step - 1]) return Object.assign(out, { error: "sequence_complete" });
+    const prior = db.prepare(
+      "SELECT id, state FROM sends WHERE campaign_id=? AND contact_id=? AND step=? AND state != 'SKIPPED'" +
+        " ORDER BY queued_at DESC LIMIT 1"
+    ).get(campaignId, contactId, step);
+
+    let decision = "requeued";
+    if (prior && (prior.state === "QUEUED" || prior.state === "FAILED")) {
+      if (!o.priorAttempt) {
+        return Object.assign(out, { error: "prior_attempt_decision_required", priorSendId: prior.id, priorState: prior.state,
+          message: "Step " + step + " has a " + prior.state + " attempt. Check the mailbox, then resume with prior_attempt " +
+            "delivered or not_delivered." });
+      }
+      const note = " [reviewed by " + actor + ": " + reason.slice(0, 200) + "]";
+      if (o.priorAttempt === "delivered") {
+        db.prepare("UPDATE sends SET state='SENT', error=COALESCE(error,'') || ?, settled_at=? WHERE id=?").run(note, now, prior.id);
+        decision = "marked_delivered";
+      } else {
+        db.prepare("UPDATE sends SET state='SKIPPED', skip_reason='reviewed_not_delivered', error=COALESCE(error,'') || ?, settled_at=? WHERE id=?")
+          .run(note, now, prior.id);
+        decision = "marked_not_delivered";
+      }
+    } else if (prior) {
+      decision = "already_sent";       // it went out; move on rather than resend
+    }
+
+    let scheduledStep = step;
+    if (decision === "marked_delivered" || decision === "already_sent") {
+      advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, now);
+      scheduledStep = seq[step] ? step + 1 : null;
+      // advanceLead keys the next step "seq:c:ct:n"; if that key was already
+      // spent, queue it under a resume key so the lead does not stall.
+      if (scheduledStep && !db.prepare(
+        "SELECT 1 FROM jobs WHERE org_id=? AND kind='sequence.step' AND state IN ('QUEUED','RUNNING')" +
+          " AND json_extract(payload_json,'$.campaignId')=? AND json_extract(payload_json,'$.contactId')=?"
+      ).get(orgId, campaignId, contactId)) {
+        runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: scheduledStep }, {
+          runAt: now + (seq[step].delayHours || 72) * HOUR,
+          idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + scheduledStep + ":resume" + now,
+        });
+      }
+    } else {
+      db.prepare("UPDATE campaign_leads SET status='Queued', exit_reason=NULL WHERE id=?").run(lead.id);
+      if (!pending) {
+        runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step }, {
+          runAt: now, idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + step + ":resume" + now,
+        });
+      }
+    }
+    db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
+      .run(id("au"), orgId, actor, "lead.resumed",
+        campaignId + "/" + contactId + " from " + lead.status + " (" + (lead.exit_reason || "-") + "), " + decision +
+          ", step " + (scheduledStep || "none") + ": " + reason.slice(0, 500), now);
+    return Object.assign(out, { ok: true, decision, step: scheduledStep, previousStatus: lead.status });
+  });
+  return { ok: true, results };
+}
+
 function status(db, orgId, campaignId) {
   const byStatus = db
     .prepare("SELECT status, COUNT(*) n FROM campaign_leads WHERE campaign_id=? GROUP BY status")
@@ -555,5 +680,5 @@ function registerJobs(runner) {
 
 module.exports = {
   render, contextFor, validateSequence, dryRunSequence, windowCheck, isInside,
-  exitReason, awayUntil, runStep, enrol, status, registerJobs, HOUR, DAY,
+  exitReason, awayUntil, runStep, enrol, resume, status, registerJobs, HOUR, DAY,
 };

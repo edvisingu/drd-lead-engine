@@ -1206,6 +1206,20 @@ function create(opts) {
       ok: rendered.every((r) => r.missing.length === 0) } };
   });
 
+  /* Resume stopped leads (Blocked / NeedsReview / stranded) after a person has
+   * looked at them. All the safety rules live in sequences.resume(); the
+   * queued step still goes through the send gate. */
+  R("POST", /^\/v1\/campaigns\/([\w-]+)\/resume$/, (ctx, m) => {
+    const b = ctx.body || {};
+    const ids = Array.isArray(b.contact_ids) ? b.contact_ids : null;
+    const r = sequences.resume(db, ctx.org.id, m[1], ids, {
+      reason: typeof b.reason === "string" ? b.reason : "", priorAttempt: b.prior_attempt, actor: ctx.actor });
+    const status = r.ok ? 200
+      : r.error === "campaign_not_found" ? 404
+      : r.error === "campaign_not_active" ? 409 : 400;
+    return { status, body: r };
+  });
+
   R("POST", /^\/v1\/campaigns\/([\w-]+)\/enrol$/, (ctx, m) => {
     const ids = (ctx.body && ctx.body.contact_ids) || [];
     if (!ids.length) return { status: 400, body: { error: "no_contact_ids" } };

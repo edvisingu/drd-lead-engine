@@ -169,6 +169,26 @@ srv.listen(0,"127.0.0.1",async()=>{
   r=await call("POST","/v1/alerts/al_nope/resolve",{reason:"x"});
   ok("an unknown alert is 404",r.status===404,r.status);
 
+  console.log("\n14. Resuming stopped leads is validated at the boundary");
+  r=await call("POST","/v1/campaigns/cmp_nope/resume",{contact_ids:["x"],reason:"checked it"});
+  ok("an unknown campaign is 404",r.status===404,r.status);
+  const dbr=open(path);
+  if(!dbr.prepare("SELECT 1 FROM projects WHERE id='prj_e2e'").get())
+    dbr.prepare("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES ('prj_e2e','org_root','E2E',0,?)").run(Date.now());
+  dbr.prepare("INSERT INTO campaigns (id,project_id,name,status,autopilot,budget,created_at) VALUES ('cmp_e2e_draft','prj_e2e','Draft one','Draft',0,0,?)").run(Date.now());
+  dbr.close();
+  const anyCamp={id:"cmp_e2e_draft"};
+  if(anyCamp){
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"]});
+    ok("a resume without a reason is 400",r.status===400&&r.body.error==="reason_required",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:"x",reason:"checked it"});
+    ok("contact_ids must be a list",r.status===400&&r.body.error==="contact_ids_required",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"],reason:"checked it",prior_attempt:"maybe"});
+    ok("prior_attempt must be delivered or not_delivered",r.status===400&&r.body.error==="invalid_prior_attempt",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"],reason:"checked it"});
+    ok("a campaign that is not Active is 409",r.status===409&&r.body.error==="campaign_not_active",JSON.stringify(r.body));
+  } else ok("found a non-Active campaign to test against",false);
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));
