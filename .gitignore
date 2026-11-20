@@ -4,3 +4,7 @@ server/drd.db-wal
 server/drd.db-shm
 server/.dev-token
 node_modules/
+
+# Sandbox: throwaway databases and the dummy local env
+tmp/
+.env.test
