@@ -268,6 +268,12 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   const typed = await api("POST", "/v1/suppressions", { value: "  Mixed.Case@Typed-Example.TEST " });
   eq("manual suppression 201", typed.status, 201);
   eq("it is stored trimmed and lowercased", typed.body.value, "mixed.case@typed-example.test");
+  // Common pasted shapes used to be stored verbatim and match nobody (FIX-9).
+  for (const [input, want] of [["mailto:Pasted@Typed-Example.test", "pasted@typed-example.test"],
+    ["Jane Doe <Jane.Doe@typed-example.test>", "jane.doe@typed-example.test"], ["@whole-domain.test", "whole-domain.test"]]) {
+    const r = await api("POST", "/v1/suppressions", { value: input });
+    ok("pasted \"" + input + "\" is stored as " + want, r.status === 201 && r.body.value === want, r.status + " " + JSON.stringify(r.body));
+  }
   const scoped = await api("POST", "/v1/suppressions", { value: "brand-only@typed-example.test", scope: "Brand" });
   ok("a non-Global scope is stored as Global, not refused as a fake duplicate", scoped.status === 201,
     scoped.status + " " + JSON.stringify(scoped.body));

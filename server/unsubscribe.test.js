@@ -100,6 +100,16 @@ srv.listen(0,'127.0.0.1',async()=>{
     headers:{'content-type':'application/x-www-form-urlencoded',accept:'text/html'},body:'confirm=1'});
   ok('a browser form POST with fields works too',fm.status===200&&/all of our brands/.test(await fm.text()),fm.status);
 
+  // RFC 8058's own example posts multipart/form-data; that was still 400 (FIX-6).
+  const ct5=open(p); const c5=id('ct'); ct5.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')").run(c5,co,'Multi','multi@evil.com');
+  const tokMulti=sending.unsubToken(ct5,'org_root',c5); ct5.close();
+  const fd=new FormData(); fd.append('List-Unsubscribe','One-Click');
+  const mp=await fetch(base+'/u/'+tokMulti,{method:'POST',body:fd});
+  ok('a multipart one-click POST returns 200',mp.status===200,mp.status);
+  d=db2();
+  ok('and suppresses the address',d.prepare("SELECT COUNT(*) n FROM suppressions WHERE value=?").get('multi@evil.com').n===1);
+  d.close();
+
   console.log("\n6. An unknown token is a dead end");
   const u=await fetch(base+'/u/doesnotexist',{headers:{accept:'text/html'}});
   ok('unknown token 404s',u.status===404,u.status);

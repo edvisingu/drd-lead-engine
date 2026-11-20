@@ -1473,7 +1473,7 @@
       toast(ws.backend ? "Meeting noted. No calendar invite was sent." : "Meeting added (demo)"); go("inbox");
     };
     const rg = $("[data-regen]");
-    if (rg) rg.onclick = () => { toast("Draft regenerated"); $("#replybox").value = draftReply(
+    if (rg) rg.onclick = () => { localOnlyToast("Sample draft regenerated"); $("#replybox").value = draftReply(
       ws.conversations.find((x) => x.id === rg.dataset.regen),
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
@@ -1873,7 +1873,7 @@
     $("[data-research]").onclick = () => openResearch(co.id);
     $("[data-look]").onclick = () => { closeDrawer(); state.company.query = "Companies like " + co.name;
       const r = E.lookalikes(co); state.company.results = r; state.company.criteria = E.parseQuery(co.industry);
-      state.company.sel = new Set(); go("companies"); toast("Found " + r.length + " lookalikes of " + co.name); };
+      state.company.sel = new Set(); go("companies"); localOnlyToast("Found " + r.length + " sample lookalikes of " + co.name); };
     $("[data-addco]").onclick = () => { state.company.sel = new Set([co.id]); addSelectedToCampaign(); };
   }
   function bdRow(n, v, max) {
@@ -1907,7 +1907,7 @@
       '<button class="btn ghost" data-back="' + co.id + '">← Back to account</button>'
     );
     $("[data-back]").onclick = () => openCompany(co.id);
-    toast("Research complete");
+    localOnlyToast("Sample research complete");
   }
   function sec(t, body) { return '<div class="sec"><span class="label">' + esc(t) + "</span>" + body + "</div>"; }
 
@@ -1981,7 +1981,7 @@
       audit("campaign." + c.status.toLowerCase(), c.name);
       toast(c.name + " " + c.status.toLowerCase()); go("campaigns"); openCampaign(c.id);
     };
-    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); toast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
+    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); localOnlyToast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
     $("[data-expcamp]").onclick = () => {
       const rows = [["Name", "Title", "Email", "Email status", "Company", "Domain", "Industry", "Employees", "City", "Country"]];
       c.leadIds.forEach((lid) => { const p = E.personById(lid); if (!p) return; const co = E.companyById(p.companyId);

@@ -224,6 +224,9 @@ srv.listen(0, "127.0.0.1", async () => {
     const demo = d3.prepare("SELECT COUNT(*) n FROM contacts").get().n;
     d3.close();
     ok("exactly one org, disarmed, and no demo data was added", orgRow.n === 1 && orgRow.armed === 0 && demo === 0, JSON.stringify({ orgRow, demo }));
+    const camp = await fetch(b3 + "/v1/campaigns", { method: "POST", headers: { cookie, "content-type": "application/json" },
+      body: JSON.stringify({ name: "First campaign" }) });
+    ok("the first campaign can be created on a fresh install (FIX-7)", camp.status === 201, camp.status);
     await new Promise((r) => srv3.close(r));
   }
 

@@ -5,6 +5,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 mkdir -p tmp
+# .env.test is gitignored; a fresh clone starts from the committed dummy example.
+[ -f .env.test ] || cp .env.test.example .env.test
 vars=()
 while IFS= read -r line; do
   [[ -z "$line" || "$line" == \#* ]] && continue

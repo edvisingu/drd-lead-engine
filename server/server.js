@@ -163,6 +163,11 @@ function create(opts) {
   if (db.prepare("SELECT COUNT(*) n FROM organizations").get().n === 0) {
     db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,demo_data,send_armed)" +
       " VALUES ('org_root','My organization','Growth',5000,0,0,?,0,0)").run(Date.now());
+    // Campaigns hang off a project; without one the first campaign was a 500 (FIX-7).
+    if (db.prepare("SELECT COUNT(*) n FROM projects").get().n === 0) {
+      db.prepare("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES ('prj_root','org_root','Default',0,?)")
+        .run(Date.now());
+    }
     log("created the organization record for a new database (disarmed; set sender identity next)");
   }
 
@@ -730,7 +735,12 @@ function create(opts) {
      * this only ever suppresses more. Scope is always Global: the database
      * refuses any other, which used to surface as a false "already
      * suppressed". */
-    const value = ctx.body.value.trim().toLowerCase();
+    // Also unwrap the shapes people paste (FIX-9): "mailto:a@b", "Name <a@b>",
+    // and "@domain" for a whole domain. They were stored verbatim and matched nobody.
+    let value = ctx.body.value.trim().toLowerCase();
+    const angled = /<([^<>\s]+@[^<>\s]+)>/.exec(value);
+    if (angled) value = angled[1];
+    value = value.replace(/^mailto:/, "").replace(/^@/, "").trim();
     if (!value) return { status: 400, body: { error: "missing_value" } };
     const type = value.includes("@") ? "Person" : "Domain";
     const values = [value];
@@ -1486,7 +1496,15 @@ function create(opts) {
       if (raw && ctype.startsWith("application/x-www-form-urlencoded")) {
         body = Object.fromEntries(new URLSearchParams(raw));
       } else if (raw) {
-        body = parseJSON(raw, null); if (body === null) return send(400, { error: "invalid_json" });
+        body = parseJSON(raw, null);
+        if (body === null) {
+          // A public route (the /u/ one-click unsubscribe above all) must not
+          // refuse a body it does not need: RFC 8058's own example posts
+          // multipart/form-data, which still got 400 here (FIX-6). Those routes
+          // read nothing from a non-JSON body, so treat it as empty.
+          if (route.publicRoute) body = {};
+          else return send(400, { error: "invalid_json" });
+        }
       }
     }
 
