@@ -175,23 +175,22 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("re-import dedupes", imp2.body.duplicate, others.length);
   eq("import without leads -> 400", (await api("POST", "/v1/campaigns/" + cid + "/import", {})).status, 400);
 
-  // send gated on status
-  eq("send on Draft -> 409", (await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 })).status, 409);
+  // The legacy bulk "send" route never delivered anything, yet it marked
+  // leads Contacted, wrote Sent conversations, bumped campaigns.sent and
+  // billed credits, with no consent, suppression, demo-data or armed check.
+  // Real sending only goes through sequences -> sending.send(). The route
+  // must refuse and leave no trace.
   eq("start campaign", (await api("POST", "/v1/campaigns/" + cid + "/start")).body.status, "Active");
-  const sent = await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 });
-  eq("send 200", sent.status, 200);
-  ok("sent at least one", sent.body.sent > 0, JSON.stringify(sent.body));
-  const analytics1 = await api("GET", "/v1/campaigns/" + cid + "/analytics");
-  eq("campaign analytics reflects sends", analytics1.body.data.sent, sent.body.sent);
-
-  // budget ceiling actually stops sending
-  const big = await api("POST", "/v1/campaigns", { name: "Budget Test", budget: 0.05 });
-  await api("POST", "/v1/campaigns/" + big.body.data.id + "/start");
-  await api("POST", "/v1/campaigns/" + big.body.data.id + "/import", { leads: ps.body.data.slice(3, 9).map((p) => ({ email: p.email })) });
-  const bsend = await api("POST", "/v1/campaigns/" + big.body.data.id + "/send", { limit: 6 });
-  ok("budget ceiling blocks sends", bsend.body.skipped_budget > 0, JSON.stringify(bsend.body));
-  const bc = await api("GET", "/v1/campaigns/" + big.body.data.id);
-  ok("spend never exceeds budget", bc.body.data.spend <= bc.body.data.budget, `spend=${bc.body.data.spend} budget=${bc.body.data.budget}`);
+  const legacy = await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 });
+  eq("legacy bulk send is gone (410)", legacy.status, 410);
+  eq("it names the real path", legacy.body && legacy.body.error, "legacy_send_removed");
+  const afterLegacy = await api("GET", "/v1/campaigns/" + cid + "/analytics");
+  eq("no send is counted", afterLegacy.body.data.sent, 0);
+  const legacyLeads = await api("GET", "/v1/leads?campaign_id=" + cid);
+  ok("no lead was marked Contacted",
+    !(legacyLeads.body.data || []).some((l) => l.status === "Contacted"), JSON.stringify(legacyLeads.body.data).slice(0, 200));
+  const legacyCamp = await api("GET", "/v1/campaigns/" + cid);
+  eq("nothing was billed to the campaign", legacyCamp.body.data.spend, 0);
 
   eq("pause campaign", (await api("POST", "/v1/campaigns/" + cid + "/pause")).body.status, "Paused");
 
@@ -201,8 +200,11 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("conversations 200", convs.status, 200);
   ok("need-reply threads exist", convs.body.total > 0, "total=" + convs.body.total);
 
-  const fresh = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
-  ok("found a sent thread to reply into", !!fresh, "");
+  // A seeded thread that is not already hot. (This used to take a "Sent"
+  // thread created by the legacy bulk-send route, which no longer exists.)
+  const threads = (await api("GET", "/v1/conversations")).body.data;
+  const fresh = threads.find((c) => !c.hot);
+  ok("found a thread to reply into", !!fresh, "");
 
   const inb = await api("POST", "/v1/conversations/" + fresh.id + "/inbound", { body: "Let's talk. What times are you free next week?" });
   eq("inbound 200", inb.status, 200);
@@ -213,7 +215,7 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   ok("hot lead surfaces in hot list", hot.body.data.some((h) => h.conversation_id === fresh.id), "");
 
   // compliance intent auto-suppresses
-  const fresh2 = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
+  const fresh2 = threads.find((c) => !c.hot && c.id !== fresh.id);
   if (fresh2) {
     const un = await api("POST", "/v1/conversations/" + fresh2.id + "/inbound", { body: "Please remove me from your list and do not contact me again." });
     eq("unsubscribe classified", un.body.classification.intent, "Unsubscribe");

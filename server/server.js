@@ -565,38 +565,22 @@ function create(opts) {
   });
 
   // ---- send (enforces suppression + budget) ------------------------------
-  R("POST", /^\/v1\/campaigns\/([\w-]+)\/send$/, async (ctx, m) => {
-    const c = db.prepare("SELECT * FROM campaigns WHERE id=?").get(m[1]);
-    if (!c) return { status: 404, body: { error: "campaign_not_found" } };
-    if (c.status !== "Active") return { status: 409, body: { error: "campaign_not_active", status: c.status } };
-    const rate = 0.031;
-    const limit = Math.min(+(ctx.body.limit || 10), 100);
-    const queued = db.prepare("SELECT * FROM campaign_leads WHERE campaign_id=? AND status='Queued' LIMIT ?").all(m[1], limit);
-    const res = { sent: 0, skipped_suppressed: 0, skipped_budget: 0 };
-    for (const lead of queued) {
-      if (c.spend + rate * (res.sent + 1) > c.budget) { res.skipped_budget++; continue; }
-      const contact = getContact(lead.contact_id);
-      if (isSuppressed(ctx.org.id, contact.email)) {
-        db.prepare("UPDATE campaign_leads SET status='Suppressed' WHERE id=?").run(lead.id);
-        res.skipped_suppressed++; continue;
-      }
-      const co = getCompany(contact.companyId);
-      const em = await AI.generateEmail(co, contact, { tone: c.tone, goal: c.goal });
-      const convId = id("cnv");
-      db.prepare(`INSERT INTO conversations (id,campaign_id,contact_id,company_id,subject,status,hot,last_at)
-        VALUES (?,?,?,?,?,'Sent',0,?)`).run(convId, m[1], contact.id, co.id, em.subject, Date.now());
-      db.prepare("INSERT INTO messages (id,conversation_id,direction,body,subject,at) VALUES (?,?,?,?,?,?)")
-        .run(id("ms"), convId, "out", em.body, em.subject, Date.now());
-      db.prepare("UPDATE campaign_leads SET status='Contacted', step=1 WHERE id=?").run(lead.id);
-      res.sent++;
-    }
-    if (res.sent) {
-      db.prepare("UPDATE campaigns SET sent=sent+?, spend=ROUND(spend+?,2) WHERE id=?").run(res.sent, res.sent * rate, m[1]);
-      meter(ctx.org.id, "email", res.sent, +(res.sent * rate).toFixed(2), m[1]);
-    }
-    audit(ctx.org.id, ctx.actor, "campaign.send", `${res.sent} sent, ${res.skipped_suppressed} suppressed`);
-    return { status: 200, body: res };
-  });
+  /* Legacy bulk "send", from the prototype. It never called a transport, so it
+   * delivered nothing, yet it marked leads Contacted, wrote Sent conversations,
+   * incremented campaigns.sent and billed credits, without the consent,
+   * suppression, demo-data or armed checks in sending.send(). Reproduced: a
+   * disarmed org, three demo contacts with no consent -> 200 {"sent":3}.
+   * There is exactly one sending path (enrol -> sequence.step -> sending.send),
+   * so this refuses and writes nothing. It is not rewired to the gate: that
+   * would create a second, unscheduled way to send. */
+  R("POST", /^\/v1\/campaigns\/([\w-]+)\/send$/, () => ({
+    status: 410,
+    body: {
+      error: "legacy_send_removed",
+      message: "This route never delivered email and has been removed. Enrol contacts with " +
+        "POST /v1/campaigns/:id/enrol; each step is then sent by the job runner through the send gate.",
+    },
+  }));
 
   // ---- leads / conversations --------------------------------------------
   R("GET", /^\/v1\/leads\/hot$/, (ctx) => {
