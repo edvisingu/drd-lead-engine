@@ -5,9 +5,16 @@
 On the server, as root:
 
 ```bash
-git clone -b claude/explee-clone-ks2mdw https://github.com/edvisingu/blueprint.git /tmp/drd \
-  && sudo bash /tmp/drd/drd-lead-engine/deploy/install.sh
+git clone -b pilot-readiness/2026-11-19 https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+  && sudo bash /tmp/drd/deploy/install.sh
 ```
+
+Replace the branch with the one you mean to deploy. The script installs the
+**committed** files of that checkout only (no local databases, `.env` files or
+`tmp/`), and writes the installed commit to `/opt/drd-lead-engine/REVISION`.
+Earlier versions of this page cloned a different repository
+(`edvisingu/blueprint`); that code does not have the sending and unsubscribe
+fixes, so do not use it.
 
 It checks Node, installs the app and service, installs cloudflared, walks you
 through Cloudflare authorization, creates the tunnel and DNS route, starts
@@ -167,7 +174,11 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 ```
 
 **Reset to a clean seeded state:** stop the service, delete
-`/var/lib/drd-lead-engine/drd.db*`, start it again. It re-seeds on boot.
+`/var/lib/drd-lead-engine/drd.db*`, start it again. It does **not** re-seed: a
+fresh database starts empty, with one disarmed organization and no contacts.
+Demo data is only ever created by `npm run seed` (which sets `DRD_DEMO=1`).
+Never run the seed against the pilot database: it also clears the suppression
+list. Take a backup first (`npm run backup`, below).
 
 ---
 
@@ -190,3 +201,38 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 - `/etc/drd-lead-engine.env` is `chmod 600`, root-owned, and holds the secrets.
 - The service runs as an unprivileged `drd` user under systemd hardening, with
   write access only to the database directory.
+
+
+## Backups and restore
+
+`npm run backup` writes a consistent snapshot of `DRD_DB_PATH` while the server
+keeps running (SQLite `VACUUM INTO`), into `DRD_BACKUP_DIR` (default: a
+`backups/` folder next to the database). Each snapshot is checked: `PRAGMA
+integrity_check` must be `ok`, and row counts for contacts, consents,
+suppressions and sends must not be lower than the source. Files are mode 600
+because they hold personal data. The newest `DRD_BACKUP_KEEP` (default 14) are
+kept; only files the tool created are pruned.
+
+Schedule it daily, and always run it before arming, before an upgrade and
+before any manual SQL:
+
+```bash
+# systemd host, as the service user
+sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/backup.js
+# Fly.io
+fly ssh console -C "node /app/server/backup.js"
+```
+
+Copy backups off the machine: a backup on the same volume does not survive
+losing the volume.
+
+**Restore** (service stopped):
+
+```bash
+node server/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
+cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
+rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
+```
+
+Then start the service, and check `/v1/readiness` and the suppression count
+before re-arming. Practise this once on a copy before the pilot.
