@@ -411,11 +411,22 @@ async function send(db, orgId, { contactId, campaignId, step, subject, body, bra
   }
 
   const fullBody = (body || "") + f.text;
-  db.prepare(
-    "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,subject,body,dry_run,consent_id,brand_id,queued_at,attempted_at)" +
-      " VALUES (?,?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?)"
-  ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, fullBody,
-    dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
+  try {
+    db.prepare(
+      "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,subject,body,dry_run,consent_id,brand_id,queued_at,attempted_at)" +
+        " VALUES (?,?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?)"
+    ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, fullBody,
+      dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
+  } catch (e) {
+    // ux_sends_one_per_step (db.js): this step already has a send. Never call
+    // the transport; record the refusal like every other skip (approved A1).
+    if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+    db.prepare(
+      "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,skip_reason,subject,dry_run,queued_at,settled_at)" +
+        " VALUES (?,?,?,?,?,?,'SKIPPED','duplicate_step',?,1,?,?)"
+    ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, at, at);
+    return { id: sid, state: "SKIPPED", skip_reason: "duplicate_step" };
+  }
 
   const contact = db.prepare("SELECT email,name FROM contacts WHERE id=?").get(contactId);
   // Everything above this await runs without yielding, so the gate's decision

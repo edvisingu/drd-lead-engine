@@ -402,6 +402,11 @@ async function runStep(db, orgId, payload, now) {
     brandId: campaign.brand_id,
   }, { now: at });
 
+  if (result.state === "SKIPPED" && result.skip_reason === "duplicate_step") {
+    // The database refused a second send of this step: another run already
+    // sent it. That run moves the lead on; do not block it here.
+    return { decision: "already_sent", reason: "duplicate_step" };
+  }
   if (result.state === "SKIPPED") {
     // A transient skip (cap reached, inside the minimum gap) should retry.
     // A terminal one (no consent, suppressed, demo data) should not.

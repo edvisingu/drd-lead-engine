@@ -394,6 +394,60 @@ section("A response that stalls mid-body cannot hang the sender (IND-3)");
     JSON.stringify(outcome));
 }
 
+section("The database itself allows one send per step (A1) and waits on locks (A2)");
+{
+  // runStep's check is atomic within one process only. A second process (a
+  // second machine, a CLI script) could pass it at the same moment. The unique
+  // index makes the second QUEUED insert fail, and the gate turns that into a
+  // recorded skip without calling the transport.
+  let wire = 0;
+  sending.registerTransport("uniq-async", { async send() { wire++; await sleep(5); return { ok: true, id: "u-" + wire }; } });
+  const org = mkOrg();
+  mkMailbox(org, "uniq-async");
+  const cid = mkCampaign(org);
+  const ct = mkContact(org, "uniq@club.example");
+  const msg = { contactId: ct, campaignId: cid, step: 1, subject: "s", body: "b", brandId: "drdsports" };
+  const r1 = await sending.send(db, org, msg);
+  const r2 = await sending.send(db, org, msg);   // as if another process raced runStep's check
+  ok("the first send goes out", r1.state === "SENT", JSON.stringify(r1));
+  ok("a second send of the same step is refused by the database", r2.state === "SKIPPED" && r2.skip_reason === "duplicate_step",
+    JSON.stringify(r2));
+  ok("and the transport was called once", wire === 1, "wire=" + wire);
+  ok("a send with no campaign is unaffected", (await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" })).state === "SENT");
+
+  // runStep must read duplicate_step as "the other run delivered", not as a
+  // terminal refusal that blocks the lead.
+  const ct2 = mkContact(org, "uniq2@club.example");
+  seqs.enrol(db, org, cid, [ct2]);
+  const realSend = sending.send;
+  sending.send = async () => ({ id: "x", state: "SKIPPED", skip_reason: "duplicate_step" });
+  let res;
+  try { res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct2, step: 1 }); } finally { sending.send = realSend; }
+  ok("runStep treats duplicate_step as already sent", res.decision === "already_sent", JSON.stringify(res));
+  ok("and does not block the lead", leadOf(cid, ct2).status !== "Blocked", JSON.stringify(leadOf(cid, ct2)));
+
+  // An existing database that already holds duplicates must still start.
+  const legacyFile = path.join(tmp, "legacy-dupes.db");
+  const l1 = open(legacyFile);
+  l1.exec("DROP INDEX IF EXISTS ux_sends_one_per_step");
+  l1.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('o','O','Growth',0,0,0,0)").run();
+  l1.prepare("INSERT INTO companies (id,name,domain,origin) VALUES ('co','C','x.example','import')").run();
+  l1.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('c','co','N','n@x.example','import')").run();
+  l1.prepare("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES ('p','o','P',0,0)").run();
+  l1.prepare("INSERT INTO campaigns (id,project_id,name,status,autopilot,budget,created_at) VALUES ('cm','p','C','Active',0,0,0)").run();
+  for (let i = 0; i < 2; i++) l1.prepare("INSERT INTO sends (id,org_id,campaign_id,contact_id,step,state,dry_run,queued_at) VALUES (?,?,?,?,1,'SENT',0,0)").run("d" + i, "o", "cm", "c");
+  l1.close();
+  const savedErr = console.error; const errs = []; console.error = (...a) => errs.push(a.join(" "));
+  let l2 = null, threw = null;
+  try { l2 = open(legacyFile); } catch (e) { threw = e; } finally { console.error = savedErr; }
+  ok("a database with old duplicates still opens", !threw && !!l2, threw && threw.message);
+  ok("and says loudly why the index is missing", errs.some((e) => /ux_sends_one_per_step/.test(e)), errs.join(" | "));
+  if (l2) l2.close();
+
+  const bt = db.prepare("PRAGMA busy_timeout").get();
+  ok("every connection waits up to 5 s on a lock (A2)", Object.values(bt)[0] === 5000, JSON.stringify(bt));
+}
+
 section("A synchronous transport still works (dryrun and older fakes)");
 {
   const org = mkOrg();
