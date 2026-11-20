@@ -262,6 +262,25 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("delete suppression 200", (await api("DELETE", "/v1/suppressions/" + addDom.body.id)).status, 200);
   eq("delete unknown -> 404", (await api("DELETE", "/v1/suppressions/sup_nope")).status, 404);
 
+  // A manual entry typed with different case or stray spaces used to return
+  // 201 and then match nothing: suppression matching compares exact strings
+  // and stored addresses are lowercase (IND-8).
+  const typed = await api("POST", "/v1/suppressions", { value: "  Mixed.Case@Typed-Example.TEST " });
+  eq("manual suppression 201", typed.status, 201);
+  eq("it is stored trimmed and lowercased", typed.body.value, "mixed.case@typed-example.test");
+  const scoped = await api("POST", "/v1/suppressions", { value: "brand-only@typed-example.test", scope: "Brand" });
+  ok("a non-Global scope is stored as Global, not refused as a fake duplicate", scoped.status === 201,
+    scoped.status + " " + JSON.stringify(scoped.body));
+  // A recipient's own opt-out cannot be deleted through the API.
+  const optedOut = (await api("GET", "/v1/suppressions")).body.data
+    .find((x) => /unsubscribe request|explicit negative reply/i.test(x.reason || ""));
+  ok("there is a recipient opt-out to try", !!optedOut);
+  if (optedOut) {
+    const del = await api("DELETE", "/v1/suppressions/" + optedOut.id);
+    eq("deleting a recipient's opt-out is refused", del.status, 403);
+    ok("and the row is still there", (await api("GET", "/v1/suppressions")).body.data.some((x) => x.id === optedOut.id));
+  }
+
   // ------------------------------------------------- analytics / audit
   section("Analytics, audit & webhooks");
   const an = await api("GET", "/v1/analytics");

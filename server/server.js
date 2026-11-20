@@ -659,9 +659,9 @@ function create(opts) {
     db.prepare("UPDATE campaigns SET replies=replies+1 WHERE id=?").run(r.campaign_id);
     const contact = getContact(r.contact_id);
     if (compliance) {
-      db.prepare("INSERT OR IGNORE INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
+      db.prepare("INSERT OR IGNORE INTO suppressions (id,org_id,type,value,reason,scope,created_at,channel,honored_at) VALUES (?,?,?,?,?,?,?,'email',?)")
         .run(id("sup"), ctx.org.id, "Person", contact.email,
-          patternOptOut || cls.intent === "Unsubscribe" ? "Unsubscribe request" : "Explicit negative reply", "Global", now);
+          patternOptOut || cls.intent === "Unsubscribe" ? "Unsubscribe request" : "Explicit negative reply", "Global", now, now);
       // Same as the reply poller: an opt-out also withdraws consent.
       db.prepare("UPDATE consents SET revoked_at=?, revoke_reason='opt_out_in_reply' WHERE contact_id=? AND revoked_at IS NULL")
         .run(now, r.contact_id);
@@ -714,20 +714,49 @@ function create(opts) {
     data: db.prepare("SELECT * FROM suppressions WHERE org_id=? ORDER BY created_at DESC").all(ctx.org.id) } }));
 
   R("POST", /^\/v1\/suppressions$/, (ctx) => {
-    if (!ctx.body.value) return { status: 400, body: { error: "missing_value" } };
-    const sid = id("sup");
-    try {
-      db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
-        .run(sid, ctx.org.id, ctx.body.value.includes("@") ? "Person" : "Domain", ctx.body.value,
-          ctx.body.reason || "Manual entry", ctx.body.scope || "Global", Date.now());
-    } catch (e) { return { status: 409, body: { error: "already_suppressed" } }; }
-    audit(ctx.org.id, ctx.actor, "suppression.added", ctx.body.value);
-    return { status: 201, body: { id: sid, value: ctx.body.value } };
+    if (!ctx.body.value || typeof ctx.body.value !== "string") return { status: 400, body: { error: "missing_value" } };
+    /* Suppression matching (frozen consent.js) compares exact strings, and
+     * stored addresses are lowercase. "  Jane@Club.ca " used to return 201 and
+     * then match nobody (IND-8). Store the trimmed, lowercased value, plus the
+     * exact stored address of any contact that matches it ignoring case, so
+     * this only ever suppresses more. Scope is always Global: the database
+     * refuses any other, which used to surface as a false "already
+     * suppressed". */
+    const value = ctx.body.value.trim().toLowerCase();
+    if (!value) return { status: 400, body: { error: "missing_value" } };
+    const type = value.includes("@") ? "Person" : "Domain";
+    const values = [value];
+    if (type === "Person") {
+      for (const c of db.prepare("SELECT DISTINCT email FROM contacts WHERE lower(trim(email))=?").all(value)) {
+        if (c.email && !values.includes(c.email)) values.push(c.email);
+      }
+    }
+    let sid = null, added = 0;
+    for (const v of values) {
+      const rowId = id("sup");
+      try {
+        db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,'Global',?)")
+          .run(rowId, ctx.org.id, type, v, ctx.body.reason || "Manual entry", Date.now());
+        added++; if (!sid) sid = rowId;
+      } catch (e) {
+        if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+      }
+    }
+    if (!added) return { status: 409, body: { error: "already_suppressed" } };
+    audit(ctx.org.id, ctx.actor, "suppression.added", values.join(", "));
+    return { status: 201, body: { id: sid, value } };
   });
 
   R("DELETE", /^\/v1\/suppressions\/([\w-]+)$/, (ctx, m) => {
     const r = db.prepare("SELECT * FROM suppressions WHERE id=? AND org_id=?").get(m[1], ctx.org.id);
     if (!r) return { status: 404, body: { error: "suppression_not_found" } };
+    // A recipient's own withdrawal (unsubscribe link, opt-out in a reply, hard
+    // bounce, complaint) is not the operator's to undo with one call. Only
+    // manual entries can be removed here.
+    if (r.honored_at || /unsubscri|opt-?out|negative reply|bounce|complaint/i.test(r.reason || "")) {
+      return { status: 403, body: { error: "recipient_opt_out",
+        message: "This suppression came from the recipient (" + (r.reason || "opt-out") + ") and cannot be removed here." } };
+    }
     db.prepare("DELETE FROM suppressions WHERE id=?").run(m[1]);
     audit(ctx.org.id, ctx.actor, "suppression.removed", r.value);
     return { status: 200, body: { deleted: m[1] } };
