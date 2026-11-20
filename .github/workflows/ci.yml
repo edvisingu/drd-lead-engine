@@ -1,0 +1,58 @@
+# Continuous integration for the DRD Lead Engine.
+# No secrets are used or needed: every suite runs against throwaway SQLite files,
+# Google calls are stubbed, and the AI module stays deterministic without
+# ANTHROPIC_API_KEY. Nothing here can send email.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "1"                 # flow.test.js: a UI suite that cannot run FAILS
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"   # node:sqlite needs 22.5+
+
+      - name: Static check (every JS file parses)
+        run: |
+          set -e
+          for f in $(git ls-files '*.js'); do node --check "$f"; done
+
+      - name: Dependency policy (no runtime dependencies)
+        # There is no lockfile, so npm audit has nothing to audit (ENOLOCK).
+        # The project's policy is zero runtime dependencies; enforce that.
+        run: |
+          node -e '
+            const p = require("./package.json");
+            const deps = Object.keys(p.dependencies || {});
+            if (deps.length) { console.error("Runtime dependencies are not allowed:", deps); process.exit(1); }
+            console.log("ok: no runtime dependencies; optional:", Object.keys(p.optionalDependencies || {}));'
+
+      - name: Server suites
+        run: |
+          set -e
+          for s in test stress e2e test:gmail test:runner test:replies test:sequences \
+                   test:calendar test:unsub test:exposure test:assets test:transport; do
+            echo "::group::$s"; npm run --silent "$s"; echo "::endgroup::"
+          done
+
+      - name: Install a browser for the UI suite
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1
+          npx playwright-core install --with-deps chromium
+          echo "CHROMIUM_PATH=$(node -e 'console.log(require("playwright-core").chromium.executablePath())')" >> "$GITHUB_ENV"
+
+      - name: UI suite (required)
+        run: npm run test:ui:required
