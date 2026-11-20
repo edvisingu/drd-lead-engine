@@ -175,3 +175,11 @@ Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 fa
 - **A3** (`4e81259`): `POST /v1/alerts/:id/resolve`, reason required, audited. Without the route, 4 fail.
 - **Suite:** `scripts/verify-sandbox.sh` → 13 suites, **838 passed, 0 failed**, UI in required mode.
 - **Push:** the owner asked for it explicitly, so `pilot-readiness/2026-11-19` was pushed to origin.
+
+## 2026-11-20: branches combined
+
+- `main`, `student-build/phase1-safe-parallel` and `pilot-readiness/2026-11-19` were compared on GitHub: there are no other branches and no pull requests. Neither of the other two had commits missing from `pilot-readiness`.
+- `student-build/phase1-safe-parallel` was fast-forwarded to `8ed3498`. No history was rewritten.
+- `pilot-readiness/2026-11-19` was then deleted on the owner's request, after confirming both branches pointed at the same commit.
+- The deploy instructions now name `student-build/phase1-safe-parallel`.
+- `main` is unchanged (`f729561`) and awaits a reviewed pull request.

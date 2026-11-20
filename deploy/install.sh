@@ -64,7 +64,7 @@ HERE="$(cd "$(dirname "$0")/.." && pwd)"
 if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 && [ -f "$HERE/server/server.js" ]; then
   SRC="$HERE"                                   # running from inside a checkout
 else
-  [ -n "$BRANCH" ] || die "Set BRANCH (for example BRANCH=pilot-readiness/2026-11-19), or run this script from inside a checkout."
+  [ -n "$BRANCH" ] || die "Set BRANCH (for example BRANCH=student-build/phase1-safe-parallel), or run this script from inside a checkout."
   git clone --quiet --branch "$BRANCH" --depth 1 "$REPO" "$TMP/src" \
     || die "Clone failed. If the repo is private, clone it yourself and run deploy/install.sh from inside the checkout."
   SRC="$TMP/src"

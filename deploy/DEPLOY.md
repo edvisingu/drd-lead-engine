@@ -5,7 +5,7 @@
 On the server, as root:
 
 ```bash
-git clone -b pilot-readiness/2026-11-19 https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+git clone -b student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
   && sudo bash /tmp/drd/deploy/install.sh
 ```
 

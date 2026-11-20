@@ -1,6 +1,6 @@
 # Pilot readiness audit
 
-**Date:** 2026-11-20 · **Branch:** `pilot-readiness/2026-11-19`, built on `b6f554a`, local and **not pushed**
+**Date:** 2026-11-20 · **Branch:** written on `pilot-readiness/2026-11-19` (built on `b6f554a`). That branch was later pushed, fast-forwarded into `student-build/phase1-safe-parallel` and deleted; the work lives on `student-build/phase1-safe-parallel`
 **Verdict:** **READY FOR INTERNAL TESTING. NOT READY FOR A CONTROLLED PILOT** until the gates in §5 are met. Reasons in §1.
 
 How this was done:

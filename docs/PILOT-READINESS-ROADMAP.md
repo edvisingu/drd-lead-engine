@@ -1,6 +1,6 @@
 # Pilot readiness roadmap
 
-Branch `pilot-readiness/2026-11-19`, built on `b6f554a`. All commits are local and **not pushed**.
+Written on `pilot-readiness/2026-11-19` (built on `b6f554a`). That branch was later pushed, fast-forwarded into `student-build/phase1-safe-parallel` and deleted; the work lives on `student-build/phase1-safe-parallel`.
 Evidence: `docs/audit/*.md` (seven audit reports), `docs/AGENT-WORKLOG.md`, `docs/PILOT-READINESS-AUDIT.md`.
 Status keys: **Done** (fixed and tested on this branch) · **Approval** (needs the owner, see below) · **Open** (engineering, not started) · **External** (people, accounts, DNS, legal).
 
