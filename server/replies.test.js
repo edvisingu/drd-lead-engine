@@ -395,12 +395,12 @@ section("Polling: one bad message does not stop the rest, and is not lost");
     }, 1);
     return req;
   };
-  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, rt: process.env.DRD_TEST_POLL_RT };
-  process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.DRD_TEST_POLL_RT = "rt-poll";
+  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, rt: process.env.GMAIL_REFRESH_TEST_POLL };
+  process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.GMAIL_REFRESH_TEST_POLL = "rt-poll";
   // gp_c will fail to ingest; gp_a must still be processed.
   db.exec("CREATE TEMP TRIGGER t_fail_c BEFORE INSERT ON inbound_messages WHEN NEW.gmail_id='gp_c' BEGIN SELECT RAISE(ABORT, 'simulated ingest error'); END;");
   let out = null, err = null;
-  try { out = await replies.poll(db, ORG, { credentialEnv: "DRD_TEST_POLL_RT" }); } catch (e) { err = e; }
+  try { out = await replies.poll(db, ORG, { credentialEnv: "GMAIL_REFRESH_TEST_POLL" }); } catch (e) { err = e; }
   db.exec("DROP TRIGGER t_fail_c");
   ok("the poll completes", !err, err && err.message);
   ok("the good message was ingested and its opt-out honoured", out && out.ingested === 1 &&
@@ -412,13 +412,13 @@ section("Polling: one bad message does not stop the rest, and is not lost");
     db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='reply_ingest_failed' AND severity='critical'").get(ORG).n === 1);
   ok("the failed ones are not marked, so they are retried",
     db.prepare("SELECT COUNT(*) n FROM inbound_messages WHERE gmail_id IN ('gp_b','gp_c')").get().n === 0);
-  const retry = await replies.poll(db, ORG, { credentialEnv: "DRD_TEST_POLL_RT" });
+  const retry = await replies.poll(db, ORG, { credentialEnv: "GMAIL_REFRESH_TEST_POLL" });
   ok("on the next poll the ingest failure succeeds", retry.ingested === 1 &&
     (await sendTo(ctC)).skip_reason === "suppressed", JSON.stringify(retry.problems));
   https.request = realRequest;
   if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id; else delete process.env.GOOGLE_CLIENT_ID;
   if (saved.sec) process.env.GOOGLE_CLIENT_SECRET = saved.sec; else delete process.env.GOOGLE_CLIENT_SECRET;
-  delete process.env.DRD_TEST_POLL_RT;
+  delete process.env.GMAIL_REFRESH_TEST_POLL;
 }
 
 section("Reply polling is scheduled, one job per Gmail mailbox");
@@ -434,8 +434,8 @@ section("Reply polling is scheduled, one job per Gmail mailbox");
       .run(m, ORG2, m + "@poll.example", provider, cred || null, status, Date.now());
     return m;
   };
-  const gDraft = mkBox("gmail-draft", "Active", "DRD_TEST_MB_RT");
-  const gPaused = mkBox("gmail-send", "Paused", "DRD_TEST_MB_RT");
+  const gDraft = mkBox("gmail-draft", "Active", "GMAIL_REFRESH_TEST_MB");
+  const gPaused = mkBox("gmail-send", "Paused", "GMAIL_REFRESH_TEST_MB");
   mkBox("gmail-send", "Disabled");
   mkBox("dryrun", "Active");
   const pollJobs = () => db.prepare("SELECT * FROM jobs WHERE org_id=? AND kind='replies.poll'").all(ORG2);
@@ -475,7 +475,7 @@ section("Reply polling is scheduled, one job per Gmail mailbox");
   };
   const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET };
   process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec";
-  process.env.DRD_TEST_MB_RT = "rt-mailbox-own";
+  process.env.GMAIL_REFRESH_TEST_MB = "rt-mailbox-own";
   process.env.DRD_TEST_SECRET_VAR = "a-secret-that-must-not-leave";
   db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, draftJob.id);
   db.prepare("UPDATE jobs SET payload_json=? WHERE id=?")
@@ -512,7 +512,7 @@ section("Reply polling is scheduled, one job per Gmail mailbox");
   ok("a job carrying only a credentialEnv never reads that variable",
     !tokenBodies.some((b) => /a-secret-that-must-not-leave/.test(b)) &&
     injRes && injRes.state === "DEAD" && /GMAIL_REFRESH_TOKEN/.test(injRes.error || ""), JSON.stringify(injRes));
-  delete process.env.DRD_TEST_MB_RT; delete process.env.DRD_TEST_SECRET_VAR;
+  delete process.env.GMAIL_REFRESH_TEST_MB; delete process.env.DRD_TEST_SECRET_VAR;
   if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id; else delete process.env.GOOGLE_CLIENT_ID;
   if (saved.sec) process.env.GOOGLE_CLIENT_SECRET = saved.sec; else delete process.env.GOOGLE_CLIENT_SECRET;
 
@@ -532,11 +532,11 @@ section("Polling without credentials fails permanently, not forever");
   const saved = process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_ID;
   let err = null;
-  try { await replies.poll(db, ORG, { credentialEnv: "NOT_SET_XYZ" }); } catch (e) { err = e; }
+  try { await replies.poll(db, ORG, { credentialEnv: "GMAIL_REFRESH_NOT_SET_XYZ" }); } catch (e) { err = e; }
   ok("it throws", !!err);
   ok("the error is marked permanent so the runner does not retry forever",
     err && err.permanent === true, err && String(err.permanent));
-  ok("the message names the missing variable", err && /NOT_SET_XYZ/.test(err.message), err && err.message);
+  ok("the message names the missing variable", err && /GMAIL_REFRESH_NOT_SET_XYZ/.test(err.message), err && err.message);
   if (saved) process.env.GOOGLE_CLIENT_ID = saved;
 }
 

@@ -395,6 +395,11 @@ async function poll(db, orgId, opts) {
   }
   const clientId = process.env.GOOGLE_CLIENT_ID;
   const clientSecret = process.env.GOOGLE_CLIENT_SECRET;
+  if (!gmail.isAllowedCredentialEnv(credentialEnv || "GMAIL_REFRESH_TOKEN")) {
+    const e = new Error("Reply polling refused: " + gmail.CREDENTIAL_ENV_RULE);
+    e.permanent = true;
+    throw e;
+  }
   const refresh = process.env[credentialEnv || "GMAIL_REFRESH_TOKEN"];
   if (!clientId || !clientSecret || !refresh) {
     const e = new Error("Gmail credentials not configured for reply polling (" +

@@ -140,6 +140,16 @@ srv.listen(0,"127.0.0.1",async()=>{
   r=await call("POST","/v1/jobs",{kind:"replies.poll",max_attempts:100000});
   ok("an unbounded attempt count is refused",r.status===400&&r.body.error==="invalid_max_attempts",JSON.stringify(r.body));
 
+  console.log("\n12. Mailbox and job inputs are validated at the boundary");
+  r=await call("POST","/v1/mailboxes",{address:"x1@example.invalid",provider:"gmail-draft",credential_env:"DRD_SESSION_SECRET"});
+  ok("credential_env naming a non-Gmail variable is refused",r.status===400&&r.body.error==="invalid_credential_env",JSON.stringify(r.body));
+  r=await call("POST","/v1/mailboxes",{address:"x2@example.invalid",daily_cap:"abc"});
+  ok("a non-numeric daily_cap is refused (it used to mean no cap)",r.status===400&&r.body.error==="invalid_daily_cap",JSON.stringify(r.body));
+  r=await call("POST","/v1/mailboxes",{address:"x3@example.invalid",provider:"google"});
+  ok("an unknown provider is refused",r.status===400&&r.body.error==="invalid_provider",JSON.stringify(r.body));
+  r=await call("POST","/v1/jobs",{kind:"sequence.step",payload:{campaignId:"c",contactId:"x",step:1},idempotency_key:"manual-1"});
+  ok("sequence.step cannot be enqueued by hand",r.status===400&&r.body.error==="internal_kind",JSON.stringify(r.body));
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
   srv.close(()=>process.exit(f===0?0:1));

@@ -849,6 +849,18 @@ function create(opts) {
   R("POST", /^\/v1\/mailboxes$/, (ctx) => {
     const b = ctx.body || {};
     if (!b.address) return { status: 400, body: { error: "missing_address" } };
+    // Validate at the boundary. A string daily_cap became NaN and "used >= NaN"
+    // is false, i.e. no cap (IND-10); any credential_env name was read and sent
+    // to Google (SEC-6); an unknown provider silently could not send.
+    const bad = (error, message) => ({ status: 400, body: { error, message } });
+    const PROVIDERS = ["dryrun", "gmail-draft", "gmail-send"];
+    if (b.provider != null && !PROVIDERS.includes(b.provider)) return bad("invalid_provider", "provider must be one of " + PROVIDERS.join(", "));
+    if (b.credential_env != null && !require("./transports/gmail.js").isAllowedCredentialEnv(b.credential_env)) {
+      return bad("invalid_credential_env", require("./transports/gmail.js").CREDENTIAL_ENV_RULE);
+    }
+    if (b.daily_cap != null && !(Number.isInteger(b.daily_cap) && b.daily_cap >= 1 && b.daily_cap <= 2000)) return bad("invalid_daily_cap", "daily_cap must be a whole number from 1 to 2000");
+    if (b.min_gap_seconds != null && !(Number.isInteger(b.min_gap_seconds) && b.min_gap_seconds >= 0 && b.min_gap_seconds <= 86400)) return bad("invalid_min_gap_seconds", "min_gap_seconds must be a whole number from 0 to 86400");
+    if (b.status != null && !["Disabled", "Active", "Paused"].includes(b.status)) return bad("invalid_status", "status must be Disabled, Active or Paused");
     const mid = id("mb");
     try {
       db.prepare("INSERT INTO mailboxes (id,org_id,address,display_name,provider,credential_env,daily_cap,min_gap_seconds,timezone,status,created_at)" +
@@ -1154,6 +1166,14 @@ function create(opts) {
       return { status: 400, body: { error: "invalid_max_attempts", message: "max_attempts must be a whole number from 1 to 20." } };
     }
     if (!b.kind) return { status: 400, body: { error: "missing_kind", handlers: runner.registered() } };
+    // sequence.step and campaign.followup are created by enrolment and by the
+    // sequence engine only. Enqueued by hand, with a fresh idempotency key or a
+    // repeat, sequence.step re-sent a step (IND-7: six copies to one contact).
+    const CLIENT_KINDS = ["replies.poll"];
+    if (!CLIENT_KINDS.includes(b.kind)) {
+      return { status: 400, body: { error: "internal_kind", message: "Jobs of kind '" + b.kind +
+        "' are created by the system, not through this endpoint. Allowed here: " + CLIENT_KINDS.join(", ") } };
+    }
     if (!runner.registered().includes(b.kind)) {
       return { status: 400, body: { error: "unknown_kind", message:
         "No handler is registered for '" + b.kind + "'.", handlers: runner.registered() } };

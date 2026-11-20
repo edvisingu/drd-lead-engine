@@ -204,12 +204,12 @@ section("Missing credentials: the real transport's own error is recorded");
 {
   const org = mkOrg();
   sending.registerTransport("gmail-draft", gmail.createTransport({
-    mode: "draft", credentialEnv: "DRD_TEST_NOT_SET_REFRESH", clientId: "cid", clientSecret: "csec" }));
+    mode: "draft", credentialEnv: "GMAIL_REFRESH_TEST_UNSET", clientId: "cid", clientSecret: "csec" }));
   mkMailbox(org, "gmail-draft");
   const ct = mkContact(org, "nocreds@club.example");
   const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
   ok("FAILED", r.state === "FAILED");
-  ok("the error names the missing variable", /DRD_TEST_NOT_SET_REFRESH/.test(r.error || ""), r.error);
+  ok("the error names the missing variable", /GMAIL_REFRESH_TEST_UNSET/.test(r.error || ""), r.error);
 }
 
 section("A network error is caught, not a process crash");
@@ -408,10 +408,10 @@ section("Each mailbox sends from the Google account named by its credential_env"
   const org = mkOrg();
   process.env.GMAIL_REFRESH_TOKEN_SAVED = process.env.GMAIL_REFRESH_TOKEN || "";
   process.env.GMAIL_REFRESH_TOKEN = "rt-default-account";
-  process.env.DRD_TEST_REFRESH_OUTREACH = "rt-outreach-account";
+  process.env.GMAIL_REFRESH_TEST_OUTREACH = "rt-outreach-account";
   // Registered the way registerGmail() does it: no per-transport token.
   sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec" }));
-  mkMailbox(org, "gmail-draft", { credential_env: "DRD_TEST_REFRESH_OUTREACH" });
+  mkMailbox(org, "gmail-draft", { credential_env: "GMAIL_REFRESH_TEST_OUTREACH" });
   const ct = mkContact(org, "acct@club.example");
   const mark = google.calls.length;
   const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
@@ -425,7 +425,21 @@ section("Each mailbox sends from the Google account named by its credential_env"
   if (process.env.GMAIL_REFRESH_TOKEN_SAVED) process.env.GMAIL_REFRESH_TOKEN = process.env.GMAIL_REFRESH_TOKEN_SAVED;
   else delete process.env.GMAIL_REFRESH_TOKEN;
   delete process.env.GMAIL_REFRESH_TOKEN_SAVED;
-  delete process.env.DRD_TEST_REFRESH_OUTREACH;
+  delete process.env.GMAIL_REFRESH_TEST_OUTREACH;
+}
+
+section("A stored credential_env outside the allowlist is never read");
+{
+  const org = mkOrg();
+  process.env.DRD_FAKE_SECRET_FOR_TEST = "must-never-reach-google";
+  sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec" }));
+  mkMailbox(org, "gmail-draft", { credential_env: "DRD_FAKE_SECRET_FOR_TEST" });
+  const ct = mkContact(org, "allow@club.example");
+  const mark = google.calls.length;
+  const r = await sending.send(db, org, { contactId: ct, subject: "s", body: "b", brandId: "drdsports" });
+  delete process.env.DRD_FAKE_SECRET_FOR_TEST;
+  ok("the send is refused as invalid_credential_env", r.state === "FAILED" && /invalid_credential_env/.test(r.error || ""), JSON.stringify(r));
+  ok("Google was never contacted, so the value went nowhere", google.calls.length === mark);
 }
 
 section("A provider with no registered transport delivers nothing and says so");
@@ -473,7 +487,7 @@ section("Readiness checks the setup that actually sends");
 
   const org2 = mkOrg();
   sending.registerTransport("gmail-draft", gmail.createTransport({ mode: "draft", clientId: "cid", clientSecret: "csec" }));
-  mkMailbox(org2, "gmail-draft", { credential_env: "DRD_TEST_REFRESH_NOT_SET" });
+  mkMailbox(org2, "gmail-draft", { credential_env: "GMAIL_REFRESH_TEST_NOT_SET" });
   const savedId = process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_ID;   // verifiedSendAs then stops before any request
   const r2 = await readiness.evaluate(db, org2, { skipDns: true });
@@ -481,7 +495,7 @@ section("Readiness checks the setup that actually sends");
   const sa = r2.checks.find((c) => c.key === "sender_send_as");
   ok("the send-as check now runs for a gmail-draft mailbox", !!sa, r2.checks.map((c) => c.key).join(","));
   ok("and blocks when that mailbox's credentials are missing, naming them",
-    sa && sa.blocking && sa.status === "fail" && /DRD_TEST_REFRESH_NOT_SET/.test(sa.summary || ""), sa && sa.summary);
+    sa && sa.blocking && sa.status === "fail" && /GMAIL_REFRESH_TEST_NOT_SET/.test(sa.summary || ""), sa && sa.summary);
   ok("a registered gmail-draft mailbox passes transport_available",
     (r2.checks.find((c) => c.key === "transport_available") || {}).status === "pass");
 }
