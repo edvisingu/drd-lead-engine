@@ -37,6 +37,14 @@ db.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?
 const sending=require(require("path").join(__dirname,"sending.js"));
 const tokXss=sending.unsubToken(db,'org_root',ct);
 const tokOk=sending.unsubToken(db,'org_root',ct2);
+// RFC 8058 one-click: the mail provider POSTs a form body. A browser button
+// may send an urlencoded body too. Neither is JSON.
+const ct3=id('ct');
+db.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')").run(ct3,co,'OneClick','oneclick@evil.com');
+const tokOneClick=sending.unsubToken(db,'org_root',ct3);
+const ct4=id('ct');
+db.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')").run(ct4,co,'Form','form@evil.com');
+const tokForm=sending.unsubToken(db,'org_root',ct4);
 db.close();
 const srv=require(require("path").join(__dirname,"server.js")).create();
 srv.listen(0,'127.0.0.1',async()=>{
@@ -81,7 +89,18 @@ srv.listen(0,'127.0.0.1',async()=>{
   ok('it is rendered escaped instead',/&lt;script&gt;/.test(xh),(xh.match(/.{0,50}&lt;.{0,30}/)||[''])[0]);
   ok('the quote that would break the attribute is escaped',!/"><script/.test(xh));
 
-  console.log("\n5. An unknown token is a dead end");
+  console.log("\n5. RFC 8058 one-click, exactly as a mail provider sends it");
+  const oc=await fetch(base+'/u/'+tokOneClick,{method:'POST',
+    headers:{'content-type':'application/x-www-form-urlencoded'},body:'List-Unsubscribe=One-Click'});
+  ok('one-click form POST returns 200',oc.status===200,oc.status+' '+(await oc.text()).slice(0,80));
+  d=db2();
+  ok('one-click form POST suppressed the address',d.prepare("SELECT COUNT(*) n FROM suppressions WHERE value=?").get('oneclick@evil.com').n===1);
+  d.close();
+  const fm=await fetch(base+'/u/'+tokForm,{method:'POST',
+    headers:{'content-type':'application/x-www-form-urlencoded',accept:'text/html'},body:'confirm=1'});
+  ok('a browser form POST with fields works too',fm.status===200&&/all of our brands/.test(await fm.text()),fm.status);
+
+  console.log("\n6. An unknown token is a dead end");
   const u=await fetch(base+'/u/doesnotexist',{headers:{accept:'text/html'}});
   ok('unknown token 404s',u.status===404,u.status);
   const ut=await u.text();

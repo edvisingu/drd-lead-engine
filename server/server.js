@@ -1383,7 +1383,17 @@ function create(opts) {
       const got = await readBody(req, limit);
       if (got.tooLarge) return tooLarge();
       const raw = got.text;
-      if (raw) { body = parseJSON(raw, null); if (body === null) return send(400, { error: "invalid_json" }); }
+      // RFC 8058 one-click unsubscribe is a form POST
+      // ("List-Unsubscribe=One-Click"), and so is a browser form. Parsing every
+      // body as JSON answered those with 400 invalid_json, before routing, so
+      // Gmail's own Unsubscribe button suppressed nobody. Forms are parsed as
+      // forms; everything else must be JSON.
+      const ctype = String(req.headers["content-type"] || "").toLowerCase();
+      if (raw && ctype.startsWith("application/x-www-form-urlencoded")) {
+        body = Object.fromEntries(new URLSearchParams(raw));
+      } else if (raw) {
+        body = parseJSON(raw, null); if (body === null) return send(400, { error: "invalid_json" });
+      }
     }
 
     try {
