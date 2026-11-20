@@ -120,7 +120,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 |---|---|---|
 | 1 | Approval items A4 to A8 (A1 to A3 done) | above |
 | 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
-| 3 | Intent-name mismatch: replies.js expects `MeetingRequest`, engine emits `Meeting Request`, so hot flags are never set | ARCH-3 |
+| 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
 | 4 | `campaigns.sent` counts drafts and was inflated by the legacy route; dashboards should read `sends` | ARCH-2 |
 | 5 | Reply polling doesn't paginate past 50 and excludes promotions | BE-15 |
 | 6 | Research and email generation crash (500) on imported companies (`co.sub` null) | AI-3 |
@@ -134,7 +134,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 14 | Fixed +2 h retry caps throughput at about 12/day per mailbox at default settings | IND-11 |
 | 15 | Test backlog QA-3 to QA-18 (one test per readiness check, bounce thresholds, Gmail 429/invalid_grant, purge across all tables) | `docs/audit/qa.md` |
 | 16 | Remaining Companies/People/Search/Research screens are sample-only (now labelled) | UI-2 |
-| 17 | **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
+| 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
 | 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
 | 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
 | 20 | Two concurrent calendar bookings can both pass the meeting check (plausible, not run) | FIX-16 |

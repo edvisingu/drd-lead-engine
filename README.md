@@ -46,7 +46,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (861 checks)
+npm run verify       # all fourteen test suites (898 checks)
 npm run readiness    # print the go-live gate for the default org
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -63,11 +63,11 @@ fiction makes every figure on every screen meaningless.
 ```
 npm test               155   API and engine, against a live server and database
 npm run stress          97   safety invariants under adversarial input
-npm run e2e             48   operator journey over real HTTP, incl. validation and alert resolution
+npm run e2e             53   operator journey over real HTTP, incl. validation, alerts, resume
 npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
 npm run test:runner     61   job queue: crash recovery, races, idempotency, recurring jobs
-npm run test:replies    96   reply ingestion, opt-out atomicity and phrasing, poll scheduling
-npm run test:sequences  74   the five sequence rules, out-of-office deferral
+npm run test:replies   106   reply ingestion, opt-outs, hot-intent flags, poll scheduling
+npm run test:sequences  96   the five sequence rules, out-of-office deferral, resuming stopped leads
 npm run test:calendar   32   slot arithmetic, timezones, and the invite gate
 npm run test:unsub      22   the public unsubscribe route, RFC 8058 one-click, an XSS probe
 npm run test:exposure   73   secrets, CSRF, CSP, login throttling, body caps, log redaction
@@ -76,7 +76,7 @@ npm run test:transport  79   the real Gmail transport through the gate; duplicat
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
 npm run test:ui         22   the operator flow driven through a real browser
                        ---
-                       861
+                       898
 ```
 
 `test:ui` prints `SKIP` and exits 0 when Playwright or Chromium is missing, so
