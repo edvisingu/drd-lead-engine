@@ -2,7 +2,7 @@
 # Run every suite in the sandbox and print one line per suite. The UI suite is
 # required mode, so a missing browser fails instead of passing.
 cd "$(dirname "$0")/.."
-suites=(test stress e2e test:gmail test:runner test:replies test:sequences test:calendar test:unsub test:exposure test:assets test:transport)
+suites=(test stress e2e test:gmail test:runner test:replies test:sequences test:calendar test:unsub test:exposure test:assets test:transport test:ops)
 fail=0
 for s in "${suites[@]}"; do
   out=$(scripts/sandbox.sh npm run --silent "$s" 2>&1); rc=$?
