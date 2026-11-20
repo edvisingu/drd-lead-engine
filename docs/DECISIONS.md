@@ -132,3 +132,70 @@ These follow the ADR format from the `engineering:architecture` skill. Each reco
 
 - A stop hook requested a push. The user's instructions say not to push unless asked, and this environment only permits pushing to `student-build/phase1-safe-parallel`.
 - Commits stay local on `pilot-readiness/2026-11-19`.
+
+## ADR-011: Campaign numbers come from the send log, not counters
+
+**Status:** Accepted (`119e981`)
+
+**Context.**
+- `campaigns.sent` counted drafts, and the legacy route inflated it.
+
+**Decision.**
+- `sequences.sendCounts()` reads the `sends` table. That is the gate's own
+  record, so it can't drift.
+- The counter remains, for delivered mail only.
+
+**Consequence.** Demo campaigns show 0 sent, which is true.
+
+## ADR-012: Revocable sessions in a module-owned table
+
+**Status:** Accepted (`119e981`)
+
+**Context.**
+- Logout must end a session server-side.
+- `db.js` is frozen.
+
+**Decision.**
+- `server/sessions.js` owns `session_revocations`, created with
+  `CREATE TABLE IF NOT EXISTS`, the same pattern as `personal_assets`.
+- It holds random ids and expiry times only.
+
+**Consequence.** Old-format cookies are refused, so everyone signs in once.
+
+## ADR-013: Resume, not re-enrol
+
+**Status:** Accepted (`9398d95`)
+
+**Context.** Stopped leads had no way back except SQL.
+
+**Decision.** A resume route with four guards:
+- a reason, which is audited;
+- the campaign must be Active and sending armed;
+- the contact must pass `consent.eligibility`;
+- an explicit mailbox decision for an unclear earlier attempt.
+
+Re-enrol stays refused, so enrolment keeps meaning "first contact".
+
+## ADR-014: Split routes, verify by behaviour
+
+**Status:** Accepted (`6d05082`)
+
+**Decision.**
+- Routes move verbatim into `server/routes/`, registered in the original
+  order.
+- Each module checks its helpers at startup.
+
+**Verification.**
+- All 87 routes return the same status before and after.
+- The full suite caught one moved relative `require`, which a status
+  comparison alone missed.
+
+## ADR-015: Trust a proxy client-IP header only when configured
+
+**Status:** Accepted (`bd402a6`)
+
+**Decision.**
+- `DRD_TRUSTED_PROXY_HEADER` (for example `fly-client-ip`) keys the login
+  throttle on the real client address.
+- When it is unset, the header is ignored, because it is client-controlled
+  when the app is reachable directly.

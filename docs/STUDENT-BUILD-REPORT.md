@@ -5,7 +5,8 @@
 **Scope agreed with the team:** Phase 1 fixes, plus the parts of Phase 3 that never send anything (research memory, job queue view, reviewed personal pages). Teammate integrations are parked for now. Dr. D's video approach: **one human-recorded video per segment**, with AI used only for the written brief around it.
 **Updated:** 19 November 2026, after a second pass. The second pass reran the audit by executing the code, then fixed what it confirmed. That work is in §3.3 and §4.7 to §4.12.
 **Status of sending:** still **NOT ACTIVATED**. Nothing on this branch arms, sends, or loosens a gate. Every change in the second pass refuses more, records more, or only reads mail.
-**Frozen files:** the second pass changed `sending.js` and `readiness.js`. Each change was approved explicitly in the session that made it, **but not yet by Andre**. Commits `71a1360` and `10a4272` need his review before anything is armed (§7, C12).
+**Third pass (20 November):** a pilot-readiness pass by seven parallel audits, then test-first fixes. See §4.13 and `docs/PILOT-READINESS-AUDIT.md`.
+**Frozen files:** the second pass changed `sending.js` and `readiness.js`, and the third pass changed `db.js` and `sending.js` for the duplicate-send index (approved by the owner, `7054c6c`). Each change was approved explicitly in the session that made it, **but not yet by Andre**. Commits `71a1360` and `10a4272` need his review before anything is armed (§7, C12).
 
 This report covers what was found, what was changed and why, what the research says about AI-personalised video, how to use the new pieces, and every concern that needs a human decision.
 
@@ -16,8 +17,8 @@ This report covers what was found, what was changed and why, what the research s
 | | |
 |---|---|
 | Frozen files touched | First pass: **none**. Second pass: **`sending.js` and `readiness.js`**, approved in the session and **awaiting Andre's review** (C12). `consent.js` and `db.js` are untouched. |
-| Test suites | 13 (was 11). New: `server/assets.test.js` (first pass), `server/transport.test.js` (second pass). |
-| Checks passing | **750, 0 failed**, on Linux / Node 22.23.5, with the UI suite actually running (14 checks). The first pass measured 625 on Windows / Node 26 with the UI suite skipped. The handoff's "548" is out of date. |
+| Test suites | 14 (was 11). New: `assets.test.js` (first pass), `transport.test.js` (second), `ops.test.js` (third). |
+| Checks passing | **930, 0 failed** after the third pass (750 after the second), on Linux / Node 22.23.5, with the UI suite running in required mode (25 checks). CI on GitHub runs the same suites plus a container build. The first pass measured 625 on Windows / Node 26 with the UI suite skipped. The handoff's "548" is out of date. |
 | Mutation-tested | Yes. Each new rule in both passes was broken deliberately, the suite went red, and the change was reverted. The second pass broke 31 rules and caught all 31; three tests had to be strengthened first (§4.12). |
 | Can it send more than before? | No. Every change delays a send, blocks a send, records a failure that used to be hidden, only reads mail, or does not touch sending. The reasoning for each is in §4. |
 
@@ -249,6 +250,30 @@ The review queue for §4.4: draft from research, edit headline, brief, video and
   - **Request bodies** are capped at 64 KB on public routes and 5 MB elsewhere (raise with `DRD_MAX_BODY_BYTES` for large CSV imports). The cap is counted while streaming, so a body with no declared length is held to it too. Over the limit: 413, and the connection closes.
   - **`POST /v1/jobs`** requires `repeat_every_ms` ≥ 60000 and `max_attempts` between 1 and 20.
 - **Test-quality note:** in this pass, two mutations (reply-polling injection) first survived because the tests sent a mailbox id alongside the injected variable name. A third (body cap) made the suite hang instead of fail, because a test socket stayed open. All three tests were strengthened until the mutation failed cleanly.
+
+### 4.13 Third pass: pilot readiness (20 November)
+
+Seven read-only audits ran in parallel: architecture, security, backend/DB,
+QA, AI, UI, and an independent reviewer. Their reports are in `docs/audit/`.
+Every Critical and High finding was reproduced before it was fixed. Each fix
+landed with a test that fails without it.
+
+| Area | Fix | Commit |
+|---|---|---|
+| Sending | Legacy bulk send refuses (it faked sends and billed) | `929d20d` |
+| Sending | One send per step: an in-process guard, then a database unique index (approved) | `87d19b0`, `7054c6c` |
+| Sending | Calendar invites pass the same checks; no double invite | `093c933`, `166c5b2` |
+| CASL | One-click unsubscribe works (form and multipart) | `4803121`, `a4a4663` |
+| CASL | Plain-language opt-outs honoured; manual suppressions match; recipient opt-outs undeletable | `0ab9d3d`, `670d6f6` |
+| Reliability | Hard deadline on Google calls (the runner could freeze); fresh install usable | `154c49a`, `c3b928d` |
+| Security | CSRF, CSP, `credential_env` allowlist, token redaction, login throttle behind a proxy, revocable sessions | `2d9b951`, `bd402a6`, `77dda5e`, `1b835e2`, `119e981` |
+| Data | Campaign numbers from the send log; reply polling reads every page; verified backups | `119e981`, `7f66c15`, `7dff272` |
+| Operations | Resolve alerts (approved); resume stopped leads; hot replies flagged correctly | `4e81259`, `9398d95`, `2f8b240` |
+| UI | Honest live/sample labels and toasts; Resolve and Resume buttons; accessibility basics | `08dec12`, `16a4c7f` |
+| Structure | `server.js` split into `server/routes/`; deploy scripts and Docker image fixed; CI | `6d05082`, `aaf6db9`, `97cde7b` |
+
+Open items and the decisions still needed (A4–A8) are in
+`docs/PILOT-READINESS-ROADMAP.md`.
 
 ---
 

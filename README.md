@@ -20,7 +20,7 @@ our reading of CASL and is pending qualified Canadian legal review. See
 |---|---|
 | Engine, scoring, research, reply classification | **working** |
 | Consent provenance, import, suppression | **working** |
-| Sequence executor, job runner, reply ingestion | **working**; reply polling runs on its own, one job per Gmail mailbox |
+| Sequence executor, job runner, reply ingestion | **working**; reply polling runs on its own and reads every page; stopped leads can be resumed |
 | Readiness gate, alerts, calendar booking | **working** |
 | Sending | **built, disarmed, draft-first** |
 | Contact data | **none yet.** The graph ships empty; the seed is generated sample data and is opt-in |

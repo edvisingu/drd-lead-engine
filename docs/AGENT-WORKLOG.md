@@ -183,3 +183,15 @@ Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 fa
 - `pilot-readiness/2026-11-19` was then deleted on the owner's request, after confirming both branches pointed at the same commit.
 - The deploy instructions now name `student-build/phase1-safe-parallel`.
 - `main` is unchanged (`f729561`) and awaits a reviewed pull request.
+
+## 2026-11-20: documentation brought up to date
+
+- **Updated:** GO-LIVE, CAMPAIGN-SETUP, COMPLIANCE, the build report (§4.13),
+  PILOT-READINESS-AUDIT, SECURITY-REVIEW, UI-FUNCTIONALITY-AUDIT, DECISIONS
+  (ADR-011 to ADR-015), README.
+- **The handoff brief** gets a dated status note at the top; its text is left
+  as the author wrote it.
+- **Not changed:** the audit reports in `docs/audit/` (historical records of
+  what was found and where), and HANDOFF-list-building (still accurate).
+- **CAMPAIGN-SETUP** no longer says to re-enrol a failed lead (enrolment
+  refuses that); it points to Resume.

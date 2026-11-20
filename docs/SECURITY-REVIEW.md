@@ -105,14 +105,14 @@ flowchart TD
 | SEC-9 | CSV formula injection | Low | **Fixed** `242378b` |
 | AI-4 | Internal sales notes on the prospect page | Critical (prospect-facing) | **Fixed** `c78f13e` |
 | SEC-1 | No tenant isolation | High once a second org exists | **Open.** Single-tenant only |
-| SEC-3 | Logout doesn't revoke the session | Medium | Open |
+| SEC-3 | Logout didn't revoke the session | Medium | **Fixed** `119e981` (revocable sessions) |
 | SEC-5 | No-password loopback mode: DNS rebinding / Host not checked | Medium (dev only) | Open; never run without a password on a shared network |
-| SEC-7 | Login lockout is global behind a proxy | Medium | Open |
-| SEC-11 | No CSP on the app, API or `/u/` | Low | Open |
+| SEC-7 | Login lockout was global behind a proxy | Medium | **Fixed** `bd402a6` |
+| SEC-11 | No CSP on the app, API or `/u/` | Low | **Fixed** `bd402a6` |
 | SEC-12 | API keys: no UI, scopes, expiry or rotation; seed writes plaintext `.dev-token` | Low | Open |
 | SEC-13 | AI-cost routes have no spend ceiling | Medium | Open (no key set in the pilot, so deterministic) |
 | SEC-14 | Message bodies and research kept forever | Low (privacy) | Open: needs a retention decision |
-| SEC-17 | No lockfile; `npm audit` → ENOLOCK; Dockerfile `\|\| true` | Low | Zero runtime deps enforced in CI (`97cde7b`) |
+| SEC-17 | No lockfile; `npm audit` → ENOLOCK; Dockerfile `\|\| true` | Low | **Fixed** `aaf6db9`: lockfile, `npm audit` in CI (0 vulnerabilities), non-root image |
 
 ## Dependency audit
 
@@ -126,4 +126,4 @@ flowchart TD
 2. Bounces aren't fed back (A4). **Watch the mailbox by hand.**
 3. Critical alerts can now be resolved with an audited reason (A3, `4e81259`).
 4. Single tenant only (SEC-1).
-5. A proxy-wide login lockout is possible (SEC-7).
+5. ~~Proxy-wide login lockout~~ fixed. Set `DRD_TRUSTED_PROXY_HEADER` only behind a proxy that sets it (Fly: already in `fly.toml`).

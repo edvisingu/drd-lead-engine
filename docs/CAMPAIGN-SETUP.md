@@ -184,7 +184,16 @@ If a draft fails (wrong OAuth scope, revoked token, Gmail outage), the send is
 recorded `FAILED` with Gmail's own reason and a `send_failed` alert, and that
 lead is marked `Blocked` (`send_failed`). It is not retried automatically,
 because a retry after an error Gmail had in fact accepted would duplicate the
-message. Fix the cause, then re-enrol the lead deliberately.
+message. Fix the cause, check the mailbox's Sent folder, then resume the lead
+with **Resume…** in the campaign drawer (or `POST /v1/campaigns/:id/resume`).
+Say whether the earlier attempt was delivered. Re-enrolling is refused for a
+contact already in the campaign.
+
+Replies asking for a meeting or a price, or saying they are interested, are
+flagged hot and raise a `hot_reply` alert. Polling reads every category,
+Promotions included, up to 500 messages each run. Read campaign results from
+the campaign's own numbers: sent, drafted and failed are counted separately
+from the send log.
 
 ---
 

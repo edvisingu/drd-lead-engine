@@ -319,6 +319,34 @@ authentication posture is treated as not-ready rather than assumed fine.
 
 ---
 
+## Operating once armed
+
+These run through the API (and, where noted, the UI).
+
+- **A critical alert blocks arming until it is resolved.** Acknowledging is
+  not enough. `POST /v1/alerts/:id/resolve` with `{"reason": "..."}` (or the
+  **Resolve…** button on Go live) clears it. The reason is audited, and the
+  alert reopens if the problem recurs.
+- **Stopped leads are resumed, never re-enrolled.** A lead ends up stopped when:
+  - it was enrolled while disarmed;
+  - its send failed;
+  - an earlier attempt is unclear (`NeedsReview`).
+
+  `POST /v1/campaigns/:id/resume`
+  `{"contact_ids": [...], "reason": "...", "prior_attempt": "delivered|not_delivered"}`
+  (or **Resume…** in the campaign drawer) re-queues it. Before re-queuing it
+  checks that the campaign is Active, sending is armed, and the contact still
+  has consent and is not suppressed. It refuses anyone who replied.
+  `prior_attempt` is needed only when an attempt is unclear: check the mailbox's
+  Sent folder first.
+- **Order matters:** arm → set the campaign Active → enrol. Enrolling earlier
+  leaves leads stopped (resume them afterwards).
+- **Campaign numbers come from the send log.** "Sent" is delivered mail.
+  Drafts and failures are counted separately.
+- **Back up before arming** and daily: `npm run backup` (see `deploy/DEPLOY.md`).
+- **Signing out ends the session on the server.** Everyone signs in again
+  after this version is deployed (the cookie format changed).
+
 ## What is still unresolved
 
 These are not implementation gaps. They are decisions and procurements that
@@ -356,7 +384,7 @@ have to happen outside this codebase, and the first one gates everything.
 ## Running the checks
 
 ```sh
-npm run verify      # all thirteen suites, 750 checks (see README for the list)
+npm run verify      # all fourteen suites, 930 checks (see README for the list)
 npm test            #  144 API and engine tests
 npm run stress      #   97 safety-invariant checks
 npm run e2e         #   37 end-to-end HTTP checks

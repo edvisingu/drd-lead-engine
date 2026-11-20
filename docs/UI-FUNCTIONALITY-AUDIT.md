@@ -63,3 +63,14 @@ Against the previous UI, these checks fail.
 | Deliver | Real through the gate: enrol → runner → Gmail draft. Arming needs API calls for identity, mailbox and clearance |
 | Analyze | Read `sends` and `/v1/replies`; campaign tiles are not reliable (ARCH-2) |
 | Improve | Not implemented |
+
+## Added later on 20 November
+
+| Control | Where | Status |
+|---|---|---|
+| **Resolve…** on each alert | Go live | Fully functional: asks for a reason, audited, clears the readiness block (browser-tested) |
+| **Stopped leads** list with **Resume…** | Campaign drawer (live mode) | Fully functional: shows why each lead stopped; asks for a reason and, if needed, the mailbox outcome; the server re-checks everything (browser-tested, including a refusal while disarmed) |
+| Remaining toasts for browser-only actions (sample draft, research, lookalikes, campaign autopilot) | various | Labelled "not saved to the server" |
+
+A Content Security Policy now applies to the app. The 25 UI flow checks pass
+under it in real Chromium.

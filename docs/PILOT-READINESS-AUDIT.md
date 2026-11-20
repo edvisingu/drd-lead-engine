@@ -2,6 +2,7 @@
 
 **Date:** 2026-11-20 · **Branch:** written on `pilot-readiness/2026-11-19` (built on `b6f554a`). That branch was later pushed, fast-forwarded into `student-build/phase1-safe-parallel` and deleted; the work lives on `student-build/phase1-safe-parallel`
 **Verdict:** **READY FOR INTERNAL TESTING. NOT READY FOR A CONTROLLED PILOT** until the gates in §5 are met. Reasons in §1.
+**Update (later on 20 November):** A1–A3 are approved and done. Also done since: resume stopped leads, hot-reply flags, campaign numbers from the send log, reply paging, revocable sessions, CSP, the login throttle behind a proxy, the booking race, backups, deploy and Docker fixes, the `server.js` split. **930 checks, 0 failed**, and CI is green on GitHub. The verdict is unchanged: the remaining blockers are the real-account test, legal/CPA clearance, and decisions A4–A8.
 
 How this was done:
 - **Baseline:** sandbox and suites; `docs/AGENT-WORKLOG.md`.
@@ -73,11 +74,11 @@ The full list is in the roadmap. The ones that matter most:
 |---|---|---|---|
 | A3 / ARCH-5 | One critical alert blocked arming forever | High (operational) | **Done** `4e81259`: resolve with a reason |
 | A4 / BE-10 | The bounce brake has no input (`settle()` is never called), so no auto-pause and no bounce suppression | High | Owner approval; meanwhile watch bounces by hand |
-| ARCH-1 / BE-7 | Lifecycle traps: enrol before Active, or enrol while disarmed, means the step jobs never send; pausing strands follow-ups | High (functional) | Engineering. Pilot order: **arm → Active → enrol**; single-step sequences |
-| ARCH-3 | Intent-name mismatch, so hot replies are never flagged | Medium | Engineering |
+| ARCH-1 / BE-7 | Lifecycle traps: enrol before Active, or while disarmed, strands leads; pausing strands follow-ups | High (functional) | **Mitigated** `9398d95`: stranded leads can be resumed. Still use the order **arm → Active → enrol** |
+| ARCH-3 | Intent-name mismatch, so hot replies were never flagged | Medium | **Fixed** `2f8b240` |
 | AI-3 | Research and email generation 500 on imported companies | Medium | Engineering (not on the pilot's send path) |
 | SEC-1 | No tenant isolation | High once a second org exists | Keep a single tenant |
-| SEC-7 | Login lockout is global behind a proxy | Medium | Engineering |
+| SEC-7 | Login lockout was global behind a proxy | Medium | **Fixed** `bd402a6` (`DRD_TRUSTED_PROXY_HEADER`) |
 | UI-4 | Brand dropped on hydrate | High (UX) | Engineering |
 
 ## 5. Controlled-pilot checklist
