@@ -241,6 +241,27 @@ function awayUntil(db, orgId, campaignId, contactId, at) {
   return until;
 }
 
+/* After a step went out (SENT or DRAFTED): move the lead on and schedule the
+ * next step, or mark it Done. Used by the normal path and to repair progress
+ * when a crash landed between the send and this bookkeeping. */
+function advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at) {
+  db.prepare("UPDATE campaign_leads SET status='Active', step=?, last_sent_at=? WHERE id=?")
+    .run(step, at, lead.id);
+  const next = seq[step];
+  let scheduled = null;
+  if (next) {
+    scheduled = at + (next.delayHours || 72) * HOUR;
+    runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: step + 1 }, {
+      runAt: scheduled,
+      // Rule 3: one step per lead per campaign, ever.
+      idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + (step + 1),
+    });
+  } else {
+    db.prepare("UPDATE campaign_leads SET status='Done' WHERE id=?").run(lead.id);
+  }
+  return scheduled;
+}
+
 /* Execute one step for one lead. Called by the job runner.
  *
  * Async because sending.send is. Resolves to a decision object; never throws
@@ -265,6 +286,49 @@ async function runStep(db, orgId, payload, now) {
   if (!lead) return { decision: "lead_not_enrolled" };
   if (lead.status === "Exited" || lead.status === "Done") {
     return { decision: "already_exited", status: lead.status };
+  }
+  // Blocked (a terminal refusal, or a FAILED send that Gmail may in fact have
+  // accepted) and NeedsReview stop the lead for good. A later job, whether a
+  // revived one, a hand-made POST /v1/jobs or a stray retry, used to send anyway.
+  if (lead.status === "Blocked" || lead.status === "NeedsReview") {
+    return { decision: "lead_stopped", status: lead.status, reason: lead.exit_reason || null };
+  }
+
+  /* One message per (campaign, contact, step), checked against the sends
+   * table, not only the job's idempotency key. The key does not stop a revived
+   * DEAD job, a new POST /v1/jobs key, a manual drain beside the runner after a
+   * lease lapsed, or the retry after a crash between the send and the lead
+   * update; each of those sent the step again (backend audit BE-1..BE-6).
+   *
+   * Atomic within this process: there is no await between this check and
+   * sending.send() writing its QUEUED row, so an overlapping run sees that row.
+   * Across processes it is not; that needs a unique index in the frozen schema
+   * (docs/PILOT-READINESS-ROADMAP.md, "Awaiting approval"). */
+  const prior = db.prepare(
+    "SELECT id, state, attempted_at FROM sends WHERE campaign_id=? AND contact_id=? AND step=?" +
+      " AND state != 'SKIPPED' ORDER BY queued_at DESC LIMIT 1"
+  ).get(campaignId, contactId, step);
+  if (prior) {
+    if (prior.state === "QUEUED" || prior.state === "FAILED") {
+      // Ambiguous: a crash mid-send, or an error that may have come after the
+      // provider accepted the message. Never retry blindly; a person decides.
+      db.prepare("UPDATE campaign_leads SET status='NeedsReview', exit_reason=? WHERE id=?")
+        .run("prior_attempt_" + prior.state.toLowerCase(), lead.id);
+      sending.raise(db, orgId, "send_needs_review", "critical", campaignId + ":" + contactId + ":" + step,
+        "Step " + step + " already has a " + prior.state + " attempt (" + prior.id + "). It may or may not " +
+        "have been delivered, so it was not sent again. Check the mailbox, then decide by hand.");
+      return { decision: "needs_review", priorSendId: prior.id, priorState: prior.state };
+    }
+    // SENT, DRAFTED, or settled after sending: it went out. If a crash left the
+    // lead behind, repair its progress; never send it again.
+    let repaired = false;
+    if ((lead.step || 0) < step) {
+      let seqNow = [];
+      try { seqNow = JSON.parse(campaign.sequence_json || "[]"); } catch (e) {}
+      advanceLead(db, orgId, runner, campaignId, contactId, lead, seqNow, step, prior.attempted_at || at);
+      repaired = true;
+    }
+    return { decision: "already_sent", priorSendId: prior.id, priorState: prior.state, repaired };
   }
 
   // Rule 2: a reply ends the sequence, checked immediately before sending.
@@ -370,22 +434,8 @@ async function runStep(db, orgId, payload, now) {
   }
 
   // Sent or drafted: advance, and schedule the next step if there is one.
-  db.prepare("UPDATE campaign_leads SET status='Active', step=?, last_sent_at=? WHERE id=?")
-    .run(step, at, lead.id);
   db.prepare("UPDATE campaigns SET sent=sent+1 WHERE id=?").run(campaignId);
-
-  const next = seq[step];
-  let scheduled = null;
-  if (next) {
-    scheduled = at + (next.delayHours || 72) * HOUR;
-    runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: step + 1 }, {
-      runAt: scheduled,
-      // Rule 3: one step per lead per campaign, ever.
-      idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + (step + 1),
-    });
-  } else {
-    db.prepare("UPDATE campaign_leads SET status='Done' WHERE id=?").run(lead.id);
-  }
+  const scheduled = advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at);
   return {
     decision: result.state === "DRAFTED" ? "drafted" : "sent",
     sendId: result.id, step, nextStepAt: scheduled,

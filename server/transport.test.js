@@ -291,6 +291,76 @@ section("In-flight sends count against the cap and the minimum gap");
   ok("only one message was ever on the wire at a time", peak === 1, "peak=" + peak);
 }
 
+section("A step is never sent twice, whatever re-runs it");
+{
+  // Duplicate sends reproduced by the backend audit (BE-1..BE-6): a revived
+  // job, a hand-made sequence.step job, a manual drain beside the runner, a
+  // crash between the send and the lead update, and a Blocked lead whose
+  // job runs again. runStep now checks the sends table for this step first.
+  let wire = 0;
+  sending.registerTransport("count-async", { async send() { wire++; await sleep(15); return { ok: true, id: "c-" + wire }; } });
+  const org = mkOrg();
+  mkMailbox(org, "count-async");
+  const cid = mkCampaign(org);
+  const stepSends = (ct) => db.prepare("SELECT state FROM sends WHERE campaign_id=? AND contact_id=? AND step=1 AND state!='SKIPPED'").all(cid, ct);
+
+  // 1. Re-running a step that already went out (revive, POST /v1/jobs, drain).
+  const a = mkContact(org, "rerun@club.example");
+  seqs.enrol(db, org, cid, [a]);
+  const first = await seqs.runStep(db, org, { campaignId: cid, contactId: a, step: 1 });
+  const again = await seqs.runStep(db, org, { campaignId: cid, contactId: a, step: 1 });
+  ok("the first run sends", first.decision === "sent", JSON.stringify(first));
+  ok("a second run of the same step does not send", again.decision === "already_sent", JSON.stringify(again));
+  ok("exactly one message went out", stepSends(a).length === 1 && wire === 1, "wire=" + wire);
+
+  // 2. Two runs at once (manual drain beside the runner loop).
+  const b = mkContact(org, "race@club.example");
+  seqs.enrol(db, org, cid, [b]);
+  const w0 = wire;
+  const [r1, r2] = await Promise.all([
+    seqs.runStep(db, org, { campaignId: cid, contactId: b, step: 1 }),
+    seqs.runStep(db, org, { campaignId: cid, contactId: b, step: 1 }),
+  ]);
+  ok("two overlapping runs send once", wire - w0 === 1 && stepSends(b).length === 1,
+    "wire=" + (wire - w0) + " " + JSON.stringify([r1.decision, r2.decision]));
+
+  // 3. A crash after the send committed but before the lead was advanced.
+  const c = mkContact(org, "crash@club.example");
+  seqs.enrol(db, org, cid, [c]);
+  await seqs.runStep(db, org, { campaignId: cid, contactId: c, step: 1 });
+  db.prepare("UPDATE campaign_leads SET step=0, status='Queued' WHERE campaign_id=? AND contact_id=?").run(cid, c);
+  db.prepare("DELETE FROM jobs WHERE payload_json LIKE ? AND payload_json LIKE '%\"step\":2%'").run("%" + c + "%");
+  const w1 = wire;
+  const retry = await seqs.runStep(db, org, { campaignId: cid, contactId: c, step: 1 });
+  ok("the retry after a crash does not resend", retry.decision === "already_sent" && wire === w1, JSON.stringify(retry));
+  ok("it repairs the lead's progress", leadOf(cid, c).step === 1 && leadOf(cid, c).status === "Active",
+    JSON.stringify(leadOf(cid, c)));
+  ok("and schedules the next step", step2Jobs(cid, c) === 1);
+
+  // 4. An ambiguous earlier attempt: QUEUED (crashed mid-send) or FAILED
+  //    (an error the provider may have accepted). A person decides.
+  for (const [label, state] of [["left in flight by a crash", "QUEUED"], ["recorded as failed", "FAILED"]]) {
+    const d = mkContact(org, state.toLowerCase() + "@club.example");
+    seqs.enrol(db, org, cid, [d]);
+    db.prepare("INSERT INTO sends (id,org_id,campaign_id,contact_id,step,state,dry_run,queued_at,attempted_at) VALUES (?,?,?,?,1,?,0,?,?)")
+      .run(id("sn"), org, cid, d, state, Date.now(), Date.now());
+    const w2 = wire;
+    const res = await seqs.runStep(db, org, { campaignId: cid, contactId: d, step: 1 });
+    ok("an attempt " + label + " is not retried blindly", res.decision === "needs_review" && wire === w2, JSON.stringify(res));
+    ok("the lead waits for a person (" + state + ")", leadOf(cid, d).status === "NeedsReview", JSON.stringify(leadOf(cid, d)));
+  }
+  ok("a critical alert asks for review", db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='send_needs_review' AND severity='critical'").get(org).n >= 1);
+
+  // 5. A Blocked lead (for example after a FAILED send) stays stopped.
+  const e = mkContact(org, "blocked@club.example");
+  seqs.enrol(db, org, cid, [e]);
+  db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE campaign_id=? AND contact_id=?").run(cid, e);
+  const w3 = wire;
+  const blocked = await seqs.runStep(db, org, { campaignId: cid, contactId: e, step: 1 });
+  ok("a Blocked lead is not sent to by a later job", blocked.decision === "lead_stopped" && wire === w3, JSON.stringify(blocked));
+  ok("and stays Blocked", leadOf(cid, e).status === "Blocked");
+}
+
 section("A synchronous transport still works (dryrun and older fakes)");
 {
   const org = mkOrg();
