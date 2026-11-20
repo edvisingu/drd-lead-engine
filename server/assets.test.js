@@ -100,6 +100,27 @@ section("Content rules");
   ok("a non-https calendar link is refused", /calendar_url/.test((bad({ calendar_url: "javascript:alert(1)" }).errors || []).join()));
 }
 
+section("A drafted brief never carries internal sales notes to the prospect");
+{
+  // The research report is written for the seller. Pasting it into the page
+  // put lines like "Treat as a nurture-tier account rather than a priority
+  // send." in front of the prospect (AI audit AI-4).
+  const research = { id: "rr_1", source: "deterministic", report: {
+    whyNow: "No urgent trigger. Treat as a nurture-tier account rather than a priority send.",
+    angles: ["reference an integration-friendly rollout", "lead with board-defensible outcomes"],
+    productFit: "Strong fit for the training cohort offer." } };
+  const d = assets.draftFromResearch({ name: "Northgate SC" }, { name: "Jane Coach" }, research, { name: "DRD Sports" });
+  ok("no internal note reaches the brief",
+    !/nurture-tier|priority send|integration-friendly|board-defensible|training cohort/i.test(d.brief), d.brief);
+  ok("the notes are handed to the reviewer instead",
+    d.reviewer_notes && /nurture-tier/.test(d.reviewer_notes.whyNow || "") && d.reviewer_notes.angles.length === 2);
+  const ct = mkContact("draft@draftclub.example", "Jane Coach");
+  const c = assets.create(db, ORG, { contact_id: ct, brand_id: BRAND, headline: d.headline, brief: d.brief, video_url: VIDEO });
+  ok("the unwritten draft can be saved", c.ok === true, JSON.stringify(c));
+  const ap = c.ok ? assets.approve(db, ORG, c.id || (c.asset && c.asset.id), "Andre") : {};
+  ok("but cannot be approved until a person writes it", ap.ok === false && ap.error === "unfinished_brief", JSON.stringify(ap));
+}
+
 section("{{asset_link}} can only make a step send LESS");
 {
   const ct = mkContact("jane@northgate.example", "Jane Coach");

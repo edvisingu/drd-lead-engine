@@ -193,6 +193,10 @@ function approve(db, orgId, assetId, reviewer, opts) {
   if (!reviewer || !String(reviewer).trim()) return { ok: false, error: "reviewer_required" };
   const errors = validateFields(cur);
   if (errors.length) return { ok: false, error: "invalid_asset", errors };
+  if (String(cur.brief || "").includes(WRITE_MARKER) || String(cur.headline || "").includes(WRITE_MARKER)) {
+    return { ok: false, error: "unfinished_brief",
+      message: "The brief still contains the WRITE THIS marker. Write it in your own words, then approve." };
+  }
   const blocked = blockedReason(db, orgId, cur.contact_id, cur.brand_id, at);
   if (blocked) return { ok: false, error: "contact_not_eligible", reason: blocked };
   // One live page per contact and brand, so {{asset_link}} is unambiguous.
@@ -265,25 +269,40 @@ function publicShape(a) {
 /* Draft copy from the account's remembered research. Deterministic, so it
  * works with no API key; the brief is labelled AI-assisted whenever the
  * research behind it came from a model. A human still approves it. */
+/* The marker a drafted brief carries until a person writes it. approve()
+ * refuses any brief that still contains it. */
+const WRITE_MARKER = "[WRITE THIS:";
+
+/* A starting point for the reviewer, not text for the prospect.
+ *
+ * The research report (whyNow, angles, productFit) is written for the seller:
+ * "Treat as a nurture-tier account rather than a priority send.", "reference
+ * an integration-friendly rollout". It used to be pasted straight into the
+ * page, and the page could be approved unchanged (AI audit AI-4). Now the
+ * brief is a greeting plus a WRITE THIS marker that blocks approval, and the
+ * research comes back separately as reviewer_notes, never on the page. */
 function draftFromResearch(company, contact, research, brand) {
   const r = (research && research.report) || {};
   const first = String((contact && contact.name) || "").trim().split(/\s+/)[0] || "there";
-  const lines = [];
-  lines.push("Hi " + first + ",");
-  lines.push("");
-  lines.push("I put this page together for " + (company ? company.name : "your organisation") +
-    " rather than sending a generic deck.");
-  if (r.whyNow) { lines.push(""); lines.push("Why now: " + r.whyNow); }
-  const angles = (r.angles || []).slice(0, 3);
-  if (angles.length) {
-    lines.push("");
-    lines.push("Where I think we could help:");
-    angles.forEach((a) => lines.push("- " + a));
-  }
-  if (r.productFit) { lines.push(""); lines.push(r.productFit); }
+  const org = company ? company.name : "your organisation";
+  const lines = [
+    "Hi " + first + ",",
+    "",
+    "I put this page together for " + org + " rather than sending a generic deck.",
+    "",
+    WRITE_MARKER + " two or three sentences, in your own words, on what you could do for " + org +
+      ". State only facts you could show " + first + " a source for. The research notes are for you, " +
+      "not for this page.]",
+  ];
   return {
     headline: "A short note for " + (company ? company.name : first) + (brand && brand.name ? " from " + brand.name : ""),
     brief: lines.join("\n"),
+    reviewer_notes: {
+      whyNow: r.whyNow || null,
+      angles: (r.angles || []).slice(0, 5),
+      productFit: r.productFit || null,
+      warning: "Internal research for the reviewer. Verify every claim; none of this is shown to the prospect.",
+    },
     ai_assisted: research ? research.source === "claude" : false,
     generator: "draftFromResearch" + (research ? ":" + research.source : ""),
     research_id: research ? research.id : null,

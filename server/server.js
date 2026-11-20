@@ -992,6 +992,7 @@ function create(opts) {
     if (!contact) return { status: 404, body: { error: "contact_not_found" } };
     if (!b.brand_id) return { status: 400, body: { error: "brand_id_required" } };
     let fields = b;
+    let reviewerNotes = null;
     if (!b.headline || !b.brief) {
       // Checked before any model call, so an ineligible contact costs nothing.
       const blocked = assets.blockedReason(db, ctx.org.id, contact.id, b.brand_id);
@@ -1006,6 +1007,7 @@ function create(opts) {
       }
       const brand = (DATA.brands || []).find((x) => x.id === b.brand_id);
       const draft = assets.draftFromResearch(co, contact, remembered, brand);
+      reviewerNotes = draft.reviewer_notes;
       fields = Object.assign({}, b, {
         headline: b.headline || draft.headline, brief: b.brief || draft.brief,
         ai_assisted: draft.ai_assisted, generator: draft.generator, research_id: draft.research_id,
@@ -1013,6 +1015,8 @@ function create(opts) {
       });
     }
     const r = assets.create(db, ctx.org.id, fields, { actor: ctx.actor });
+    // Research notes go to the reviewer in the response, never onto the page.
+    if (r.ok && reviewerNotes) r.reviewer_notes = reviewerNotes;
     return { status: r.ok ? 201 : (r.error === "contact_not_eligible" ? 409 : 400), body: r };
   });
 
