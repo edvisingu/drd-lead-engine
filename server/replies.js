@@ -49,6 +49,27 @@ const OPT_OUT_PATTERNS = [
   /\bretirez-moi\b/i,
 ];
 
+/* Intent names. The classifier (engine.js INTENTS, and the AI provider, which
+ * is constrained to the same list) emits "Meeting Request", "Pricing",
+ * "Question"... This module used to look for MeetingRequest / PricingRequest /
+ * InfoRequest, so meeting and pricing replies were never hot, while a referral
+ * was (ARCH-3). Older spellings map onto the classifier's names, and whether an
+ * intent is hot comes from the classifier's own table. */
+const LEGACY_INTENTS = {
+  MeetingRequest: "Meeting Request", PricingRequest: "Pricing", InfoRequest: "Question",
+  DoNotContact: "Unsubscribe", NotNow: "Not Now", WrongPerson: "Wrong Person", OutOfOffice: "Out of Office",
+};
+function canonicalIntent(label) {
+  if (label == null) return null;
+  const s = String(label).trim();
+  return LEGACY_INTENTS[s] || s;
+}
+function isHotIntent(intent, engine) {
+  const E = engine || require("./shared.js").ENGINE;
+  const meta = E && Array.isArray(E.INTENTS) ? E.INTENTS.find((i) => i.key === intent) : null;
+  return !!(meta && meta.hot);
+}
+
 /* Auto-responder detection. Header-based first (reliable), then phrasing. */
 function isAutoReply(msg) {
   const h = msg.headers || {};
@@ -215,14 +236,14 @@ function ingestOne(db, orgId, reply, opts) {
   if (!auto && E && typeof E.classifyReply === "function") {
     try {
       const c = E.classifyReply(reply.body);
-      intent = c && (c.intent || c.label || null);
+      intent = canonicalIntent(c && (c.intent || c.label || null));
       confidence = c && (c.confidence != null ? c.confidence : null);
     } catch (e) { /* classification is best-effort; the reply is still stored */ }
   }
 
   // An explicit opt-out in prose overrides whatever the model said.
   const optOut = OPT_OUT_PATTERNS.some((re) => re.test(reply.body)) ||
-    intent === "Unsubscribe" || intent === "DoNotContact";
+    intent === "Unsubscribe";
 
   const rowId = id("in");
   const outcome = { gmailId: reply.gmailId, id: rowId, matchedVia: via, intent, auto, optOut };
@@ -323,8 +344,7 @@ function ingestOne(db, orgId, reply, opts) {
       // Attach to a conversation so the reply shows up in the inbox view, and mark
       // hot intents for the operator.
       if (send && send.contact_id) {
-        const HOT = new Set(["Interested", "MeetingRequest", "PricingRequest", "InfoRequest", "Referral"]);
-        const hot = intent ? HOT.has(intent) : false;
+        const hot = intent ? isHotIntent(intent, E) : false;
         let conv = db.prepare("SELECT * FROM conversations WHERE contact_id=? ORDER BY last_at DESC LIMIT 1")
           .get(send.contact_id);
         if (!conv) {
@@ -515,5 +535,5 @@ function ensurePolling(db, runner, opts) {
 
 module.exports = {
   poll, ingestOne, flatten, stripQuoted, isAutoReply, returnDate, matchSend,
-  registerJobs, ensurePolling, safePollOptions, OPT_OUT_PATTERNS,
+  registerJobs, ensurePolling, safePollOptions, OPT_OUT_PATTERNS, canonicalIntent, isHotIntent,
 };

@@ -527,6 +527,33 @@ section("Reply polling is scheduled, one job per Gmail mailbox");
   ok("a disabled mailbox is not read", skipped && skipped.skipped === "mailbox_not_polled", JSON.stringify(skipped));
 }
 
+section("Hot replies are flagged: intent names match the classifier (ARCH-3)");
+{
+  // replies.js looked for MeetingRequest / PricingRequest / InfoRequest, but
+  // the classifier emits "Meeting Request", "Pricing", "Question". So a prospect
+  // asking for a meeting or a price was never flagged hot and raised no alert.
+  const cases = [
+    ["meeting@hot.example", "Let's talk. What times are you free next week?", "Meeting Request", true],
+    ["pricing@hot.example", "How much does it cost for a club our size?", "Pricing", true],
+    ["interest@hot.example", "Interested, tell me more.", "Interested", true],
+    ["colleague@hot.example", "I'll forward this to my colleague who handles it.", "Referral", false],
+  ];
+  for (const [email, body, intent, hot] of cases) {
+    const ct = mkContact(email, "Hot Lead");
+    await sendTo(ct);
+    const r = replies.ingestOne(db, ORG, reply({ gmailId: "gm_hot_" + email, from: email, body }));
+    ok("\"" + body.slice(0, 32) + "...\" is " + intent + (hot ? ", hot" : ", not hot"),
+      r.intent === intent && r.hot === hot, JSON.stringify({ intent: r.intent, hot: r.hot }));
+    const conv = r.conversationId && db.prepare("SELECT hot FROM conversations WHERE id=?").get(r.conversationId);
+    ok("  and the conversation is marked " + (hot ? "hot" : "not hot"), !!conv && conv.hot === (hot ? 1 : 0));
+  }
+  ok("a hot reply raises a hot_reply alert for a person",
+    db.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='hot_reply'").get(ORG).n >= 3);
+  ok("legacy names are mapped onto the classifier's", replies.canonicalIntent("MeetingRequest") === "Meeting Request" &&
+    replies.canonicalIntent("PricingRequest") === "Pricing" && replies.canonicalIntent("InfoRequest") === "Question" &&
+    replies.canonicalIntent("DoNotContact") === "Unsubscribe" && replies.canonicalIntent("Interested") === "Interested");
+}
+
 section("Polling without credentials fails permanently, not forever");
 {
   const saved = process.env.GOOGLE_CLIENT_ID;
