@@ -195,6 +195,62 @@ section("Credentials fail permanently, not forever");
       twice.ok === false && twice.error === "meeting_exists", JSON.stringify(twice));
     ok("none of the refusals reached Google", calls === 0, "calls=" + calls);
     https.request = realRequest;
+
+    // Two bookings for the same contact at the same moment (a double click,
+    // two tabs). Both passed the meeting check before either wrote its row,
+    // so Google sent two invites (review FIX-16). The row is now reserved
+    // before any network call.
+    db.prepare("DELETE FROM meetings").run();
+    const events = [];
+    https.request = (opts, onRes) => {
+      const req = new (require("events").EventEmitter)();
+      let body = "";
+      req.write = (c) => { body += c; }; req.destroy = (e) => req.emit("error", e);
+      req.end = () => setTimeout(() => {
+        let json;
+        if (opts.host === "oauth2.googleapis.com") json = { access_token: "at-cal", expires_in: 3600 };
+        else if (/freeBusy/.test(opts.path)) json = { calendars: { primary: { busy: [] } } };
+        else { events.push(body); json = { id: "ev_" + events.length, htmlLink: "https://calendar.example/ev" }; }
+        const res = new (require("events").EventEmitter)(); res.statusCode = 200; onRes(res);
+        res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+      }, 5);
+      return req;
+    };
+    const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, rt: process.env.GOOGLE_CALENDAR_REFRESH };
+    process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.GOOGLE_CALENDAR_REFRESH = "rt-cal";
+    const [b1, b2] = await Promise.all([tryBook({ contactId: fine, start: at }), tryBook({ contactId: fine, start: at })]);
+    ok("two simultaneous bookings send one invite", events.length === 1, "events=" + events.length);
+    ok("one succeeds and the other is told a meeting exists",
+      [b1, b2].filter((r) => r.ok).length === 1 && [b1, b2].some((r) => r.error === "meeting_exists"), JSON.stringify([b1, b2]));
+    ok("the meeting row is confirmed with the event id",
+      db.prepare("SELECT status, external_id FROM meetings WHERE contact_id=?").get(fine).status === "Confirmed");
+
+    // A failed Google call must release the reservation so it can be retried.
+    db.prepare("DELETE FROM meetings").run();
+    https.request = (opts, onRes) => {
+      const req = new (require("events").EventEmitter)();
+      req.write = () => {}; req.destroy = (e) => req.emit("error", e);
+      req.end = () => setTimeout(() => {
+        const fail = !/freeBusy/.test(opts.path) && opts.host !== "oauth2.googleapis.com";
+        const res = new (require("events").EventEmitter)(); res.statusCode = fail ? 500 : 200; onRes(res);
+        res.emit("data", Buffer.from(JSON.stringify(opts.host === "oauth2.googleapis.com" ? { access_token: "at", expires_in: 3600 }
+          : /freeBusy/.test(opts.path) ? { calendars: { primary: { busy: [] } } } : { error: { message: "backend" } })));
+        res.emit("end");
+      }, 5);
+      return req;
+    };
+    const failed = await tryBook({ contactId: fine, start: at });
+    ok("a booking Google refuses fails", failed.ok === false && /calendar_500/.test(failed.error || ""), JSON.stringify(failed));
+    ok("and leaves no meeting row behind", db.prepare("SELECT COUNT(*) n FROM meetings WHERE contact_id=?").get(fine).n === 0);
+    // A reservation left behind by a crash is cleared after 10 minutes.
+    db.prepare("INSERT INTO meetings (id,contact_id,company_id,title,at,duration,status,created_at) VALUES (?,?,?,?,?,15,'Booking',?)")
+      .run(id("mt"), fine, co, "stale", at, Date.now() - 11 * 60000);
+    const afterCrash = await tryBook({ contactId: fine, start: at });
+    ok("a stale reservation from a crash does not block the contact forever", afterCrash.error !== "meeting_exists", JSON.stringify(afterCrash));
+    https.request = realRequest;
+    for (const [k, v] of [["GOOGLE_CLIENT_ID", saved.id], ["GOOGLE_CLIENT_SECRET", saved.sec], ["GOOGLE_CALENDAR_REFRESH", saved.rt]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
     db.close();
   }
 

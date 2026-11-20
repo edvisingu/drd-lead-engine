@@ -241,6 +241,11 @@ async function book(db, orgId, opts) {
   // One meeting per contact (UNIQUE in the meetings table). Check before
   // creating the event: otherwise a second booking sends a second invite and
   // only then fails on the row.
+  // A reservation left by a crash mid-booking would block this contact for
+  // good; one older than 10 minutes cannot belong to a live booking (each
+  // Google call has a 30 s deadline).
+  db.prepare("DELETE FROM meetings WHERE contact_id=? AND status='Booking' AND created_at < ?")
+    .run(o.contactId, Date.now() - 10 * MIN);
   if (db.prepare("SELECT 1 FROM meetings WHERE contact_id=?").get(o.contactId)) {
     return { ok: false, error: "meeting_exists",
       message: "A meeting is already booked for this contact. Change that one instead of booking another." };
@@ -248,30 +253,56 @@ async function book(db, orgId, opts) {
 
   const durationMin = o.durationMin || 15;
   const end = o.start + durationMin * MIN;
+  const summary = o.summary || ((contact.company_name || contact.name) + " and Dr. D");
 
-  // Re-check against the live calendar immediately before writing. A slot
-  // offered an hour ago may have been taken since, from another device.
-  const busy = await freeBusy(o.calendarIds || [o.calendarId || "primary"], o.start - HOUR, end + HOUR);
-  if (busy.some((b) => b.start < end && b.end > o.start)) {
-    return { ok: false, error: "slot_no_longer_free",
-      message: "That time was taken since it was offered. Offer fresh slots rather than booking over it." };
+  /* Reserve the meeting row before any network call. Two bookings for the
+   * same contact at the same moment (a double click, two tabs) both passed
+   * the meeting_exists check above before either wrote its row, and Google
+   * sent two invites (review FIX-16). Nothing above awaits, so this INSERT is
+   * the lock: UNIQUE(contact_id) refuses the second one. The reservation is
+   * released on every failure below, so a booking can be retried. */
+  const mid = id("mt");
+  try {
+    db.prepare(
+      "INSERT INTO meetings (id,campaign_id,contact_id,company_id,title,at,duration,status,created_at)" +
+        " VALUES (?,?,?,?,?,?,?,'Booking',?)"
+    ).run(mid, o.campaignId || null, o.contactId, contact.company_id, summary, o.start, durationMin, Date.now());
+  } catch (e) {
+    if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+    return { ok: false, error: "meeting_exists",
+      message: "A meeting is already booked (or being booked) for this contact." };
+  }
+  const release = () => { try { db.prepare("DELETE FROM meetings WHERE id=? AND status='Booking'").run(mid); } catch (e) {} };
+
+  let res;
+  try {
+    // Re-check against the live calendar immediately before writing. A slot
+    // offered an hour ago may have been taken since, from another device.
+    const busy = await freeBusy(o.calendarIds || [o.calendarId || "primary"], o.start - HOUR, end + HOUR);
+    if (busy.some((b) => b.start < end && b.end > o.start)) {
+      release();
+      return { ok: false, error: "slot_no_longer_free",
+        message: "That time was taken since it was offered. Offer fresh slots rather than booking over it." };
+    }
+    const t = await token();
+    res = await call(t, "POST",
+      "/calendar/v3/calendars/" + encodeURIComponent(o.calendarId || "primary") +
+        "/events?sendUpdates=all",
+      {
+        summary,
+        description: o.description || "Introductory call booked from an email reply.",
+        start: { dateTime: new Date(o.start).toISOString() },
+        end: { dateTime: new Date(end).toISOString() },
+        attendees: [{ email: contact.email, displayName: contact.name }],
+        reminders: { useDefault: true },
+      });
+  } catch (e) {
+    release();
+    throw e;
   }
 
-  const t = await token();
-  const summary = o.summary || ((contact.company_name || contact.name) + " and Dr. D");
-  const res = await call(t, "POST",
-    "/calendar/v3/calendars/" + encodeURIComponent(o.calendarId || "primary") +
-      "/events?sendUpdates=all",
-    {
-      summary,
-      description: o.description || "Introductory call booked from an email reply.",
-      start: { dateTime: new Date(o.start).toISOString() },
-      end: { dateTime: new Date(end).toISOString() },
-      attendees: [{ email: contact.email, displayName: contact.name }],
-      reminders: { useDefault: true },
-    });
-
   if (res.status !== 200 && res.status !== 201) {
+    release();
     const msg = (res.json && res.json.error && res.json.error.message) || res.text.slice(0, 200);
     let hint = "";
     if (res.status === 403 && /insufficient|scope/i.test(msg)) {
@@ -280,19 +311,9 @@ async function book(db, orgId, opts) {
     return { ok: false, error: "calendar_" + res.status, message: msg + hint };
   }
 
-  const ev = res.json;
-  const mid = id("mt");
-  try {
-    db.prepare(
-      "INSERT INTO meetings (id,campaign_id,contact_id,company_id,title,at,duration,status,created_at,external_id,external_link)" +
-        " VALUES (?,?,?,?,?,?,?,'Confirmed',?,?,?)"
-    ).run(mid, o.campaignId || null, o.contactId, contact.company_id, summary,
-      o.start, durationMin, Date.now(), ev.id || null, ev.htmlLink || null);
-  } catch (e) {
-    // UNIQUE(contact_id): a meeting already exists for this contact. The
-    // calendar event is real, so report it rather than pretending it failed.
-    return { ok: true, warning: "meeting_row_exists", eventId: ev.id, link: ev.htmlLink };
-  }
+  const ev = res.json || {};
+  db.prepare("UPDATE meetings SET status='Confirmed', external_id=?, external_link=? WHERE id=?")
+    .run(ev.id || null, ev.htmlLink || null, mid);
   db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
     .run(id("au"), orgId, o.actor || "system", "meeting.booked",
       contact.email + " at " + new Date(o.start).toISOString(), Date.now());
