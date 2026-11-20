@@ -465,7 +465,8 @@
               '<span class="prime">' + esc(a.subject) + "</span>" +
               (a.count > 1 ? '<span class="chip">x' + a.count + "</span>" : "") +
               '<span class="grow"></span>' +
-              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button></div>' +
+              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button>' +
+              '<button class="btn ghost sm" data-resolve="' + esc(a.id) + '">Resolve…</button></div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">' +
                 esc(a.detail || "") + "</div></div>").join("")) + "</div></div>" +
 
@@ -599,6 +600,18 @@
         await WS.api("POST", "/v1/alerts/" + b.dataset.ack + "/ack");
         refresh();
       } catch (e) { toast("Could not acknowledge"); }
+    }));
+    // Resolving clears the alert for the readiness gate, so it asks what was
+    // checked or fixed; the reason is audited. Acknowledging alone does not
+    // clear a critical alert.
+    $$("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("What did you check or fix? (recorded in the audit log)");
+      if (reason == null) return;
+      try {
+        await WS.api("POST", "/v1/alerts/" + b.dataset.resolve + "/resolve", { reason });
+        toast("Alert resolved");
+        refresh();
+      } catch (e) { toast("Not resolved: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
     }));
   };
 
@@ -1939,6 +1952,45 @@
     $("[data-copy]").onclick = () => { const t = $("#pdraft").value; if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); toast("Copied"); };
   }
 
+  /* Stopped leads (Blocked / NeedsReview) for a campaign, live from the
+   * server, each with a Resume button. Resume asks for a reason and, when an
+   * earlier attempt is unclear, what the mailbox shows. The server re-applies
+   * every check (Active, armed, consent, suppression) and the step still goes
+   * through the send gate. */
+  async function loadStoppedLeads(c) {
+    const box = $("#stopped-leads"); if (!box) return;
+    let rows = [];
+    try {
+      rows = ((await WS.api("GET", "/v1/leads?campaign_id=" + encodeURIComponent(c.id))).data || [])
+        .filter((l) => l.status === "Blocked" || l.status === "NeedsReview");
+    } catch (e) {
+      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:12px;color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
+      return;
+    }
+    box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
+      '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
+        '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
+        '<div style="font-size:11.5px;color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
+        '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
+      : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
+    $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("Why is it safe to resume this lead? (recorded in the audit log)");
+      if (reason == null) return;
+      const body = { contact_ids: [b.dataset.resume], reason };
+      if (b.dataset.resumeStatus === "NeedsReview") {
+        const seen = window.prompt("The earlier attempt is unclear. Check the mailbox's Sent folder, then type delivered or not_delivered.");
+        if (seen == null) return;
+        body.prior_attempt = seen.trim();
+      }
+      try {
+        const r = await WS.api("POST", "/v1/campaigns/" + encodeURIComponent(c.id) + "/resume", body);
+        const res = (r.results || [])[0] || {};
+        toast(res.ok ? "Resumed: " + String(res.decision).replace(/_/g, " ") : "Not resumed: " + (res.message || res.error));
+        loadStoppedLeads(c);
+      } catch (e) { toast("Not resumed: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  }
+
   function openCampaign(id) {
     const c = ws.campaigns.find((x) => x.id === id); if (!c) return;
     const icp = allIcps().find((i) => i.id === c.icpId);
@@ -1972,9 +2024,12 @@
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
           (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
+        (ws.backend ? '<div class="sec" id="stopped-leads"><span class="label">Stopped leads</span>' +
+          '<div style="font-size:12px;color:var(--faint)">Loading…</div></div>' : "") +
       "</div>",
       '<button class="btn ghost" data-expcamp="' + c.id + '">' + ico("down") + 'Export leads</button>'
     );
+    if (ws.backend) loadStoppedLeads(c);
     $("[data-toggle]").onclick = () => {
       c.status = c.status === "Active" ? "Paused" : "Active";
       save(); wt(function () { return WS.push.campaignStatus(c.id, c.status); });
@@ -2051,7 +2106,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
 
   async function init() {
@@ -2076,7 +2131,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

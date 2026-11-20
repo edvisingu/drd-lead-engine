@@ -650,7 +650,7 @@ function create(opts) {
       : db.prepare("SELECT cl.*, ct.name, ct.title, ct.email, ct.email_status FROM campaign_leads cl JOIN contacts ct ON ct.id=cl.contact_id LIMIT 200").all();
     return { status: 200, body: { total: rows.length, data: rows.map((r) => ({ id: r.id, campaign_id: r.campaign_id,
       contact_id: r.contact_id, name: r.name, title: r.title, email: r.email, email_status: r.email_status,
-      status: r.status, step: r.step, score: r.score })) } };
+      status: r.status, step: r.step, score: r.score, exit_reason: r.exit_reason || null })) } };
   });
 
   R("GET", /^\/v1\/conversations$/, (ctx) => {
