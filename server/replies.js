@@ -428,14 +428,31 @@ async function poll(db, orgId, opts) {
     throw e;
   }
   const token = await gmail.accessToken(refresh, clientId, clientSecret);
-  const q = encodeURIComponent(o.query || "in:inbox newer_than:7d -category:promotions");
-  const list = await gmailGet(token, "/gmail/v1/users/me/messages?maxResults=" +
-    (o.max || 50) + "&q=" + q);
-  if (list.status !== 200) {
-    throw new Error("gmail list failed [" + list.status + "]: " +
-      ((list.json && list.json.error && list.json.error.message) || list.text.slice(0, 200)));
+  // Every category (Gmail files some replies under Promotions or Updates),
+  // minus our own sent mail, drafts and chat; the API already leaves out spam
+  // and trash. All pages up to MAX_PAGES: an opt-out on page 2 used to be
+  // missed for good (BE-15).
+  const q = encodeURIComponent(o.query || "newer_than:14d -in:sent -in:drafts -in:chats");
+  const pageSize = o.max || 50;
+  const MAX_PAGES = 10;
+  const ids = [];
+  let pageToken = null, pages = 0;
+  do {
+    const list = await gmailGet(token, "/gmail/v1/users/me/messages?maxResults=" + pageSize + "&q=" + q +
+      (pageToken ? "&pageToken=" + encodeURIComponent(pageToken) : ""));
+    if (list.status !== 200) {
+      throw new Error("gmail list failed [" + list.status + "]: " +
+        ((list.json && list.json.error && list.json.error.message) || list.text.slice(0, 200)));
+    }
+    for (const m of (list.json && list.json.messages) || []) ids.push(m.id);
+    pageToken = list.json && list.json.nextPageToken;
+    pages++;
+  } while (pageToken && pages < MAX_PAGES);
+  if (pageToken) {
+    require("./sending.js").raise(db, orgId, "reply_poll_truncated", "warn", "reply polling",
+      "More than " + (MAX_PAGES * pageSize) + " messages matched in one poll; only the newest were read. Older " +
+      "ones may never be reached while this persists: poll more often (DRD_REPLY_POLL_MS) and check the inbox by hand.");
   }
-  const ids = ((list.json && list.json.messages) || []).map((m) => m.id);
   const results = [];
   const problems = [];
   const sending = require("./sending.js");

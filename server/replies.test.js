@@ -554,6 +554,51 @@ section("Hot replies are flagged: intent names match the classifier (ARCH-3)");
     replies.canonicalIntent("DoNotContact") === "Unsubscribe" && replies.canonicalIntent("Interested") === "Interested");
 }
 
+section("Polling reads every page, and replies filed under Promotions (BE-15)");
+{
+  // Only the first 50 messages were read, and the query excluded the
+  // Promotions tab, where Gmail files some replies. An opt-out on page 2 was
+  // never seen.
+  const realRequest = https.request;
+  const b64u = (t) => Buffer.from(t, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const msg = (mid, from, body) => ({ id: mid, threadId: "t_" + mid, internalDate: String(Date.now()),
+    payload: { mimeType: "text/plain", headers: [{ name: "From", value: from }, { name: "Subject", value: "Re: hi" }], body: { data: b64u(body) } } });
+  const lists = [];
+  https.request = (opts, onRes) => {
+    const req = new (require("events").EventEmitter)();
+    req.write = () => {}; req.destroy = (e) => req.emit("error", e);
+    req.end = () => setTimeout(() => {
+      let json;
+      if (opts.host === "oauth2.googleapis.com") json = { access_token: "at-pages", expires_in: 3600 };
+      else if (/\/messages\?/.test(opts.path)) {
+        lists.push(decodeURIComponent(opts.path));
+        json = /pageToken=p2/.test(opts.path) ? { messages: [{ id: "pg_3" }] } : { messages: [{ id: "pg_1" }, { id: "pg_2" }], nextPageToken: "p2" };
+      } else {
+        const mid = /messages\/([\w]+)/.exec(opts.path)[1];
+        json = msg(mid, "Page Person <page" + mid + "@club.example>", mid === "pg_3" ? "Please unsubscribe me." : "Thanks, noted.");
+      }
+      const res = new (require("events").EventEmitter)(); res.statusCode = 200; onRes(res);
+      res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+    }, 1);
+    return req;
+  };
+  const ctP = mkContact("pagepg_3@club.example", "Page Three");
+  await sendTo(ctP);
+  const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET };
+  process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.GMAIL_REFRESH_TEST_PAGES = "rt-pages";
+  let out = null, err = null;
+  try { out = await replies.poll(db, ORG, { credentialEnv: "GMAIL_REFRESH_TEST_PAGES" }); } catch (e) { err = e; }
+  https.request = realRequest;
+  delete process.env.GMAIL_REFRESH_TEST_PAGES;
+  if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id; else delete process.env.GOOGLE_CLIENT_ID;
+  if (saved.sec) process.env.GOOGLE_CLIENT_SECRET = saved.sec; else delete process.env.GOOGLE_CLIENT_SECRET;
+  ok("the poll completes", !err, err && err.message);
+  ok("it followed the second page", lists.length === 2 && /pageToken=p2/.test(lists[1]), lists.join(" | "));
+  ok("all three messages were read", out && out.scanned === 3 && out.ingested === 3, JSON.stringify(out && { scanned: out.scanned, ingested: out.ingested }));
+  ok("the opt-out on page 2 was honoured", (await sendTo(ctP)).skip_reason === "suppressed");
+  ok("the query no longer excludes Promotions", lists.length && !/-category:promotions/.test(lists[0]) && /-in:sent/.test(lists[0]), lists[0]);
+}
+
 section("Polling without credentials fails permanently, not forever");
 {
   const saved = process.env.GOOGLE_CLIENT_ID;
