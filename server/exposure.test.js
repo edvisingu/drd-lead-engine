@@ -183,6 +183,46 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("a same-site request with no Origin header still works", noOrigin.status === 201, noOrigin.status);
   }
 
+  section("Behind a trusted proxy, each client has its own login budget (SEC-7)");
+  {
+    // Behind Fly every request comes from the proxy's address, so ten wrong
+    // passwords locked everyone out. With DRD_TRUSTED_PROXY_HEADER set, the
+    // proxy's client-IP header is the key. Unset, the header is ignored
+    // (anyone could forge it when the app is reachable directly).
+    const srv4 = require("./server.js").create({ quiet: true, loginLimit: { perClient: 2, global: 1000 } });
+    await new Promise((r) => srv4.listen(0, "127.0.0.1", r));
+    const b4 = "http://127.0.0.1:" + srv4.address().port;
+    const tryLogin = (ip) => fetch(b4 + "/v1/auth/login", { method: "POST",
+      headers: { "content-type": "application/json", "fly-client-ip": ip }, body: JSON.stringify({ password: "wrong" }) }).then((r) => r.status);
+    process.env.DRD_TRUSTED_PROXY_HEADER = "fly-client-ip";
+    const attacker = [await tryLogin("203.0.113.9"), await tryLogin("203.0.113.9"), await tryLogin("203.0.113.9")];
+    const operator = await tryLogin("198.51.100.4");
+    ok("the guessing client is throttled", attacker.join(",") === "401,401,429", attacker.join(","));
+    ok("another client behind the same proxy is not locked out", operator === 401, operator);
+    delete process.env.DRD_TRUSTED_PROXY_HEADER;
+    await new Promise((r) => srv4.close(r));
+    const srv5 = require("./server.js").create({ quiet: true, loginLimit: { perClient: 2, global: 1000 } });
+    await new Promise((r) => srv5.listen(0, "127.0.0.1", r));
+    const b5 = "http://127.0.0.1:" + srv5.address().port;
+    const forgedLogin = (ip) => fetch(b5 + "/v1/auth/login", { method: "POST",
+      headers: { "content-type": "application/json", "fly-client-ip": ip }, body: JSON.stringify({ password: "wrong" }) }).then((r) => r.status);
+    const forged = [await forgedLogin("192.0.2.1"), await forgedLogin("192.0.2.2"), await forgedLogin("192.0.2.3")];
+    ok("without the setting, a forged header buys no extra attempts", forged.join(",") === "401,401,429", forged.join(","));
+    await new Promise((r) => srv5.close(r));
+  }
+
+  section("Every response carries a Content Security Policy (SEC-11)");
+  {
+    for (const [label, url] of [["the app page", "/"], ["a static script", "/app.js"], ["the API", "/v1/health"], ["the unsubscribe page", "/u/doesnotexist"]]) {
+      const r = await fetch(base + url, { headers: { accept: "text/html" } });
+      const csp = r.headers.get("content-security-policy") || "";
+      ok(label + ": scripts only from this origin, never framed",
+        /script-src 'self'/.test(csp) && /frame-ancestors 'none'/.test(csp) && /object-src 'none'/.test(csp) && !/unsafe-eval/.test(csp), csp || "(none)");
+    }
+    const idx = await fetch(base + "/");
+    ok("the app page cannot be framed (X-Frame-Options)", idx.headers.get("x-frame-options") === "DENY", idx.headers.get("x-frame-options"));
+  }
+
   section("Prospect tokens never reach the logs");
   {
     // Anyone who can read the access log could otherwise unsubscribe a

@@ -42,10 +42,31 @@ function isLoopback(req) {
 }
 
 /* Response headers applied to static replies too, not only API replies. */
+/* Content Security Policy for the app, the API and the /u/ pages (SEC-11).
+ * Scripts only from this origin: the client loads its own files and has no
+ * inline <script>, so any injected markup cannot run script even if escaping
+ * were ever missed. Styles allow 'unsafe-inline' because the client renders
+ * style="" attributes, plus Google Fonts. The /p/ personal page sets its own
+ * stricter policy (default-src 'none'), which overrides this one. */
+const CSP = [
+  "default-src 'self'",
+  "script-src 'self'",
+  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data:",
+  "connect-src 'self'",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join("; ");
+
 const SEC_HEADERS = {
   "x-content-type-options": "nosniff",
+  "x-frame-options": "DENY",
   "referrer-policy": "same-origin",
   "cache-control": "no-store",
+  "content-security-policy": CSP,
 };
 
 // ---------------------------------------------------------------- security
@@ -228,7 +249,14 @@ function create(opts) {
   R("POST", /^\/v1\/auth\/login$/, (ctx) => {
     if (!ADMIN_PASSWORD) return { status: 503, body: { error: "login_disabled", message: "No admin password configured on this server." } };
     const now = Date.now();
-    const client = (ctx.req.socket && ctx.req.socket.remoteAddress) || "unknown";
+    // Behind a proxy (Fly, Caddy, cloudflared) every request has the proxy's
+    // address, so one attacker locked everyone out (SEC-7). When the operator
+    // names the header that proxy sets (fly-client-ip, cf-connecting-ip, ...),
+    // key the budget on it. Only then: when the app is reachable directly, the
+    // header is client-controlled and would buy unlimited guesses.
+    const proxyHeader = String(process.env.DRD_TRUSTED_PROXY_HEADER || "").toLowerCase().trim();
+    const fromProxy = proxyHeader ? String(ctx.req.headers[proxyHeader] || "").split(",")[0].trim() : "";
+    const client = fromProxy || (ctx.req.socket && ctx.req.socket.remoteAddress) || "unknown";
     const mine = recent(loginFails.byClient.get(client) || [], now);
     loginFails.global = recent(loginFails.global, now);
     if (mine.length >= LIM.perClient || loginFails.global.length >= LIM.global) {
@@ -1376,6 +1404,7 @@ function create(opts) {
       "x-content-type-options": "nosniff",
       "x-frame-options": "DENY",
       "referrer-policy": "same-origin",
+      "content-security-policy": CSP,
     };
     if (PUBLIC) SEC["strict-transport-security"] = "max-age=31536000; includeSubDomains";
 
