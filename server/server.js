@@ -1436,6 +1436,26 @@ function create(opts) {
         message: "Sign in, or send Authorization: Bearer <api key>." });
     }
 
+    /* CSRF. A browser attaches the session cookie (or, with no password, is
+     * the loopback owner) whatever site made the request. SameSite=Lax was the
+     * only defence, and a text/plain body was parsed as JSON, so another page
+     * could post state changes (SEC-4). For these ambient credentials only:
+     * refuse a foreign Origin, and require a JSON body. Bearer API keys are
+     * not ambient and are unaffected; public routes (/u/ forms) are exempt. */
+    if ((actor === "browser" || actor === "local") && !route.publicRoute &&
+        req.method !== "GET" && req.method !== "HEAD" && req.method !== "OPTIONS") {
+      const origin = req.headers.origin;
+      if (origin) {
+        let same = false;
+        try { same = new URL(origin).host === req.headers.host; } catch (e) { same = false; }
+        if (!same) return send(403, { error: "cross_site_request", message: "Requests from another site are refused." });
+      }
+      const hasBody = Number(req.headers["content-length"] || 0) > 0 || !!req.headers["transfer-encoding"];
+      if (hasBody && !String(req.headers["content-type"] || "").toLowerCase().startsWith("application/json")) {
+        return send(415, { error: "json_required", message: "Send the body as application/json." });
+      }
+    }
+
     if (rateKey) {
       const now = Date.now();
       const b = buckets.get(rateKey) || { start: now, n: 0 };

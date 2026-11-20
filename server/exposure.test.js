@@ -165,6 +165,24 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("the server still answers after a client aborts mid-body", after.status === 401, after.status);
   }
 
+  section("Cross-site requests cannot ride the operator's session (CSRF)");
+  {
+    // SameSite=Lax was the only defence, and a text/plain body was parsed as
+    // JSON, so a page on another site could make state changes (SEC-4).
+    const li = await fetch(base + "/v1/auth/login", { method: "POST", headers: { "content-type": "application/json" },
+      body: JSON.stringify({ password: "a-long-test-password" }) });
+    const cookie = (li.headers.get("set-cookie") || "").split(";")[0];
+    const post = (headers, body) => fetch(base + "/v1/suppressions", { method: "POST", headers: Object.assign({ cookie }, headers), body });
+    const evil = await post({ "content-type": "application/json", origin: "https://evil.example" }, JSON.stringify({ value: "csrf1@x.example" }));
+    ok("a foreign Origin is refused", evil.status === 403, evil.status);
+    const plain = await post({ "content-type": "text/plain" }, JSON.stringify({ value: "csrf2@x.example" }));
+    ok("a text/plain body is refused for a cookie session", plain.status === 415, plain.status);
+    const same = await post({ "content-type": "application/json", origin: base }, JSON.stringify({ value: "csrf3@x.example" }));
+    ok("the app's own origin still works", same.status === 201, same.status);
+    const noOrigin = await post({ "content-type": "application/json" }, JSON.stringify({ value: "csrf4@x.example" }));
+    ok("a same-site request with no Origin header still works", noOrigin.status === 201, noOrigin.status);
+  }
+
   section("Prospect tokens never reach the logs");
   {
     // Anyone who can read the access log could otherwise unsubscribe a
