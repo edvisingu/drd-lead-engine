@@ -234,6 +234,33 @@ async function book(db, orgId, opts) {
     .get(o.contactId);
   if (!contact) return { ok: false, error: "contact_not_found" };
 
+  /* sendUpdates=all below makes Google email the contact an invite. That is a
+   * message leaving the system outside sending.send(), so it must pass the same
+   * checks first, or booking becomes a way to contact someone the gate would
+   * refuse: an unsubscribed person, a generated demo row, a contact with no
+   * consent, or anyone at all while sending is disarmed. Nothing below runs, and
+   * Google is never called, unless these pass. */
+  const org = db.prepare("SELECT send_armed FROM organizations WHERE id=?").get(orgId);
+  if (!org || !org.send_armed) {
+    return { ok: false, error: "not_contactable", reason: "not_armed",
+      message: "Sending is disarmed, so no invite can be sent. Arm on the Go live screen first." };
+  }
+  const brandId = o.campaignId
+    ? (db.prepare("SELECT brand_id FROM campaigns WHERE id=?").get(o.campaignId) || {}).brand_id
+    : undefined;
+  const elig = require("./consent.js").eligibility(db, o.contactId, Date.now(), brandId || undefined);
+  if (!elig.eligible) {
+    return { ok: false, error: "not_contactable", reason: elig.reason, detail: elig.detail,
+      message: "This contact cannot be emailed (" + elig.reason + "), so no invite was sent." };
+  }
+  // One meeting per contact (UNIQUE in the meetings table). Check before
+  // creating the event: otherwise a second booking sends a second invite and
+  // only then fails on the row.
+  if (db.prepare("SELECT 1 FROM meetings WHERE contact_id=?").get(o.contactId)) {
+    return { ok: false, error: "meeting_exists",
+      message: "A meeting is already booked for this contact. Change that one instead of booking another." };
+  }
+
   const durationMin = o.durationMin || 15;
   const end = o.start + durationMin * MIN;
 

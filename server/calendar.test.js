@@ -139,6 +139,65 @@ section("Credentials fail permanently, not forever");
     err && /auth\/calendar/.test(err.message), err && err.message.slice(0, 120));
   if (saved) process.env.GOOGLE_CLIENT_ID = saved;
 
+  section("Booking cannot email someone the send gate would refuse");
+  {
+    // Creating the event with sendUpdates=all makes Google email the contact
+    // an invite, outside sending.send(). So booking must apply the same
+    // checks first: armed, not demo data, not suppressed, live consent. A
+    // refused booking must not reach Google at all.
+    const fs = require("fs"), os = require("os"), path = require("path");
+    const https = require("node:https");
+    const { open, id } = require("./db.js");
+    const db = open(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "drd-cal-")), "c.db"));
+    const ORG = "org_cal";
+    db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed) VALUES (?,?,'Growth',5000,0,1,?,1)")
+      .run(ORG, "Cal", Date.now());
+    const co = id("co");
+    db.prepare("INSERT INTO companies (id,name,domain,industry,country,origin) VALUES (?,?,?,?,?,'import')")
+      .run(co, "Synthetic FC", "synthetic.example", "Sports Club", "Canada");
+    const mk = (email, origin, consent) => {
+      const ct = id("ct");
+      db.prepare("INSERT INTO contacts (id,company_id,name,title,email,origin) VALUES (?,?,?,?,?,?)")
+        .run(ct, co, "Person", "Director", email, origin);
+      if (consent) db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,NULL,'express','https://synthetic.example/form','e.png','asked',1,?,'test',NULL,?)")
+        .run(id("cs"), ct, ORG, Date.now(), Date.now());
+      return ct;
+    };
+    const demo = mk("demo@synthetic.example", "demo", true);
+    const noConsent = mk("none@synthetic.example", "import", false);
+    const suppressed = mk("gone@synthetic.example", "import", true);
+    db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person',?,'unsubscribed','Global',?)")
+      .run(id("sup"), ORG, "gone@synthetic.example", Date.now());
+    const fine = mk("fine@synthetic.example", "import", true);
+
+    let calls = 0;
+    const realRequest = https.request;
+    https.request = () => { calls++; throw new Error("network call attempted in test"); };
+    const at = Date.now() + 2 * 24 * H;
+    // A regression reaches the stub, which throws; report it as a failure, not a crash.
+    const tryBook = async (o) => { try { return await cal.book(db, ORG, o); } catch (e) { return { threw: e.message }; } };
+    for (const [label, ct, reason] of [["generated sample data", demo, "demo_contact"],
+      ["a contact with no consent", noConsent, "no_consent_record"],
+      ["a suppressed contact", suppressed, "suppressed"]]) {
+      const r = await tryBook({ contactId: ct, start: at });
+      ok("booking is refused for " + label, r.ok === false && r.error === "not_contactable" && r.reason === reason,
+        JSON.stringify(r));
+    }
+    db.prepare("UPDATE organizations SET send_armed=0 WHERE id=?").run(ORG);
+    const disarmed = await tryBook({ contactId: fine, start: at });
+    ok("booking is refused while sending is disarmed", disarmed.ok === false && disarmed.reason === "not_armed",
+      JSON.stringify(disarmed));
+    db.prepare("UPDATE organizations SET send_armed=1 WHERE id=?").run(ORG);
+    db.prepare("INSERT INTO meetings (id,contact_id,company_id,title,at,duration,status,created_at) VALUES (?,?,?,?,?,15,'Confirmed',?)")
+      .run(id("mt"), fine, co, "Existing", at, Date.now());
+    const twice = await tryBook({ contactId: fine, start: at });
+    ok("a second booking for the same contact is refused before a second invite",
+      twice.ok === false && twice.error === "meeting_exists", JSON.stringify(twice));
+    ok("none of the refusals reached Google", calls === 0, "calls=" + calls);
+    https.request = realRequest;
+    db.close();
+  }
+
   console.log("\n" + "=".repeat(58));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
