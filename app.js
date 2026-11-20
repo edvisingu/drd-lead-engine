@@ -31,6 +31,14 @@
   function dateStr(ts) { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
   function timeStr(ts) { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
   function save() { if (!ws.backend) WS.save(ws); }
+  /* In live mode some screens still only change this browser: save() is a
+   * no-op there and nothing reaches the server, yet they used to toast plain
+   * success ("Campaign created", "API key created") and vanished on reload
+   * (UI audit UI-3). Say what actually happened. */
+  function localOnlyToast(done) {
+    toast(ws.backend ? done + " in this browser only. Not saved to the server (this screen is a demo)." : done);
+  }
+  let serverUnreachable = false;
 
   // Mirror a local mutation to the server. The UI already updated optimistically,
   // so a failure surfaces as a toast rather than blocking the interaction.
@@ -278,6 +286,20 @@
         "<span>Nothing is being delivered. Campaigns will queue and skip every send until sending is " +
         "armed on the Go live screen.</span>" +
         '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Open the gate</button></div>'
+      );
+    }
+    if (serverUnreachable) {
+      parts.push(
+        '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
+        "<span>The engine could not be loaded, so everything shown is generated sample data and " +
+        "nothing you do here is saved. Reload once the server is running.</span></div>"
+      );
+    } else if (live) {
+      parts.push(
+        '<div class="banner muted"><span class="pill muted">PARTLY SAMPLE</span>' +
+        "<span>Live from the server: Go live, Campaigns and their leads, Inbox replies, Job queue, Personal pages " +
+        "and suppressions. Generated sample data, not your imported contacts: Companies, People, Search, " +
+        "Research, the Agent feed and the brand tiles.</span></div>"
       );
     }
     // The Go live screen explains the no-backend case in full, so the short
@@ -900,12 +922,12 @@
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
-    toast("Agent cycle started");
+    localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
         state.agentBusy = false;
         audit("agent.cycle", "Completed one autonomous cycle");
-        toast("Agent cycle complete");
+        localOnlyToast("Simulated agent cycle finished. Nothing was sent");
         if (state.view === "overview" || state.view === "agent") go(state.view);
         return;
       }
@@ -1012,7 +1034,7 @@
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
     const ra = $("[data-act='reanalyze']"); if (ra) ra.onclick = () => {
       ws.activity.unshift({ state: "ANALYZING", text: "Re-analyzed " + brand().profile.website + " and refreshed the business profile.", at: Date.now() });
-      save(); toast("Website re-analyzed"); go("agent");
+      save(); localOnlyToast("Website re-analyzed"); go("agent");
     };
     const ia = $("#icpadd"), idesc = $("#icpdesc");
     if (ia) {
@@ -1039,7 +1061,7 @@
         };
         b2.icps.push(icp);
         save(); audit("icp.created", b2.name + ": " + icp.name);
-        toast("ICP added to " + b2.name);
+        localOnlyToast("ICP added to " + b2.name);
         go("agent");
       };
       ia.onclick = addIcp;
@@ -1049,7 +1071,7 @@
     $$("[data-icp]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icp);
       i.approved = !i.approved; save(); wt(function () { return WS.push.icp(i.id, i.approved); }); audit("icp." + (i.approved ? "approved" : "rejected"), i.name);
-      toast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
+      localOnlyToast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
     }));
     $$("[data-icpsearch]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icpsearch);
@@ -1162,7 +1184,7 @@
       if (!target.leadIds.includes(p.id)) { target.leadIds.push(p.id); added++; }
     }));
     save(); audit("campaign.leads_added", added + " leads → " + target.name);
-    toast("Added " + added + " leads to " + target.name);
+    localOnlyToast("Added " + added + " leads to " + target.name);
   }
 
   // ------------------------------------------------------------ PEOPLE
@@ -1280,12 +1302,21 @@
     $("[data-act='new-camp']").onclick = () => {
       const approved = bIcps().filter((i) => i.approved);
       const icp = approved[0] || bIcps()[0];
+      // On an empty live database there is no ICP, and this threw (UI audit).
+      // Live campaigns are created on the server, not here.
+      if (!icp || ws.backend) {
+        toast(ws.backend
+          ? "Not saved to the server: live campaigns are created on the server (npm run load:drdsports, " +
+            "or POST /v1/campaigns), then contacts are enrolled. This screen cannot create one yet."
+          : "Add an ICP first");
+        return;
+      }
       const c = { id: "cmp_" + (ws.campaigns.length + 1) + "_" + Date.now().toString(36), brandId: ws.activeBrand,
         name: icp.name + " — new campaign", icpId: icp.id, goal: "Book a short call", tone: "consultative",
         status: "Draft", autopilot: false, budget: 300, spend: 0, leadIds: [], sent: 0, replies: 0, positive: 0, hot: 0, meetings: 0,
         createdAt: Date.now(), sequence: [{ step: 1, day: 0, label: "Personalized opener" }, { step: 2, day: 3, label: "Follow-up" }, { step: 3, day: 8, label: "Close the loop" }] };
       ws.campaigns.push(c); save(); audit("campaign.created", c.name);
-      toast("Campaign created"); go("campaigns"); openCampaign(c.id);
+      localOnlyToast("Campaign created"); go("campaigns"); openCampaign(c.id);
     };
   };
 
@@ -1414,7 +1445,8 @@
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast("Reply sent"); go("inbox");
+      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
+        : "Reply added (demo)"); go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -1431,7 +1463,7 @@
         title: co.name + " — AI readiness intro" });
       const camp = ws.campaigns.find((x) => x.id === c.campaignId); if (camp) camp.meetings++;
       c.status = "Replied"; save(); audit("meeting.booked", co.name);
-      toast("Meeting booked"); go("inbox");
+      toast(ws.backend ? "Meeting noted. No calendar invite was sent." : "Meeting added (demo)"); go("inbox");
     };
     const rg = $("[data-regen]");
     if (rg) rg.onclick = () => { toast("Draft regenerated"); $("#replybox").value = draftReply(
@@ -1722,7 +1754,7 @@
     if (b) b.onclick = () => {
       ws.apiKeys.push({ id: "key_" + Date.now().toString(36), name: "Key " + (ws.apiKeys.length + 1),
         prefix: "drd_live_" + Math.random().toString(36).slice(2, 6), created: Date.now(), lastUsed: Date.now() });
-      save(); toast("API key created"); go("api");
+      save(); localOnlyToast("Example API key shown (it does not work)"); go("api");
     };
   };
 
@@ -1754,7 +1786,7 @@
   WIRE.settings = function () {
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
-      save(); audit("profile.updated", brand().profile.company); toast("Profile saved");
+      save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
     $("#s_reset").onclick = () => {
       if (!confirm("Reset the demo workspace to its seeded state?")) return;
@@ -1763,12 +1795,21 @@
   };
 
   // ============================================================ DRAWERS
+  let drawerOpener = null;
   function openDrawer(html, footer) {
+    // Keyboard users: move focus into the drawer and give it back on close
+    // (UI audit: focus stayed behind the drawer and was lost on close).
+    drawerOpener = document.activeElement;
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
-    const x = $("#drawer .x"); if (x) x.onclick = closeDrawer;
+    const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
   }
-  function closeDrawer() { $("#drawer").classList.remove("on"); $("#veil").classList.remove("on"); }
+  function closeDrawer() {
+    const wasOpen = $("#drawer").classList.contains("on");
+    $("#drawer").classList.remove("on"); $("#veil").classList.remove("on");
+    if (wasOpen && drawerOpener && drawerOpener.focus) { try { drawerOpener.focus(); } catch (e) {} }
+    drawerOpener = null;
+  }
 
   function openCompany(id) {
     const co = E.companyById(id); if (!co) return;
@@ -1778,7 +1819,7 @@
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(co.name) + "</h3>" +
         '<div class="sub">' + esc(co.sub) + " · " + esc(co.domain) + "</div></div>" +
-        '<button class="x">×</button></div>' +
+        '<button class="x" aria-label="Close">×</button></div>' +
       '<div class="drawer-b">' +
         '<div class="rowflex" style="justify-content:space-between;margin-bottom:18px">' +
           '<span class="score ' + scoreCls(sc.total) + '"><b style="font-size:28px">' + sc.total + '</b><span>/100</span></span>' +
@@ -1840,7 +1881,7 @@
     ws.credits.used += 4; save(); audit("research.generated", co.name);
     openDrawer(
       '<div class="drawer-h"><div><h3>Deep research — ' + esc(co.name) + "</h3>" +
-        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         sec("Company overview", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
         sec("Buying signals", r.buyingSignals.map((b) => '<div class="rowflex" style="justify-content:space-between;padding:6px 0">' +
@@ -1869,7 +1910,7 @@
     const em = E.generateEmail(co, p, { tone: "consultative" });
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(p.name) + "</h3>" +
-        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="sec"><div class="kv">' +
           kv("Seniority", p.seniority) + kv("Department", p.department) +
@@ -1897,7 +1938,7 @@
     const leads = c.leadIds.map((lid) => E.personById(lid)).filter(Boolean).slice(0, 12);
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(c.name) + "</h3>" +
-        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">' +
           tile("Sent", num(c.sent), "") + tile("Replies", num(c.replies), c.sent ? (c.replies / c.sent * 100).toFixed(1) + "%" : "—") +
@@ -1949,10 +1990,12 @@
     ap.innerHTML = '<span class="dot"></span>' + (ws.autopilot ? "Agent active \u00b7 Autopilot on" : "Agent idle \u00b7 Autopilot off");
     const mode = $("#modepill");
     if (mode) {
-      mode.textContent = ws.backend ? "Live backend" : "Local demo";
-      mode.className = "pill " + (ws.backend ? "good" : "muted");
-      mode.title = ws.backend
-        ? "Reading and writing the API and database."
+      mode.textContent = serverUnreachable ? "Server unreachable" : ws.backend ? "Live (partly sample)" : "Local demo";
+      mode.className = "pill " + (serverUnreachable ? "bad" : ws.backend ? "good" : "muted");
+      mode.title = serverUnreachable
+        ? "The server could not be loaded. Showing generated sample data; nothing is saved."
+        : ws.backend
+        ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data."
         : "Running on seeded data in this browser. Start the server for live mode.";
     }
   }
@@ -1994,12 +2037,14 @@
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
       ws = await WS.hydrate();
     } catch (e) {
-      toast("Backend unreachable, using local demo data");
+      // A toast disappeared after 2.8 s and the app then looked live (UI-1).
+      serverUnreachable = true;
+      toast("Server unreachable. Showing sample data; nothing will be saved.");
     }
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer };
   }
 
   async function init() {
@@ -2024,7 +2069,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

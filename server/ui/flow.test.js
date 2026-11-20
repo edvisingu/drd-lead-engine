@@ -22,7 +22,7 @@
  * a CI run cannot go green with the browser layer silently missing. */
 const REQUIRED = process.argv.includes("--require-ui") || process.env.REQUIRE_UI_TESTS === "1" || !!process.env.CI;
 function notExecuted(reason) {
-  console.log((REQUIRED ? "FAIL" : "NOT EXECUTED") + ": the 14 UI flow checks did not run: " + reason +
+  console.log((REQUIRED ? "FAIL" : "NOT EXECUTED") + ": the UI flow checks did not run: " + reason +
     (REQUIRED ? " (UI checks are required here)" : ". Run npm run test:ui:required to make this an error."));
   process.exit(REQUIRED ? 1 : 0);
 }
@@ -153,6 +153,29 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("a refusal toast is shown", /Refused|readiness/i.test(toast), toast);
   const armedPill = await pg.evaluate(() => [...document.querySelectorAll('.pill')].some(p => p.textContent === 'ARMED'));
   ok("the system did NOT become armed", armedPill === false);
+
+  console.log("\n6. The UI says what is live, what is sample, and what was not saved");
+  const pill = await pg.evaluate(() => (document.querySelector('#modepill')||{}).textContent || "");
+  ok("the mode pill does not claim a fully live backend", /partly sample/i.test(pill), pill);
+  const banner = await pg.evaluate(() => document.body.innerText);
+  ok("a persistent banner names the sample-data screens", /PARTLY SAMPLE/.test(banner) && /Generated sample data/.test(banner));
+  ok("toasts are announced to screen readers", await pg.evaluate(() => (document.querySelector('#toasts')||{}).getAttribute && document.querySelector('#toasts').getAttribute('aria-live') === 'polite'));
+  await pg.evaluate(() => window.__drd.go("campaigns"));
+  await pg.waitForTimeout(300);
+  await pg.click('[data-act="new-camp"]');
+  await pg.waitForTimeout(300);
+  const newCampToast = await pg.evaluate(() => [...document.querySelectorAll('.toast')].map(t => t.textContent).join(" | "));
+  ok("a browser-only action says it was not saved", /not saved to the server/i.test(newCampToast), newCampToast);
+  const focus = await pg.evaluate(() => {
+    const opener = document.querySelector('#modepill') || document.body;
+    opener.setAttribute('tabindex', '-1'); opener.focus();
+    window.__drd.openDrawer('<div class="drawer-h"><b>Probe</b><button class="x" aria-label="Close">x</button></div>');
+    const inside = !!document.activeElement && !!document.activeElement.closest('#drawer');
+    window.__drd.closeDrawer();
+    return { inside, returned: document.activeElement === opener };
+  });
+  ok("opening the drawer moves keyboard focus into it", focus.inside);
+  ok("closing it returns focus to where it was", focus.returned);
 
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(),'drd-uiflow.png') });
   console.log("\n" + "=".repeat(52));
