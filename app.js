@@ -130,11 +130,18 @@
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
+  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
+   * Excel and Sheets, and these values come from imported lists, prospects'
+   * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
+   * company name ran when the export was opened). Such a value is prefixed
+   * with an apostrophe so it is shown as text; quoting rules still apply. */
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   async function exportCSV(filename, rows) {
-    const csv = rows.map((r) => r.map((v) => {
-      const s = String(v == null ? "" : v);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
     if (dl) {
       try { await dl.save({ filename, data: csv }); toast("Exported " + (rows.length - 1) + " rows"); }
@@ -2044,7 +2051,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell };
   }
 
   async function init() {
@@ -2069,7 +2076,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

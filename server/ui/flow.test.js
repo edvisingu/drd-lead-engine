@@ -177,6 +177,11 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("opening the drawer moves keyboard focus into it", focus.inside);
   ok("closing it returns focus to where it was", focus.returned);
 
+  console.log("\n7. CSV export cannot carry a spreadsheet formula");
+  const cells = await pg.evaluate(() => ["=HYPERLINK(\"http://x\",\"y\")", "+1+1", "-2", "@SUM(A1)", "\tx", "Normal FC", "a,b"].map(window.__drd.csvCell));
+  ok("formula-leading values are neutralised", cells.slice(0, 5).every((c) => /^"?'/.test(c)), JSON.stringify(cells));
+  ok("ordinary values are unchanged", cells[5] === "Normal FC" && cells[6] === '"a,b"', JSON.stringify(cells.slice(5)));
+
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(),'drd-uiflow.png') });
   console.log("\n" + "=".repeat(52));
   console.log(f===0 && errs.length===0 ? `ALL ${n} UI FLOW CHECKS PASSED` : `${n} passed, ${f} failed, ${errs.length} js errors`);
