@@ -89,6 +89,17 @@ section("Quoted text is stripped before classification");
 /* Sends are async (sending.send awaits its transport), so everything from the
  * first send onward runs inside one async block, in the same order as before. */
 (async () => {
+section("Opt-out phrasings the patterns must catch");
+{
+  for (const t of ["Please remove my address from your list", "Remove my email address from this list.",
+    "Don't contact me again", "please never email me", "Take us off your list", "Please do not email me again"]) {
+    ok("caught: \"" + t + "\"", replies.OPT_OUT_PATTERNS.some((re) => re.test(t)));
+  }
+  for (const t of ["Can you send me the address of your office?", "I'll remove the old file and get back to you."]) {
+    ok("not an opt-out: \"" + t + "\"", !replies.OPT_OUT_PATTERNS.some((re) => re.test(t)));
+  }
+}
+
 section("A prose opt-out suppresses immediately, org-wide");
 {
   const ct = mkContact("optout@club.example", "Opt Out");

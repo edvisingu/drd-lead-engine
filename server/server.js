@@ -633,7 +633,14 @@ function create(opts) {
     const now = Date.now();
     db.prepare("INSERT INTO messages (id,conversation_id,direction,body,subject,at) VALUES (?,?,?,?,?,?)")
       .run(id("ms"), m[1], "in", ctx.body.body, r.subject, now);
-    const compliance = cls.intent === "Unsubscribe" || cls.intent === "Negative";
+    // The classifier alone missed plain opt-outs ("please remove my address
+    // from your list" -> Neutral; "please do not email me again" ->
+    // Interested). Apply the same fixed patterns the reply poller uses, to
+    // the prospect's own words (quoted text removed). This only adds
+    // suppressions; it never overrides the classifier's.
+    const ownWords = replies.stripQuoted(ctx.body.body);
+    const patternOptOut = replies.OPT_OUT_PATTERNS.some((re) => re.test(ownWords));
+    const compliance = patternOptOut || cls.intent === "Unsubscribe" || cls.intent === "Negative";
     db.prepare("UPDATE conversations SET intent=?, intent_confidence=?, intent_json=?, hot=?, status=?, last_at=? WHERE id=?")
       .run(cls.intent, cls.confidence, J(cls), cls.hot ? 1 : 0, compliance ? "Closed" : "Need Reply", now, m[1]);
     db.prepare("UPDATE campaigns SET replies=replies+1 WHERE id=?").run(r.campaign_id);
@@ -641,7 +648,10 @@ function create(opts) {
     if (compliance) {
       db.prepare("INSERT OR IGNORE INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
         .run(id("sup"), ctx.org.id, "Person", contact.email,
-          cls.intent === "Unsubscribe" ? "Unsubscribe request" : "Explicit negative reply", "Global", now);
+          patternOptOut || cls.intent === "Unsubscribe" ? "Unsubscribe request" : "Explicit negative reply", "Global", now);
+      // Same as the reply poller: an opt-out also withdraws consent.
+      db.prepare("UPDATE consents SET revoked_at=?, revoke_reason='opt_out_in_reply' WHERE contact_id=? AND revoked_at IS NULL")
+        .run(now, r.contact_id);
       fireWebhook(ctx.org.id, "unsubscribe.received", { contact_id: contact.id, email: contact.email });
       audit(ctx.org.id, ctx.actor, "suppression.auto", contact.email + " (" + cls.intent + ")");
     }

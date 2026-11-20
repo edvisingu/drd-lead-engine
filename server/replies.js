@@ -40,7 +40,10 @@ const { id } = require("./db");
 const OPT_OUT_PATTERNS = [
   /\b(unsubscribe|opt[\s-]?out)\b/i,
   /\b(remove|take)\s+(me|us|my name|this email)\s+(off|from)\b/i,
-  /\bdo not (contact|email|write|send)\b/i,
+  // "remove my address from your list" was missed (AI-7).
+  /\b(remove|take|delete)\s+(my|our)\s+(e-?mail(\s+address)?|address|details|contact details|information)\s+(off|from)\b/i,
+  /\bdo not (contact|email|e-mail|write|send)\b/i,
+  /\b(don'?t|dont|please never) (contact|email|e-mail|write to|send)\b/i,
   /\bstop (emailing|contacting|sending)\b/i,
   /\bno longer wish to (receive|be contacted)\b/i,
   /\bdésabonner\b/i,

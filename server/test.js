@@ -227,6 +227,22 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     eq("reply to suppressed contact -> 409", blocked.status, 409);
   }
 
+  // An opt-out must not depend on the classifier. These phrasings were
+  // classified Neutral or Interested and the person was NOT suppressed (AI-7).
+  const optOuts = [
+    "Please remove my address from your list",
+    "Sounds good, but please do not email me again",
+    "Don't contact me about this.",
+  ];
+  const spare = threads.filter((c) => !c.hot && c.id !== fresh.id && (!fresh2 || c.id !== fresh2.id)).slice(0, optOuts.length);
+  ok("enough seeded threads for the opt-out checks", spare.length === optOuts.length, "have " + spare.length);
+  for (let i = 0; i < spare.length; i++) {
+    const r = await api("POST", "/v1/conversations/" + spare[i].id + "/inbound", { body: optOuts[i] });
+    const em = (await api("GET", "/v1/conversations/" + spare[i].id)).body.data.contact.email;
+    const listed = (await api("GET", "/v1/suppressions")).body.data.some((s) => s.value === em);
+    ok("opt-out honoured regardless of classifier: \"" + optOuts[i] + "\"", r.body.suppressed === true && listed,
+      "intent=" + (r.body.classification && r.body.classification.intent) + " suppressed=" + r.body.suppressed);
+  }
   const rep = await api("POST", "/v1/conversations/" + fresh.id + "/reply", { body: "Tuesday 10am works." });
   eq("reply 200", rep.status, 200);
   eq("reply marks thread Replied", (await api("GET", "/v1/conversations/" + fresh.id)).body.data.status, "Replied");
