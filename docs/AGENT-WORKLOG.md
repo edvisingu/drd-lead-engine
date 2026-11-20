@@ -81,3 +81,41 @@ This log records what was actually run. Earlier session history is summarised in
 - So the report's "750 checks" holds only when no admin password is set. (Correction: this log first said 625 here. That was an arithmetic error by the main agent, which the QA agent caught; the 12 suites sum to 736.)
 
 **Boot:** `scripts/sandbox.sh node server/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
+
+---
+
+## 2026-11-19/20: §4 Phase B audit agents
+
+Seven agents ran in parallel: `general-purpose`, read-only, each writing only `docs/audit/<agent>.md`.
+- All seven hit the account's 5-hour usage limit partway through.
+- After the reset they were **resumed** with SendMessage from their saved transcripts, not restarted.
+
+Reports received:
+
+| Agent | Report | Headline |
+|---|---|---|
+| AI/research | `docs/audit/ai-research.md` | Personalization **cannot** be trusted. AI-4 (the brief leaks internal sales notes to the prospect page), AI-3 (research crashes on imported companies), AI-7 (manual inbound opt-out depends on the classifier only) |
+| QA | `docs/audit/qa.md` | The baseline is 736, not 625. The UI test is non-hermetic and skip = green. The arm-refusal tests are not one check per readiness check. Several suites are not hermetic |
+| Backend/DB | `docs/audit/backend-db.md` | 20 findings. Five reproduced duplicate-send paths (BE-1 to BE-6). `settle()` is dead. A fresh DB is unusable. The migration plus `purge-demo` can delete real contacts. `busy_timeout` = 0 |
+| Architect | `docs/audit/architect.md` | 18 findings. Lifecycle traps (enrol before Active → steps die). Intent-name mismatch (hot flags never set). Critical alerts can never be resolved, which blocks re-arming |
+| Security | `docs/audit/security.md` | 0 Critical for a single tenant. SEC-1 no tenant isolation; SEC-2 calendar (fixed). Mediums: logout, CSRF, `credential_env`, lockout behind a proxy, AI cost. `npm audit` fails with ENOLOCK (no lockfile) |
+| Independent | `docs/audit/independent-review.md` | 20 findings. IND-5 one-click unsubscribe broken (**confirmed and fixed**). IND-3 a hung HTTP response freezes the whole runner. IND-1/2 duplicates via lock contention or a drain past its lease |
+| UI/UX | pending | |
+
+**Main-agent error caught by agents:** the stray `undefined*` SQLite files at the repo root were created by the main agent's P0.1 repro script, which opened a DB at an undefined argv path. They were checked (scratch data from the throwaway repro, written 20:12–20:13) and deleted.
+
+## 2026-11-20: Phase D fixes so far (local commits, not pushed)
+
+Each commit had its regression test written first and seen to fail, the fix reverted to confirm the test catches it, and the full sandbox suite green.
+
+| Commit | Fix | Test evidence |
+|---|---|---|
+| `39c2630` | sandbox tooling | |
+| `929d20d` | P0.1: legacy `POST /v1/campaigns/:id/send` → 410, writes nothing | Repro: disarmed org plus 3 demo contacts with no consent → `200 {"sent":3}`, 3 leads Contacted, billed 0.09, 0 `sends` rows. Reverted fix → 5 checks fail |
+| `093c933` | P1.3: calendar `book()` requires armed plus `consent.eligibility` plus no existing meeting, before any Google call | 3 mutations → 1, 3 and 1 checks fail |
+| `56873bc` | P1.9: UI suite hermetic; NOT EXECUTED replaces SKIP; `test:ui:required` / CI exits 1 | modes checked; env-scrub mutation → timeout |
+| `87d19b0` | P0.2 (in-process): `runStep` checks the `sends` table per step; QUEUED/FAILED → NeedsReview; Blocked is terminal; crash repair | 4 mutations → 9, 5, 2 and 2 checks fail |
+| `0ab9d3d` | AI-7: manual inbound route applies the opt-out patterns; patterns broadened | mutations → 3 fail and 2+4 fail |
+| `4803121` | IND-5: form-encoded bodies parsed, so RFC 8058 one-click unsubscribe works | the previous server fails 3 of 20 |
+
+Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 failed**, UI in required mode.
