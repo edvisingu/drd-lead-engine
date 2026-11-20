@@ -140,10 +140,18 @@ function readBody(req, limit) {
   });
 }
 
+/* /u/<token> and /p/<token> carry the only credential a prospect's unsubscribe
+ * link and personal page have. Logging them let anyone with log access
+ * unsubscribe a prospect or open their page (SEC-8). */
+function redactPath(p) {
+  return String(p || "").replace(/^\/(u|p)\/[^/?#]+/, "/$1/[token]");
+}
+
 function create(opts) {
   opts = opts || {};
   const db = open(opts.dbFile);
-  const log = opts.quiet ? () => {} : console.log;
+  // Resolved at call time, so the log can be captured (and checked for leaked tokens).
+  const log = opts.quiet ? () => {} : (...a) => console.log(...a);
 
   /* A fresh database needs its one organization row, or every authenticated
    * route answers 401 and the browser falls back to its demo pipeline. Nothing
@@ -1348,7 +1356,7 @@ function create(opts) {
         "cache-control": "no-store",
       }, SEC, extra || {}));
       res.end(payload);
-      log(`${req.method} ${u.pathname} ${status} ${Date.now() - started}ms`);
+      log(`${req.method} ${redactPath(u.pathname)} ${status} ${Date.now() - started}ms`);
     };
     // A recipient clicking an unsubscribe link gets a page, not JSON.
     const sendHtml = (status, html, extra) => {
@@ -1358,7 +1366,7 @@ function create(opts) {
         "cache-control": "no-store",
       }, SEC, extra || {}));
       res.end(html);
-      log(`${req.method} ${u.pathname} ${status} ${Date.now() - started}ms`);
+      log(`${req.method} ${redactPath(u.pathname)} ${status} ${Date.now() - started}ms`);
     };
 
     // Browsers request this unprompted on every page load. Without it the
@@ -1464,8 +1472,10 @@ function create(opts) {
       if (out.html !== undefined) sendHtml(out.status, out.html, out.headers);
       else send(out.status, out.body, out.headers);
     } catch (e) {
-      log("ERROR", u.pathname, e.message);
-      send(500, { error: "internal_error", message: e.message });
+      log("ERROR", redactPath(u.pathname), e.message);
+      // The detail stays in the server log. The caller may be anonymous (/u/,
+      // /p/), and error text can name tables, files or variables (SEC-10).
+      send(500, { error: "internal_error", message: "Something went wrong on the server. It has been logged." });
     }
   };
 
@@ -1476,7 +1486,7 @@ function create(opts) {
    * about the cause to a caller who may not be signed in. */
   const server = http.createServer((req, res) => {
     handle(req, res).catch((e) => {
-      log("ERROR", req.method, req.url && req.url.split("?")[0], (e && e.message) || String(e));
+      log("ERROR", req.method, redactPath(req.url && req.url.split("?")[0]), (e && e.message) || String(e));
       if (res.headersSent) { res.destroy(); return; }
       const payload = JSON.stringify({ error: "internal_error" });
       res.writeHead(500, { "content-type": "application/json", "content-length": Buffer.byteLength(payload),

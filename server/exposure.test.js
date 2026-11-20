@@ -165,6 +165,25 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("the server still answers after a client aborts mid-body", after.status === 401, after.status);
   }
 
+  section("Prospect tokens never reach the logs");
+  {
+    // Anyone who can read the access log could otherwise unsubscribe a
+    // prospect or open their personal page (SEC-8). Capture what the server
+    // actually logs for /u/ and /p/ requests.
+    const lines = [];
+    const realLog = console.log, realErr = console.error;
+    console.log = (...a) => { lines.push(a.join(" ")); };
+    console.error = (...a) => { lines.push(a.join(" ")); };
+    const T1 = "tok" + "AbCdEf0123456789secretU", T2 = "tok" + "ZyXwVu9876543210secretP";
+    await fetch(base + "/u/" + T1);
+    await fetch(base + "/u/" + T1, { method: "POST" });
+    await fetch(base + "/p/" + T2);
+    await new Promise((r) => setTimeout(r, 50));
+    console.log = realLog; console.error = realErr;
+    ok("the requests were logged at all", lines.some((l) => /\/u\/\[token\]/.test(l)) && lines.some((l) => /\/p\/\[token\]/.test(l)), lines.join(" | "));
+    ok("no token appears in any log line", !lines.some((l) => l.includes(T1) || l.includes(T2)), lines.join(" | "));
+  }
+
   section("A brand-new empty database is usable without seed-and-purge");
   {
     // There used to be no code path that created the organizations row, so a
