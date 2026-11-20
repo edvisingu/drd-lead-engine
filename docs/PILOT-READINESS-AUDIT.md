@@ -64,7 +64,7 @@ Full map: `docs/audit/architect.md`. Sending pathway diagram: `docs/SECURITY-REV
 | AI | AI-4 | The page brief carried "Treat as a nurture-tier account…" and could be approved unchanged (test repro) | Critical (prospect-facing) | Fixed `c78f13e` |
 | UI | UI-2/3/5 | "Live backend" over sample data; success toasts for unsaved actions; "Reply sent" with nothing emailed (browser) | Critical / High | Fixed `08dec12` (labelling) |
 | Tests | QA-1 | UI suite inherited `DRD_ADMIN_PASSWORD` (timed out); a skip passed as green | High | Fixed `56873bc` |
-| Tests | P1.10 | No CI | Medium | Added `97cde7b` (not yet run on GitHub) |
+| Tests | P1.10 | No CI | Medium | Added `97cde7b`; green on GitHub (server, UI and container jobs) |
 
 ## 4. Open findings that matter for the pilot
 
@@ -88,15 +88,15 @@ This is the output of the `engineering:deploy-checklist` skill, adapted to this 
 **Pilot:** a single Fly.io instance, SQLite on a volume, Gmail **draft mode only**, about 30 consented contacts.
 
 ### Go / no-go gates (all must be true)
-- [ ] The owner has reviewed the frozen-file commits from the earlier session (`71a1360`, `10a4272`) and decided on A1–A8 in the roadmap.
-- [ ] CI is green on GitHub, including `test:ui:required` (never run there yet).
+- [ ] Andre has reviewed the frozen-file commits (`71a1360`, `10a4272`, `7054c6c`), and the owner has decided on A4–A8 in the roadmap (A1–A3 are done).
+- [ ] CI is green on GitHub for the commit being deployed, including `test:ui:required` and the container job.
 - [ ] **Clearance recorded from external legal counsel and the CPA.** Arming refuses without it.
 - [ ] Sender identity set (legal name, mailing address, contact). `DRD_PUBLIC_URL` is https and serves `/u/`.
 - [ ] Dedicated outreach mailbox; SPF, DKIM and DMARC verified; readiness `email_authentication` is green **without** `skip_dns`.
 - [ ] Mailbox created as `gmail-draft` with `credential_env=GMAIL_REFRESH_<NAME>`. `transport_available` and `sender_send_as` are green.
 - [ ] Real list imported with **zero** rejections; every contact has consent evidence; no demo rows (`no_demo_data` green).
 - [ ] Exactly one instance (`fly scale count 1`). A1 and A2 are in place, but each Fly machine has its own volume, so two machines means two databases.
-- [ ] Backup taken: `sqlite3 /data/drd.db ".backup /data/pre-pilot.db"`, and the restore tested on a copy.
+- [ ] Backup taken and verified with `npm run backup` (see `deploy/DEPLOY.md`), and the restore practised on a copy.
 
 ### Deploy
 - [ ] Deploy and confirm `/v1/health` is 200 with `provider` as expected.

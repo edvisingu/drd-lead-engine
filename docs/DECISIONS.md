@@ -128,10 +128,11 @@ These follow the ADR format from the `engineering:architecture` skill. Each reco
 
 ## ADR-010: Do not push
 
-**Status:** Accepted · **Deciders:** the user's instruction
+**Status:** Superseded (same day) · **Deciders:** the user's instruction
 
-- A stop hook requested a push. The user's instructions say not to push unless asked, and this environment only permits pushing to `student-build/phase1-safe-parallel`.
-- Commits stay local on `pilot-readiness/2026-11-19`.
+- A stop hook requested a push. The user's instructions said not to push unless asked, and this environment only permits pushing to `student-build/phase1-safe-parallel`.
+- Commits stayed local on `pilot-readiness/2026-11-19` until the owner asked for a push ("approve A1 to A3 and push the branch").
+- That branch was then fast-forwarded into `student-build/phase1-safe-parallel`, which is where all work now lives. Pushes still happen only when the owner asks.
 
 ## ADR-011: Campaign numbers come from the send log, not counters
 

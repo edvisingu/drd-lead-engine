@@ -1,6 +1,6 @@
 # Security review
 
-Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`app.js`, `index.html`) and the deploy config, on branch `pilot-readiness/2026-11-19`.
+Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`app.js`, `index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
 
 Sources:
 - the security audit `docs/audit/security.md` (SEC-1 to SEC-18);
@@ -116,9 +116,10 @@ flowchart TD
 
 ## Dependency audit
 
-- `npm audit --omit=dev` fails with **ENOLOCK**: there is no lockfile, so it audits nothing.
-- The only declared package is the optional `@anthropic-ai/sdk`, which is not installed.
-- CI now enforces "no runtime dependencies". No upgrades were made.
+- At the time of the audit, `npm audit` failed with **ENOLOCK** because there was no lockfile.
+- **Now:** `package-lock.json` is committed (`aaf6db9`). CI runs `npm audit --audit-level=high`, which reports 0 vulnerabilities, and checks that the lockfile is current.
+- The only declared package is the optional `@anthropic-ai/sdk`. It is not installed unless the image is built with `INSTALL_AI_SDK`.
+- CI enforces "no runtime dependencies". No upgrades were made.
 
 ## Remaining risk for a controlled pilot
 
