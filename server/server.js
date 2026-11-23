@@ -68,17 +68,28 @@ if (PUBLIC && !process.env.DRD_SESSION_SECRET) {
   process.exit(1);
 }
 
-function signSession(expires) {
-  const mac = crypto.createHmac("sha256", SESSION_SECRET).update(String(expires)).digest("hex");
-  return expires + "." + mac;
+if (PUBLIC && ADMIN_PASSWORD.length < 12) {
+  console.warn("WARNING: DRD_ADMIN_PASSWORD is shorter than 12 characters. It is the only thing");
+  console.warn("         protecting a public deployment; use a long random value.");
+}
+
+/* A session cookie is "<expires>.<issued>.<mac>". `issued` lets logout revoke
+ * every cookie minted before it (organizations.sessions_valid_after), which a
+ * cookie signed over its expiry alone could not support. */
+function signSession(expires, issued) {
+  const payload = expires + "." + issued;
+  return payload + "." + crypto.createHmac("sha256", SESSION_SECRET).update(payload).digest("hex");
 }
 function verifySession(raw) {
-  if (!raw || raw.indexOf(".") < 0) return false;
-  const [exp, mac] = raw.split(".");
-  if (!/^\d+$/.test(exp) || +exp < Date.now()) return false;
-  const expect = crypto.createHmac("sha256", SESSION_SECRET).update(exp).digest("hex");
-  const a = Buffer.from(mac || "", "utf8"), b = Buffer.from(expect, "utf8");
-  return a.length === b.length && crypto.timingSafeEqual(a, b);
+  if (!raw) return null;
+  const parts = raw.split(".");
+  if (parts.length !== 3) return null;
+  const [exp, issued, mac] = parts;
+  if (!/^\d+$/.test(exp) || !/^\d+$/.test(issued) || +exp < Date.now()) return null;
+  const expect = crypto.createHmac("sha256", SESSION_SECRET).update(exp + "." + issued).digest("hex");
+  const a = Buffer.from(mac, "utf8"), b = Buffer.from(expect, "utf8");
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+  return { expires: +exp, issued: +issued };
 }
 function readCookie(req, name) {
   const raw = req.headers.cookie || "";
@@ -100,6 +111,49 @@ function passwordMatches(given) {
 }
 const RATE = { windowMs: 60000, max: 300 };
 const buckets = new Map();
+// Bodies are buffered in memory, and public routes accept them before any
+// authentication, so an unbounded body is a one-request way to exhaust RAM.
+const MAX_BODY_BYTES = Math.max(1024, +process.env.DRD_MAX_BODY_BYTES || 10 * 1024 * 1024);
+const LOGIN_LIMIT = { windowMs: 15 * 60 * 1000, maxFailures: 10 };
+const loginFailures = new Map();
+
+/* The header a trusted reverse proxy uses to pass the real client address
+ * (x-real-ip for Caddy, cf-connecting-ip for cloudflared, fly-client-ip for
+ * Fly). Opt-in: trusting a header the proxy does not overwrite would let any
+ * client choose its own address and step around per-address limits. */
+const CLIENT_IP_HEADER = (process.env.DRD_CLIENT_IP_HEADER || "").trim().toLowerCase();
+function clientIp(req) {
+  if (CLIENT_IP_HEADER) {
+    const v = String(req.headers[CLIENT_IP_HEADER] || "").split(",")[0].trim();
+    if (v) return v;
+  }
+  return (req.socket && req.socket.remoteAddress) || "unknown";
+}
+function pruneWindowed(map, windowMs) {
+  if (map.size < 10000) return;
+  const now = Date.now();
+  for (const [k, v] of map) if (now - v.start > windowMs) map.delete(k);
+}
+
+/* The passwordless fallback must only answer requests addressed to the
+ * loopback name. A DNS-rebinding page reaches 127.0.0.1 with its own
+ * hostname in Host, and would otherwise be able to read every response. */
+function isLoopbackHost(host) {
+  const h = String(host || "").toLowerCase().replace(/:\d+$/, "");
+  return h === "localhost" || h === "[::1]" || /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(h);
+}
+/* Browsers attach Origin to every cross-origin POST, including the "simple"
+ * text/plain requests that skip a CORS preflight. Non-browser clients send
+ * neither Origin nor Sec-Fetch-Site and are not a CSRF vector. */
+function sameOrigin(req) {
+  const origin = req.headers.origin;
+  const host = String(req.headers.host || "").toLowerCase();
+  if (origin !== undefined) {
+    try { return new URL(origin).host.toLowerCase() === host; } catch (e) { return false; }
+  }
+  const site = req.headers["sec-fetch-site"];
+  return !site || site === "same-origin" || site === "none";
+}
 
 function create(opts) {
   opts = opts || {};
@@ -137,7 +191,7 @@ function create(opts) {
   function isSuppressed(orgId, email) {
     if (!email) return false;
     const domain = String(email).split("@")[1] || "";
-    const row = db.prepare("SELECT id FROM suppressions WHERE org_id=? AND (value=? OR value=?)").get(orgId, email, domain);
+    const row = db.prepare("SELECT id FROM suppressions WHERE org_id=? AND lower(trim(value)) IN (lower(?), lower(?))").get(orgId, email, domain);
     return !!row;
   }
   const EVENTS = ["lead.hot", "lead.replied", "meeting.booked", "campaign.started",
@@ -156,19 +210,44 @@ function create(opts) {
   const routes = [];
   const R = (method, pattern, handler, publicRoute) => routes.push({ method, pattern, handler, publicRoute });
 
+  const primaryOrg = () => db.prepare("SELECT * FROM organizations ORDER BY created_at LIMIT 1").get();
+
   R("POST", /^\/v1\/auth\/login$/, (ctx) => {
     if (!ADMIN_PASSWORD) return { status: 503, body: { error: "login_disabled", message: "No admin password configured on this server." } };
-    if (!passwordMatches(ctx.body && ctx.body.password))
+    const ip = clientIp(ctx.req), now = Date.now();
+    pruneWindowed(loginFailures, LOGIN_LIMIT.windowMs);
+    let f = loginFailures.get(ip);
+    if (f && now - f.start > LOGIN_LIMIT.windowMs) { loginFailures.delete(ip); f = null; }
+    if (f && f.n >= LOGIN_LIMIT.maxFailures) {
+      const wait = LOGIN_LIMIT.windowMs - (now - f.start);
+      return { status: 429, body: { error: "too_many_attempts", retry_after_ms: wait },
+        headers: { "retry-after": String(Math.ceil(wait / 1000)) } };
+    }
+    if (!passwordMatches(ctx.body && ctx.body.password)) {
+      if (!f) { f = { start: now, n: 0 }; loginFailures.set(ip, f); }
+      f.n++;
       return { status: 401, body: { error: "invalid_password" } };
-    const expires = Date.now() + SESSION_TTL_MS;
+    }
+    loginFailures.delete(ip);
+    const org = primaryOrg();
+    const issued = Math.max(now, ((org && org.sessions_valid_after) || 0) + 1);
+    const expires = now + SESSION_TTL_MS;
     const flags = ["HttpOnly", "Path=/", "SameSite=Lax", "Max-Age=" + Math.floor(SESSION_TTL_MS / 1000)];
     if (isSecureReq(ctx.req) || PUBLIC) flags.push("Secure");
     return { status: 200, body: { ok: true, expires },
-      headers: { "set-cookie": COOKIE + "=" + encodeURIComponent(signSession(expires)) + "; " + flags.join("; ") } };
+      headers: { "set-cookie": COOKIE + "=" + encodeURIComponent(signSession(expires, issued)) + "; " + flags.join("; ") } };
   }, true);
 
-  R("POST", /^\/v1\/auth\/logout$/, () => ({ status: 200, body: { ok: true },
-    headers: { "set-cookie": COOKIE + "=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0" } }), true);
+  // There is one admin login, so logout ends every browser session, not just
+  // this one. Only a same-origin request holding a valid session may do it.
+  R("POST", /^\/v1\/auth\/logout$/, (ctx) => {
+    if (verifySession(readCookie(ctx.req, COOKIE)) && sameOrigin(ctx.req)) {
+      const org = primaryOrg();
+      if (org) db.prepare("UPDATE organizations SET sessions_valid_after=? WHERE id=?").run(Date.now(), org.id);
+    }
+    return { status: 200, body: { ok: true },
+      headers: { "set-cookie": COOKIE + "=; HttpOnly; Path=/; SameSite=Lax; Max-Age=0" } };
+  }, true);
 
   R("GET", /^\/v1\/auth\/me$/, (ctx) => ({ status: 200, body: {
     authenticated: !!ctx.org, login_required: !!ADMIN_PASSWORD } }), true);
@@ -650,20 +729,39 @@ function create(opts) {
     data: db.prepare("SELECT * FROM suppressions WHERE org_id=? ORDER BY created_at DESC").all(ctx.org.id) } }));
 
   R("POST", /^\/v1\/suppressions$/, (ctx) => {
-    if (!ctx.body.value) return { status: 400, body: { error: "missing_value" } };
+    const raw = ctx.body.value;
+    if (typeof raw !== "string" || !raw.trim()) return { status: 400, body: { error: "missing_value" } };
+    // Stored lowercased and trimmed so the value matches however the address
+    // was typed; "@acme.com" means the domain, not a person.
+    let value = raw.trim().toLowerCase();
+    const person = value.includes("@") && !value.startsWith("@");
+    if (!person) value = value.replace(/^@+/, "");
+    const valid = person
+      ? /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)
+      : /^(?=.{1,253}$)([a-z0-9-]+\.)+[a-z0-9-]{2,}$/.test(value);
+    if (!valid) return { status: 400, body: { error: "invalid_value",
+      message: "Send an email address or a domain such as example.com." } };
     const sid = id("sup");
     try {
       db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
-        .run(sid, ctx.org.id, ctx.body.value.includes("@") ? "Person" : "Domain", ctx.body.value,
-          ctx.body.reason || "Manual entry", ctx.body.scope || "Global", Date.now());
+        .run(sid, ctx.org.id, person ? "Person" : "Domain", value,
+          typeof ctx.body.reason === "string" && ctx.body.reason.trim() ? ctx.body.reason.trim().slice(0, 200) : "Manual entry",
+          "Global", Date.now());
     } catch (e) { return { status: 409, body: { error: "already_suppressed" } }; }
-    audit(ctx.org.id, ctx.actor, "suppression.added", ctx.body.value);
-    return { status: 201, body: { id: sid, value: ctx.body.value } };
+    audit(ctx.org.id, ctx.actor, "suppression.added", value);
+    return { status: 201, body: { id: sid, value } };
   });
+
+  // Withdrawals made by the recipient. Deleting one would make a person who
+  // opted out mailable again on the operator's say-so, which CASL forbids.
+  const RECIPIENT_OPT_OUTS = new Set(["Unsubscribed", "Spam complaint", "Opt-out requested in a reply",
+    "Unsubscribe request", "Explicit negative reply"]);
 
   R("DELETE", /^\/v1\/suppressions\/([\w-]+)$/, (ctx, m) => {
     const r = db.prepare("SELECT * FROM suppressions WHERE id=? AND org_id=?").get(m[1], ctx.org.id);
     if (!r) return { status: 404, body: { error: "suppression_not_found" } };
+    if (RECIPIENT_OPT_OUTS.has(r.reason)) return { status: 409, body: { error: "recipient_opt_out",
+      message: "This suppression records the recipient's own opt-out and cannot be removed here." } };
     db.prepare("DELETE FROM suppressions WHERE id=?").run(m[1]);
     audit(ctx.org.id, ctx.actor, "suppression.removed", r.value);
     return { status: 200, body: { deleted: m[1] } };
@@ -753,16 +851,42 @@ function create(opts) {
     data: db.prepare("SELECT id,address,display_name,provider,daily_cap,min_gap_seconds,timezone,status,pause_reason,created_at FROM mailboxes WHERE org_id=? ORDER BY created_at").all(ctx.org.id)
       .map((mb) => Object.assign(mb, { sent_today: sending.countSentToday(db, mb.id), rates: sending.rates(db, mb.id) })) } }));
 
+  // Google Workspace's own per-user ceiling; anything above it is a typo or an
+  // attempt to bypass the cap.
+  const MAX_DAILY_CAP = 2000;
+
   R("POST", /^\/v1\/mailboxes$/, (ctx) => {
     const b = ctx.body || {};
     if (!b.address) return { status: 400, body: { error: "missing_address" } };
+    if (typeof b.address !== "string" || !/^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(b.address.trim()))
+      return { status: 400, body: { error: "invalid_address" } };
+    // `??`-style defaults: 0 is a legitimate minimum gap and must not become 180.
+    const num = (v, d) => (v === undefined || v === null || v === "" ? d : Number(v));
+    const cap = num(b.daily_cap, 20), gap = num(b.min_gap_seconds, 180);
+    if (!Number.isInteger(cap) || cap < 1 || cap > MAX_DAILY_CAP)
+      return { status: 400, body: { error: "invalid_daily_cap", message: "daily_cap must be an integer from 1 to " + MAX_DAILY_CAP + "." } };
+    if (!Number.isInteger(gap) || gap < 0 || gap > 86400)
+      return { status: 400, body: { error: "invalid_min_gap_seconds", message: "min_gap_seconds must be an integer from 0 to 86400." } };
+    const status = b.status === undefined ? "Disabled" : b.status;
+    if (status !== "Active" && status !== "Disabled")
+      return { status: 400, body: { error: "invalid_status", message: "status must be Active or Disabled." } };
+    // Arming verified the mailboxes that existed at the time. A mailbox added
+    // live afterwards would send from a domain nobody checked.
+    if (status === "Active" && ctx.org.send_armed)
+      return { status: 409, body: { error: "disarm_first",
+        message: "Sending is armed. Disarm, add the mailbox, then re-arm so the readiness checks cover it." } };
+    const provider = b.provider || "dryrun";
+    if (!sending.transports[provider] && provider !== "gmail-send" && provider !== "gmail-draft")
+      return { status: 400, body: { error: "invalid_provider" } };
+    const timezone = b.timezone || "UTC";
+    try { new Intl.DateTimeFormat("en-US", { timeZone: timezone }); }
+    catch (e) { return { status: 400, body: { error: "invalid_timezone" } }; }
     const mid = id("mb");
     try {
       db.prepare("INSERT INTO mailboxes (id,org_id,address,display_name,provider,credential_env,daily_cap,min_gap_seconds,timezone,status,created_at)" +
         " VALUES (?,?,?,?,?,?,?,?,?,?,?)")
-        .run(mid, ctx.org.id, b.address, b.display_name || null, b.provider || "dryrun",
-          b.credential_env || null, b.daily_cap || 20, b.min_gap_seconds || 180,
-          b.timezone || "UTC", b.status || "Disabled", Date.now());
+        .run(mid, ctx.org.id, b.address.trim(), b.display_name || null, provider,
+          b.credential_env || null, cap, gap, timezone, status, Date.now());
     } catch (e) { return { status: 409, body: { error: "mailbox_exists" } }; }
     audit(ctx.org.id, ctx.actor, "mailbox.added", b.address);
     return { status: 201, body: { id: mid } };
@@ -1269,24 +1393,35 @@ function create(opts) {
     let org = null, actor = "api", rateKey = null;
     const authHeader = req.headers.authorization || "";
     const bearer = authHeader.startsWith("Bearer ") ? authHeader.slice(7) : null;
+    const session = bearer ? null : verifySession(readCookie(req, COOKIE));
 
     if (bearer) {
       const key = db.prepare("SELECT * FROM api_keys WHERE token_hash=? AND revoked=0").get(hashToken(bearer));
       if (!key) return send(401, { error: "invalid_token" });
+      // Contacts, companies and several other tables carry no org_id, and the
+      // browser session always resolves to the first organization. This server
+      // is therefore single-tenant; a key for any other org would see and
+      // change the primary org's records, so it is refused outright.
+      const primary = primaryOrg();
+      if (!primary || key.org_id !== primary.id)
+        return send(403, { error: "org_not_supported", message: "This server serves a single organization." });
       db.prepare("UPDATE api_keys SET last_used_at=? WHERE id=?").run(Date.now(), key.id);
-      org = db.prepare("SELECT * FROM organizations WHERE id=?").get(key.org_id);
+      org = primary;
       actor = key.name; rateKey = key.id;
-    } else if (verifySession(readCookie(req, COOKIE))) {
-      org = db.prepare("SELECT * FROM organizations ORDER BY created_at LIMIT 1").get();
-      actor = "browser"; rateKey = "session";
-    } else if (!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)) {
+    } else if (session) {
+      const primary = primaryOrg();
+      if (primary && session.issued > (primary.sessions_valid_after || 0)) {
+        org = primary; actor = "browser"; rateKey = "session";
+      }
+    } else if (!ADMIN_PASSWORD && !PUBLIC && isLoopback(req) && isLoopbackHost(req.headers.host) && sameOrigin(req)) {
       // Local development with no password set: treat the browser as the
       // owner. LOOPBACK ONLY. Without the address check this granted full
       // owner access, unauthenticated, to anything that could reach the port
       // — and the listener defaults to every interface, so that was the whole
       // local network, with the power to read the contact graph, change
-      // suppressions and arm sending.
-      org = db.prepare("SELECT * FROM organizations ORDER BY created_at LIMIT 1").get();
+      // suppressions and arm sending. The Host and Origin checks stop any web
+      // page the operator visits from doing the same through their browser.
+      org = primaryOrg();
       actor = "local"; rateKey = "local";
     }
 
@@ -1295,21 +1430,44 @@ function create(opts) {
         message: "Sign in, or send Authorization: Bearer <api key>." });
     }
 
-    if (rateKey) {
+    // SameSite=Lax is the only other CSRF barrier for cookie sessions, and it
+    // does not cover same-site subdomains or older browsers.
+    if (!route.publicRoute && actor === "browser" && req.method !== "GET" && req.method !== "HEAD" && !sameOrigin(req)) {
+      return send(403, { error: "cross_origin_refused" });
+    }
+
+    // Public routes are limited per client address, so unsubscribe or login
+    // traffic can never use up the operator's allowance.
+    const bucketKey = route.publicRoute ? "ip:" + clientIp(req) : rateKey;
+    if (bucketKey) {
       const now = Date.now();
-      const b = buckets.get(rateKey) || { start: now, n: 0 };
+      pruneWindowed(buckets, RATE.windowMs);
+      const b = buckets.get(bucketKey) || { start: now, n: 0 };
       if (now - b.start > RATE.windowMs) { b.start = now; b.n = 0; }
-      b.n++; buckets.set(rateKey, b);
+      b.n++; buckets.set(bucketKey, b);
       if (b.n > RATE.max) return send(429, { error: "rate_limited", retry_after_ms: RATE.windowMs - (now - b.start) });
     }
 
     // body
     let body = {};
     if (req.method === "POST" || req.method === "PATCH" || req.method === "PUT") {
+      const tooLarge = () => send(413, { error: "payload_too_large", max_bytes: MAX_BODY_BYTES }, { connection: "close" });
+      if (+req.headers["content-length"] > MAX_BODY_BYTES) return tooLarge();
       const chunks = [];
-      for await (const c of req) chunks.push(c);
+      let size = 0;
+      for await (const c of req) {
+        size += c.length;
+        if (size > MAX_BODY_BYTES) { tooLarge(); req.destroy(); return; }
+        chunks.push(c);
+      }
       const raw = Buffer.concat(chunks).toString("utf8");
-      if (raw) { body = parseJSON(raw, null); if (body === null) return send(400, { error: "invalid_json" }); }
+      if (raw) {
+        const INVALID = {};
+        body = parseJSON(raw, INVALID);
+        if (body === INVALID || body === null) return send(400, { error: "invalid_json" });
+        if (typeof body !== "object" || Array.isArray(body))
+          return send(400, { error: "invalid_body", message: "The request body must be a JSON object." });
+      }
     }
 
     try {
@@ -1319,7 +1477,7 @@ function create(opts) {
       else send(out.status, out.body, out.headers);
     } catch (e) {
       log("ERROR", u.pathname, e.message);
-      send(500, { error: "internal_error", message: e.message });
+      send(500, { error: "internal_error" });
     }
   });
 

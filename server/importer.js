@@ -190,7 +190,7 @@ async function importCsv(db, orgId, text, opts) {
 
     // Already suppressed anywhere in the org — do not re-add.
     const sup = db
-      .prepare("SELECT value,type FROM suppressions WHERE org_id=? AND (value=? OR (type='Domain' AND ?=? AND ? LIKE '%@'||value)) LIMIT 1")
+      .prepare("SELECT value,type FROM suppressions WHERE org_id=? AND (lower(trim(value))=lower(?) OR (type='Domain' AND ?=? AND lower(?) LIKE '%@'||lower(trim(value)))) LIMIT 1")
       .get(orgId, email, 1, 1, email);
     if (sup) { reject("suppressed", sup.type + ": " + sup.value); continue; }
 

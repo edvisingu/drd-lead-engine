@@ -672,6 +672,45 @@ function mkMailbox(db, orgId, over) {
         .skip_reason === "suppressed");
   }
 
+  // ============== 19b. an asynchronous transport is awaited, and caps hold
+  section("Async transport — awaited, recorded, and capped while in flight");
+  {
+    const orgId = freshOrg(db, { armed: true });
+    let delivered = 0;
+    sending.registerTransport("faux-async", {
+      send: () => new Promise((r) => setTimeout(() => { delivered++; r({ ok: true, id: "m" + delivered, threadId: "t" + delivered }); }, 20)),
+    });
+    const mb = mkMailbox(db, orgId, { provider: "faux-async", daily_cap: 2, min_gap_seconds: 0 });
+    const co = mkCompany(db, "import");
+    const pending = [];
+    for (let i = 0; i < 5; i++) {
+      const c = mkContact(db, co, "import", "as" + i + "@asyncco.example");
+      grantConsent(db, orgId, c, "express");
+      // Fired back-to-back without awaiting: all five are decided while the
+      // first two are still in flight.
+      pending.push(sending.send(db, orgId, { contactId: c, subject: "s", body: "b" }));
+    }
+    const out = await Promise.all(pending);
+    ok("only the cap's worth reached the transport", delivered === 2, "delivered=" + delivered);
+    ok("delivered sends are recorded SENT, not FAILED",
+      out.filter((r) => r.state === "SENT").length === 2, out.map((r) => r.state).join(","));
+    ok("the rest are skipped for the cap while the first sends were in flight",
+      out.filter((r) => r.skip_reason === "all_mailboxes_at_cap").length === 3, out.map((r) => r.skip_reason).join(","));
+    ok("the provider thread id is stored for reply matching",
+      !!db.prepare("SELECT provider_thread_id t FROM sends WHERE mailbox_id=? AND state='SENT'").get(mb).t);
+    ok("countSentToday sees the async sends", sending.countSentToday(db, mb) === 2,
+      "count=" + sending.countSentToday(db, mb));
+
+    sending.registerTransport("faux-reject", { send: () => Promise.reject(new Error("network down")) });
+    const org2 = freshOrg(db, { armed: true });
+    mkMailbox(db, org2, { provider: "faux-reject", min_gap_seconds: 0 });
+    const c2 = mkContact(db, mkCompany(db, "import"), "import", "rej@asyncco.example");
+    grantConsent(db, org2, c2, "express");
+    const rej = await sending.send(db, org2, { contactId: c2, subject: "s", body: "b" });
+    ok("a rejected transport is recorded FAILED with its error",
+      rej.state === "FAILED" && rej.error === "network down", JSON.stringify(rej));
+  }
+
   // ============================ 20. purge removes demo data (runs LAST:
   // this section closes the database to exercise the standalone CLI path)
   section("Purge — demo data can be removed completely");

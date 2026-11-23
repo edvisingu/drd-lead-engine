@@ -100,16 +100,19 @@ function countSentToday(db, mailboxId, now) {
   } catch (e) {
     dayStart = at - (at % DAY);
   }
-  // Only SENT counts against a cap. DRAFTED does not: a draft consumes no
-  // sending reputation and reaches nobody until a human sends it.
+  // SENT counts against a cap, and so does QUEUED: that is a send handed to
+  // an asynchronous transport and not yet settled. Leaving it out would let
+  // concurrent jobs all see free headroom while earlier sends are in flight.
+  // DRAFTED does not count: a draft consumes no sending reputation and
+  // reaches nobody until a human sends it.
   return db
-    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state='SENT' AND attempted_at >= ?")
+    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED') AND attempted_at >= ?")
     .get(mailboxId, dayStart).n;
 }
 
 function lastSendAt(db, mailboxId) {
   const r = db
-    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state='SENT'")
+    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED')")
     .get(mailboxId);
   return (r && r.t) || 0;
 }
@@ -337,7 +340,8 @@ function canSend(db, orgId, contactId, campaignId, now, brandId) {
 }
 
 /* Record and (if allowed) perform one send. ALWAYS writes a row: a skip is
- * data, not an absence. Returns the sends row. */
+ * data, not an absence. Returns the sends row, or a Promise of it when the
+ * mailbox's transport is asynchronous (the Gmail transports are). */
 function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }, opts) {
   const at = (opts && opts.now) || Date.now();
   const sid = id("sn");
@@ -378,6 +382,29 @@ function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }
     dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
 
   const contact = db.prepare("SELECT email,name FROM contacts WHERE id=?").get(contactId);
+
+  const finish = (res) => {
+    if (res && res.ok) {
+      // A draft is NOT a delivery. It is recorded as DRAFTED so no dashboard,
+      // rate calculation or cap counts it as mail that went out: a drafted
+      // message that is never opened has reached nobody.
+      const drafted = res.draft === true;
+      const state = drafted ? "DRAFTED" : "SENT";
+      // Store both identifiers now: replies.js matches an incoming reply on the
+      // thread id first and the Message-ID second, and neither can be recovered
+      // after the fact.
+      db.prepare("UPDATE sends SET state=?, provider_message_id=?, provider_thread_id=?, rfc_message_id=?, settled_at=? WHERE id=?")
+        .run(state, res.id || null, res.threadId || null, res.rfcMessageId || null, Date.now(), sid);
+      if (!drafted) enforceHealth(db, orgId, mb.id, at);
+      return { id: sid, state, dryRun, drafted, mailbox: mb.address, messageId: res.id,
+        threadId: res.threadId };
+    }
+    db.prepare("UPDATE sends SET state='FAILED', error=?, settled_at=? WHERE id=?")
+      .run((res && res.error) || "unknown", Date.now(), sid);
+    raise(db, orgId, "send_failed", "warn", mb.address, "Send failed: " + ((res && res.error) || "unknown"));
+    return { id: sid, state: "FAILED", error: (res && res.error) || "unknown" };
+  };
+
   let res;
   try {
     res = transport.send({
@@ -389,26 +416,14 @@ function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }
   } catch (e) {
     res = { ok: false, error: e.message };
   }
-
-  if (res && res.ok) {
-    // A draft is NOT a delivery. It is recorded as DRAFTED so no dashboard,
-    // rate calculation or cap counts it as mail that went out: a drafted
-    // message that is never opened has reached nobody.
-    const drafted = res.draft === true;
-    const state = drafted ? "DRAFTED" : "SENT";
-    // Store both identifiers now: replies.js matches an incoming reply on the
-    // thread id first and the Message-ID second, and neither can be recovered
-    // after the fact.
-    db.prepare("UPDATE sends SET state=?, provider_message_id=?, provider_thread_id=?, rfc_message_id=?, settled_at=? WHERE id=?")
-      .run(state, res.id || null, res.threadId || null, res.rfcMessageId || null, Date.now(), sid);
-    if (!drafted) enforceHealth(db, orgId, mb.id, at);
-    return { id: sid, state, dryRun, drafted, mailbox: mb.address, messageId: res.id,
-      threadId: res.threadId };
+  // An asynchronous transport must be awaited. Reading its pending Promise as
+  // the result recorded every real delivery as FAILED, so caps, gaps, health
+  // pauses and reply matching all saw nothing sent. The row stays QUEUED, and
+  // counted against the cap, until the transport settles.
+  if (res && typeof res.then === "function") {
+    return res.then(finish, (e) => finish({ ok: false, error: (e && e.message) || String(e) }));
   }
-  db.prepare("UPDATE sends SET state='FAILED', error=?, settled_at=? WHERE id=?")
-    .run((res && res.error) || "unknown", Date.now(), sid);
-  raise(db, orgId, "send_failed", "warn", mb.address, "Send failed: " + ((res && res.error) || "unknown"));
-  return { id: sid, state: "FAILED", error: (res && res.error) || "unknown" };
+  return finish(res);
 }
 
 /* Record a bounce or complaint reported by the transport/provider. */

@@ -393,6 +393,38 @@ section("Status reporting answers 'where is everybody'");
   ok("skip reasons are listed", Array.isArray(st.skipReasons));
 }
 
+section("An asynchronous transport is awaited before the lead advances");
+{
+  sending.registerTransport("seq-async-ok", { send: () => Promise.resolve({ ok: true, id: "g1", threadId: "th1" }) });
+  sending.registerTransport("seq-async-fail", { send: () => Promise.reject(new Error("gmail 503")) });
+  try {
+    db.prepare("UPDATE mailboxes SET provider='seq-async-ok' WHERE id='mb_1'").run();
+    const cid = mkCampaign(SEQ2);
+    const ct = mkContact("async@asyncclub.example", "Ada Async");
+    db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
+      .run(id("cl"), cid, ct, Date.now());
+    const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+    ok("an async delivery is reported as sent", res.decision === "sent", JSON.stringify(res));
+    ok("and recorded SENT with its thread id",
+      db.prepare("SELECT state, provider_thread_id t FROM sends WHERE id=?").get(res.sendId).t === "th1");
+
+    db.prepare("UPDATE mailboxes SET provider='seq-async-fail' WHERE id='mb_1'").run();
+    const cid2 = mkCampaign(SEQ2);
+    const ct2 = mkContact("fail@asyncclub.example", "Fay Fail");
+    db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
+      .run(id("cl"), cid2, ct2, Date.now());
+    const bad = await seqs.runStep(db, ORG, { campaignId: cid2, contactId: ct2, step: 1 });
+    ok("a failed send is reported as failed", bad.decision === "failed", JSON.stringify(bad));
+    const lead = db.prepare("SELECT status, step, exit_reason FROM campaign_leads WHERE campaign_id=?").get(cid2);
+    ok("a failed send does not advance the lead", lead.step === 0 && lead.status === "Blocked" &&
+      lead.exit_reason === "send_failed", JSON.stringify(lead));
+    ok("no follow-up step is scheduled after a failure",
+      !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct2 + "%"));
+  } finally {
+    db.prepare("UPDATE mailboxes SET provider='dryrun' WHERE id='mb_1'").run();
+  }
+}
+
   console.log("\n" + "=".repeat(62));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");

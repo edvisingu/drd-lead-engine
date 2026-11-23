@@ -71,6 +71,8 @@ if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<ENVEOF
 DRD_ADMIN_PASSWORD=$NEW_PASSWORD
 DRD_SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+# Cloudflare sets CF-Connecting-IP to the real client address.
+DRD_CLIENT_IP_HEADER=cf-connecting-ip
 # Uncomment for live Claude calls instead of the deterministic engine:
 # ANTHROPIC_API_KEY=sk-ant-...
 ENVEOF

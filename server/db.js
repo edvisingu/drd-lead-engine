@@ -317,6 +317,9 @@ const ADDED_COLUMNS = [
   ["organizations", "mailing_address", "TEXT"],
   ["organizations", "contact_email", "TEXT"],
   ["organizations", "contact_phone", "TEXT"],
+  // Browser session cookies issued at or before this instant are void, which
+  // is how logout ends a session that is otherwise a stateless signed token.
+  ["organizations", "sessions_valid_after", "INTEGER NOT NULL DEFAULT 0"],
   // Job runner: durable scheduling, leases, retries, idempotency.
   ["jobs", "run_at", "INTEGER NOT NULL DEFAULT 0"],
   ["jobs", "lease_until", "INTEGER"],

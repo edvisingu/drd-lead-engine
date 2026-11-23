@@ -416,6 +416,99 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     }
   }
 
+  // ------------------------------------------- hardening (security review)
+  section("Hardening: CSRF, sessions, limits, validation");
+  {
+    const post = (p, body, headers) => fetch(BASE + p, { method: "POST",
+      headers: Object.assign({ "content-type": "application/json" }, headers || {}), body });
+
+    const cross = await post("/v1/suppressions", '{"value":"csrf@probe.example"}',
+      { cookie, origin: "https://evil.example", "content-type": "text/plain" });
+    eq("cross-origin cookie POST -> 403", cross.status, 403);
+    const same = await post("/v1/suppressions", '{"value":"  Same.Origin@Probe.Example "}',
+      { cookie, origin: BASE });
+    eq("same-origin cookie POST -> 201", same.status, 201);
+    eq("suppression value is trimmed and lowercased", (await same.json()).value, "same.origin@probe.example");
+    eq("leading @ is stored as a domain",
+      (await api("POST", "/v1/suppressions", { value: "@AtDomain.example" })).body.value, "atdomain.example");
+    eq("non-string suppression value -> 400", (await api("POST", "/v1/suppressions", { value: 42 })).status, 400);
+
+    // A recipient's own opt-out cannot be deleted by the operator.
+    const optOut = (await api("GET", "/v1/suppressions")).body.data.find((s) => s.reason === "Unsubscribe request");
+    ok("an inbound opt-out suppression exists to test", !!optOut);
+    if (optOut) eq("deleting a recipient opt-out -> 409",
+      (await api("DELETE", "/v1/suppressions/" + optOut.id)).status, 409);
+
+    eq("mailbox daily_cap above 2000 -> 400",
+      (await api("POST", "/v1/mailboxes", { address: "big@sender.example", daily_cap: 1000000 })).status, 400);
+    eq("negative daily_cap -> 400",
+      (await api("POST", "/v1/mailboxes", { address: "neg@sender.example", daily_cap: -5 })).status, 400);
+    eq("unknown provider -> 400",
+      (await api("POST", "/v1/mailboxes", { address: "p@sender.example", provider: "smtp-anywhere" })).status, 400);
+    eq("min_gap_seconds 0 is accepted",
+      (await api("POST", "/v1/mailboxes", { address: "gap0@sender.example", min_gap_seconds: 0 })).status, 201);
+    const mbs = (await api("GET", "/v1/mailboxes")).body.data;
+    eq("min_gap_seconds 0 is stored as 0, not 180",
+      (mbs.find((m) => m.address === "gap0@sender.example") || {}).min_gap_seconds, 0);
+
+    eq("non-object JSON body -> 400", (await post("/v1/suppressions", '"text"', { authorization: "Bearer " + TOKEN })).status, 400);
+    // The server answers 413 and closes the connection without reading the
+    // upload, so a client still sending may see a reset rather than the reply.
+    const bigStatus = await post("/v1/auth/login", JSON.stringify({ password: "x".repeat(11 * 1024 * 1024) }))
+      .then((r) => r.status, () => "reset");
+    ok("oversized body is refused before authentication", bigStatus === 413 || bigStatus === "reset", String(bigStatus));
+    eq("the server is still healthy afterwards", (await api("GET", "/v1/health", null, null)).status, 200);
+    const declared = await new Promise((resolve) => {
+      const u = new URL(BASE);
+      const sock = require("net").connect(+u.port, u.hostname, () =>
+        sock.write("POST /v1/auth/login HTTP/1.1\r\nHost: " + u.host + "\r\nContent-Type: application/json\r\n" +
+          "Content-Length: 999999999\r\n\r\n"));
+      let buf = "";
+      sock.on("data", (d) => { buf += d; });
+      sock.on("close", () => resolve(buf.split("\r\n")[0]));
+      sock.setTimeout(5000, () => sock.destroy());
+    });
+    ok("a declared oversized body gets 413 without being read", /^HTTP\/1\.1 413/.test(declared), declared);
+
+    // Logout revokes the cookie server-side, not just in the browser.
+    const login2 = await post("/v1/auth/login", JSON.stringify({ password: "test-password-123" }));
+    const cookie2 = (login2.headers.get("set-cookie") || "").split(";")[0];
+    eq("fresh session works", (await fetch(BASE + "/v1/org", { headers: { cookie: cookie2 } })).status, 200);
+    await post("/v1/auth/logout", "", { cookie: cookie2, origin: BASE });
+    eq("the cookie is rejected after logout", (await fetch(BASE + "/v1/org", { headers: { cookie: cookie2 } })).status, 401);
+
+    // Runs last: it locks this address out of login for the rest of the run.
+    const codes = [];
+    for (let i = 0; i < 11; i++) codes.push((await post("/v1/auth/login", JSON.stringify({ password: "wrong" + i }))).status);
+    eq("10 wrong passwords then 429", codes.slice(0, 10).every((c) => c === 401) && codes[10], 429);
+    eq("even the right password is refused while locked out",
+      (await post("/v1/auth/login", JSON.stringify({ password: "test-password-123" }))).status, 429);
+
+    // The passwordless loopback fallback needs a server with no password, so
+    // it runs in a child process.
+    const child = require("child_process").spawnSync(process.execPath, ["--no-warnings", "-e", `
+      const os=require("os"),fs=require("fs"),p=require("path");
+      const db=p.join(fs.mkdtempSync(p.join(os.tmpdir(),"drd-lb-")),"l.db");
+      require(${JSON.stringify(__dirname + "/seed.js")}).seed(db,{force:true});
+      const srv=require(${JSON.stringify(__dirname + "/server.js")}).create({dbFile:db,quiet:true});
+      srv.listen(0,"127.0.0.1",async()=>{
+        const port=srv.address().port, b="http://127.0.0.1:"+port, out={};
+        out.local=(await fetch(b+"/v1/org")).status;
+        out.csrf=(await fetch(b+"/v1/suppressions",{method:"POST",headers:{"content-type":"text/plain",origin:"https://evil.example"},body:'{"value":"x@csrf.example"}'})).status;
+        out.rebind=await new Promise(r=>require("http").get({host:"127.0.0.1",port,path:"/v1/org",headers:{host:"attacker.example:"+port}},x=>{x.resume();r(x.statusCode)}));
+        let pub=0; for(let i=0;i<301;i++) pub=(await fetch(b+"/u/guess"+i,{method:"POST"})).status;
+        out.publicLimited=pub; out.operatorAfter=(await fetch(b+"/v1/org")).status;
+        console.log(JSON.stringify(out)); srv.close(()=>process.exit(0));
+      });`], { env: Object.assign({}, process.env, { DRD_ADMIN_PASSWORD: "", DRD_SESSION_SECRET: "" }), encoding: "utf8", timeout: 60000 });
+    let lb = {};
+    try { lb = JSON.parse(child.stdout.trim().split("\n").pop()); } catch (e) {}
+    eq("loopback fallback still serves the local operator", lb.local, 200);
+    eq("cross-origin page cannot use the loopback fallback", lb.csrf, 401);
+    eq("a rebound Host cannot use the loopback fallback", lb.rebind, 401);
+    eq("public route traffic is rate limited per address", lb.publicLimited, 429);
+    eq("public traffic does not use up the operator's allowance", lb.operatorAfter, 200);
+  }
+
   console.log(`\n\x1b[1m${pass} passed, ${fail} failed\x1b[0m`);
   if (failures.length) { console.log("\nFailures:"); failures.forEach((f) => console.log(" - " + f)); }
   server.close();

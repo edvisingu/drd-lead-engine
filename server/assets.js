@@ -104,7 +104,7 @@ function blockedReason(db, orgId, contactId, brandId, at) {
   if (!elig.eligible) return elig.reason || "not_eligible";
   const sup = db.prepare(
     "SELECT 1 FROM suppressions s JOIN contacts c ON c.id=? " +
-      "WHERE s.org_id=? AND (s.value = c.email OR (s.type='Domain' AND c.email LIKE '%@'||s.value)) LIMIT 1"
+      "WHERE s.org_id=? AND (lower(trim(s.value)) = lower(trim(c.email)) OR (s.type='Domain' AND lower(trim(c.email)) LIKE '%@'||lower(trim(s.value)))) LIMIT 1"
   ).get(contactId, orgId);
   return sup ? "suppressed" : null;
 }

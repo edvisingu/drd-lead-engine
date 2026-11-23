@@ -217,7 +217,7 @@ function exitReason(db, orgId, campaignId, contactId) {
   const sup = db
     .prepare(
       "SELECT 1 FROM suppressions s JOIN contacts c ON c.id=? " +
-        "WHERE s.org_id=? AND (s.value = c.email OR (s.type='Domain' AND c.email LIKE '%@'||s.value)) LIMIT 1"
+        "WHERE s.org_id=? AND (lower(trim(s.value)) = lower(trim(c.email)) OR (s.type='Domain' AND lower(trim(c.email)) LIKE '%@'||lower(trim(s.value)))) LIMIT 1"
     )
     .get(contactId, orgId);
   if (sup) return "suppressed";
@@ -337,7 +337,11 @@ function runStep(db, orgId, payload, now) {
     subject: subject.text, body: body.text,
     brandId: campaign.brand_id,
   }, { now: at });
+  // Asynchronous transports return a Promise; the lead must not advance until
+  // the send has actually settled.
+  return result && typeof result.then === "function" ? result.then(afterSend) : afterSend(result);
 
+  function afterSend(result) {
   if (result.state === "SKIPPED") {
     // A transient skip (cap reached, inside the minimum gap) should retry.
     // A terminal one (no consent, suppressed, demo data) should not.
@@ -352,6 +356,15 @@ function runStep(db, orgId, payload, now) {
     db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason=? WHERE id=?")
       .run(result.skip_reason, lead.id);
     return { decision: "blocked", reason: result.skip_reason };
+  }
+
+  // A failed send reached nobody, so it must not advance the lead. It is not
+  // retried automatically either: a transport error can arrive after the
+  // provider accepted the message, and a blind retry would send it twice. The
+  // send_failed alert raised by the gate tells the operator to look.
+  if (result.state === "FAILED") {
+    db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE id=?").run(lead.id);
+    return { decision: "failed", sendId: result.id, error: result.error };
   }
 
   // Sent or drafted: advance, and schedule the next step if there is one.
@@ -375,6 +388,7 @@ function runStep(db, orgId, payload, now) {
     decision: result.state === "DRAFTED" ? "drafted" : "sent",
     sendId: result.id, step, nextStepAt: scheduled,
   };
+  }
 }
 
 /* Enrol contacts into a campaign and queue their first step.
