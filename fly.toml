@@ -11,8 +11,9 @@ primary_region = "yyz"   # Toronto
   NODE_ENV = "production"
   PORT = "8080"
   HOST = "0.0.0.0"
-  # Fly's proxy sets this to the real client address.
-  DRD_CLIENT_IP_HEADER = "fly-client-ip"
+  # Fly's proxy puts the real client address in this header; the login
+  # throttle keys on it so one guessing client cannot lock everyone out.
+  DRD_TRUSTED_PROXY_HEADER = "fly-client-ip"
 
 [[mounts]]
   source = "drd_data"

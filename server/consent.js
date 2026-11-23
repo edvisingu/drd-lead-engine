@@ -158,8 +158,7 @@ function eligibility(db, contactId, now, brandId) {
     .prepare(
       "SELECT s.id, s.value, s.type FROM suppressions s" +
         " JOIN contacts ct ON ct.id = ?" +
-        " WHERE lower(trim(s.value)) = lower(trim(ct.email))" +
-        " OR (s.type = 'Domain' AND lower(trim(ct.email)) LIKE '%@' || lower(trim(s.value)))" +
+        " WHERE s.value = ct.email OR (s.type = 'Domain' AND ct.email LIKE '%@' || s.value)" +
         " LIMIT 1"
     )
     .get(contactId);

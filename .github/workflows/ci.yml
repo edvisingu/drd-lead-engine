@@ -1,0 +1,100 @@
+# Continuous integration for the DRD Lead Engine.
+# No secrets are used or needed: every suite runs against throwaway SQLite files,
+# Google calls are stubbed, and the AI module stays deterministic without
+# ANTHROPIC_API_KEY. Nothing here can send email.
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      CI: "1"                 # flow.test.js: a UI suite that cannot run FAILS
+      NODE_ENV: test
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"   # node:sqlite needs 22.5+
+
+      - name: Static check (every JS file parses)
+        run: |
+          set -e
+          for f in $(git ls-files '*.js'); do node --check "$f"; done
+
+      - name: Dependencies (policy, lockfile, audit)
+        # Zero runtime dependencies is the policy; the optional Anthropic SDK is
+        # pinned by package-lock.json so npm audit has something real to check.
+        run: |
+          set -e
+          node -e '
+            const p = require("./package.json");
+            const deps = Object.keys(p.dependencies || {});
+            if (deps.length) { console.error("Runtime dependencies are not allowed:", deps); process.exit(1); }'
+          test -f package-lock.json || { echo "package-lock.json is missing"; exit 1; }
+          npm install --package-lock-only --no-audit --no-fund --ignore-scripts
+          git diff --exit-code package-lock.json || { echo "package-lock.json is out of date"; exit 1; }
+          npm audit --audit-level=high
+
+      - name: Server suites
+        run: |
+          set -e
+          for s in test stress e2e test:gmail test:runner test:replies test:sequences \
+                   test:calendar test:unsub test:exposure test:assets test:transport test:ops; do
+            echo "::group::$s"; npm run --silent "$s"; echo "::endgroup::"
+          done
+
+      - name: Install a browser for the UI suite
+        run: |
+          npm install --no-save --no-package-lock playwright-core@1
+          npx playwright-core install --with-deps chromium
+          echo "CHROMIUM_PATH=$(node -e 'console.log(require("playwright-core").chromium.executablePath())')" >> "$GITHUB_ENV"
+
+      - name: UI suite (required)
+        run: npm run test:ui:required
+
+  container:
+    # Builds the production image and proves it boots, answers its health
+    # check, runs as a non-root user and ships no tests, env files or scratch.
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t drd-lead-engine:ci .
+
+      - name: Image contents and user
+        run: |
+          set -e
+          uid=$(docker run --rm --entrypoint id drd-lead-engine:ci -u)
+          [ "$uid" != "0" ] || { echo "container runs as root"; exit 1; }
+          for p in tmp .env.test .env.test.example server/test.js server/ui docs scripts; do
+            if docker run --rm --entrypoint sh drd-lead-engine:ci -c "test -e /app/$p"; then
+              echo "image must not contain /app/$p"; exit 1
+            fi
+          done
+          docker run --rm --entrypoint sh drd-lead-engine:ci -c "test -f /app/server/server.js && test -f /app/index.html"
+
+      - name: Boot and health check
+        run: |
+          set -e
+          docker run -d --name drd -p 8080:8080 \
+            -e DRD_ADMIN_PASSWORD=ci-only-password-not-real -e DRD_SESSION_SECRET=ci-only-secret-not-real \
+            -e DRD_PUBLIC_URL=https://leads.example.invalid drd-lead-engine:ci
+          for i in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/v1/health; then echo; break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:8080/v1/health >/dev/null
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/v1/readiness)" = "401"
+          docker logs drd | tail -20
+          docker rm -f drd

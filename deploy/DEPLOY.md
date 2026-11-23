@@ -5,9 +5,16 @@
 On the server, as root:
 
 ```bash
-git clone -b claude/explee-clone-ks2mdw https://github.com/edvisingu/blueprint.git /tmp/drd \
-  && sudo bash /tmp/drd/drd-lead-engine/deploy/install.sh
+git clone -b student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+  && sudo bash /tmp/drd/deploy/install.sh
 ```
+
+Replace the branch with the one you mean to deploy. The script installs the
+**committed** files of that checkout only (no local databases, `.env` files or
+`tmp/`), and writes the installed commit to `/opt/drd-lead-engine/REVISION`.
+Earlier versions of this page cloned a different repository
+(`edvisingu/blueprint`); that code does not have the sending and unsubscribe
+fixes, so do not use it.
 
 It checks Node, installs the app and service, installs cloudflared, walks you
 through Cloudflare authorization, creates the tunnel and DNS route, starts
@@ -167,7 +174,11 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 ```
 
 **Reset to a clean seeded state:** stop the service, delete
-`/var/lib/drd-lead-engine/drd.db*`, start it again. It re-seeds on boot.
+`/var/lib/drd-lead-engine/drd.db*`, start it again. It does **not** re-seed: a
+fresh database starts empty, with one disarmed organization and no contacts.
+Demo data is only ever created by `npm run seed` (which sets `DRD_DEMO=1`).
+Never run the seed against the pilot database: it also clears the suppression
+list. Take a backup first (`npm run backup`, below).
 
 ---
 
@@ -180,19 +191,49 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 | `DRD_PUBLIC` | yes | `1` enables HSTS, forces `Secure` cookies, enforces the two guards above. |
 | `DRD_DB_PATH` | recommended | Where SQLite lives. Keep it outside the app directory so updates never touch it. |
 | `PORT` / `HOST` | recommended | `8080` / `127.0.0.1` behind a proxy. |
-| `DRD_CLIENT_IP_HEADER` | recommended behind a proxy | Header the proxy sets to the real client address: `x-real-ip` (Caddy), `cf-connecting-ip` (cloudflared), `fly-client-ip` (Fly). Login throttling and public-route rate limits are per address; without this every client shares the proxy's address. Only name a header your proxy overwrites. |
-| `DRD_MAX_BODY_BYTES` | optional | Largest request body accepted (default 10 MB). Larger requests get `413`. |
+| `DRD_TRUSTED_PROXY_HEADER` | recommended behind a proxy | Header the proxy sets to the real client address: `x-real-ip` (Caddy, set by `setup.sh`), `cf-connecting-ip` (cloudflared, set by `install.sh`), `fly-client-ip` (Fly). The login throttle and public-route rate limits key on it; without it every client shares the proxy's address. An existing `/etc/drd-lead-engine.env` is never rewritten, so add it by hand there. |
 | `ANTHROPIC_API_KEY` | optional | Switches the AI layer from deterministic to live Claude calls. |
 
 ## Security notes
 
 - The browser never receives an API key. It authenticates with an httpOnly,
   `SameSite=Lax`, `Secure` session cookie that expires after 12 hours.
-  Logging out ends every browser session, not just the current one.
-- State-changing browser requests from another origin are refused with `403`.
-- After 10 wrong passwords from one address, login returns `429` for 15 minutes.
 - API keys are for server-to-server callers (n8n, scripts) and are stored hashed.
-  The server is single-organization: a key belonging to any other org is refused.
 - `/etc/drd-lead-engine.env` is `chmod 600`, root-owned, and holds the secrets.
 - The service runs as an unprivileged `drd` user under systemd hardening, with
   write access only to the database directory.
+
+
+## Backups and restore
+
+`npm run backup` writes a consistent snapshot of `DRD_DB_PATH` while the server
+keeps running (SQLite `VACUUM INTO`), into `DRD_BACKUP_DIR` (default: a
+`backups/` folder next to the database). Each snapshot is checked: `PRAGMA
+integrity_check` must be `ok`, and row counts for contacts, consents,
+suppressions and sends must not be lower than the source. Files are mode 600
+because they hold personal data. The newest `DRD_BACKUP_KEEP` (default 14) are
+kept; only files the tool created are pruned.
+
+Schedule it daily, and always run it before arming, before an upgrade and
+before any manual SQL:
+
+```bash
+# systemd host, as the service user
+sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/backup.js
+# Fly.io
+fly ssh console -C "node /app/server/backup.js"
+```
+
+Copy backups off the machine: a backup on the same volume does not survive
+losing the volume.
+
+**Restore** (service stopped):
+
+```bash
+node server/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
+cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
+rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
+```
+
+Then start the service, and check `/v1/readiness` and the suppression count
+before re-arming. Practise this once on a copy before the pilot.

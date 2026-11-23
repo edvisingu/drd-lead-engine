@@ -46,8 +46,9 @@ if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<ENVEOF
 DRD_ADMIN_PASSWORD=$ADMIN_PW
 DRD_SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
-# Caddy (deploy/Caddyfile) overwrites X-Real-IP with the real client address.
-DRD_CLIENT_IP_HEADER=x-real-ip
+# Caddy (deploy/Caddyfile) overwrites X-Real-IP with the real client address,
+# and the app listens on 127.0.0.1 only, so the header cannot be forged.
+DRD_TRUSTED_PROXY_HEADER=x-real-ip
 # Uncomment to use live Claude calls instead of the deterministic engine:
 # ANTHROPIC_API_KEY=sk-ant-...
 ENVEOF

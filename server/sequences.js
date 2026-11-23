@@ -217,7 +217,7 @@ function exitReason(db, orgId, campaignId, contactId) {
   const sup = db
     .prepare(
       "SELECT 1 FROM suppressions s JOIN contacts c ON c.id=? " +
-        "WHERE s.org_id=? AND (lower(trim(s.value)) = lower(trim(c.email)) OR (s.type='Domain' AND lower(trim(c.email)) LIKE '%@'||lower(trim(s.value)))) LIMIT 1"
+        "WHERE s.org_id=? AND (s.value = c.email OR (s.type='Domain' AND c.email LIKE '%@'||s.value)) LIMIT 1"
     )
     .get(contactId, orgId);
   if (sup) return "suppressed";
@@ -241,13 +241,34 @@ function awayUntil(db, orgId, campaignId, contactId, at) {
   return until;
 }
 
+/* After a step went out (SENT or DRAFTED): move the lead on and schedule the
+ * next step, or mark it Done. Used by the normal path and to repair progress
+ * when a crash landed between the send and this bookkeeping. */
+function advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at) {
+  db.prepare("UPDATE campaign_leads SET status='Active', step=?, last_sent_at=? WHERE id=?")
+    .run(step, at, lead.id);
+  const next = seq[step];
+  let scheduled = null;
+  if (next) {
+    scheduled = at + (next.delayHours || 72) * HOUR;
+    runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: step + 1 }, {
+      runAt: scheduled,
+      // Rule 3: one step per lead per campaign, ever.
+      idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + (step + 1),
+    });
+  } else {
+    db.prepare("UPDATE campaign_leads SET status='Done' WHERE id=?").run(lead.id);
+  }
+  return scheduled;
+}
+
 /* Execute one step for one lead. Called by the job runner.
  *
- * Returns a decision object; never throws for business reasons, because a
- * business reason is data. Throws only on genuine faults, so the runner can
- * retry those.
+ * Async because sending.send is. Resolves to a decision object; never throws
+ * for business reasons, because a business reason is data. Throws only on
+ * genuine faults, so the runner can retry those.
  */
-function runStep(db, orgId, payload, now) {
+async function runStep(db, orgId, payload, now) {
   const at = now || Date.now();
   const sending = require("./sending.js");
   const runner = require("./runner.js");
@@ -265,6 +286,49 @@ function runStep(db, orgId, payload, now) {
   if (!lead) return { decision: "lead_not_enrolled" };
   if (lead.status === "Exited" || lead.status === "Done") {
     return { decision: "already_exited", status: lead.status };
+  }
+  // Blocked (a terminal refusal, or a FAILED send that Gmail may in fact have
+  // accepted) and NeedsReview stop the lead for good. A later job, whether a
+  // revived one, a hand-made POST /v1/jobs or a stray retry, used to send anyway.
+  if (lead.status === "Blocked" || lead.status === "NeedsReview") {
+    return { decision: "lead_stopped", status: lead.status, reason: lead.exit_reason || null };
+  }
+
+  /* One message per (campaign, contact, step), checked against the sends
+   * table, not only the job's idempotency key. The key does not stop a revived
+   * DEAD job, a new POST /v1/jobs key, a manual drain beside the runner after a
+   * lease lapsed, or the retry after a crash between the send and the lead
+   * update; each of those sent the step again (backend audit BE-1..BE-6).
+   *
+   * Atomic within this process: there is no await between this check and
+   * sending.send() writing its QUEUED row, so an overlapping run sees that row.
+   * Across processes it is not; that needs a unique index in the frozen schema
+   * (docs/PILOT-READINESS-ROADMAP.md, "Awaiting approval"). */
+  const prior = db.prepare(
+    "SELECT id, state, attempted_at FROM sends WHERE campaign_id=? AND contact_id=? AND step=?" +
+      " AND state != 'SKIPPED' ORDER BY queued_at DESC LIMIT 1"
+  ).get(campaignId, contactId, step);
+  if (prior) {
+    if (prior.state === "QUEUED" || prior.state === "FAILED") {
+      // Ambiguous: a crash mid-send, or an error that may have come after the
+      // provider accepted the message. Never retry blindly; a person decides.
+      db.prepare("UPDATE campaign_leads SET status='NeedsReview', exit_reason=? WHERE id=?")
+        .run("prior_attempt_" + prior.state.toLowerCase(), lead.id);
+      sending.raise(db, orgId, "send_needs_review", "critical", campaignId + ":" + contactId + ":" + step,
+        "Step " + step + " already has a " + prior.state + " attempt (" + prior.id + "). It may or may not " +
+        "have been delivered, so it was not sent again. Check the mailbox, then decide by hand.");
+      return { decision: "needs_review", priorSendId: prior.id, priorState: prior.state };
+    }
+    // SENT, DRAFTED, or settled after sending: it went out. If a crash left the
+    // lead behind, repair its progress; never send it again.
+    let repaired = false;
+    if ((lead.step || 0) < step) {
+      let seqNow = [];
+      try { seqNow = JSON.parse(campaign.sequence_json || "[]"); } catch (e) {}
+      advanceLead(db, orgId, runner, campaignId, contactId, lead, seqNow, step, prior.attempted_at || at);
+      repaired = true;
+    }
+    return { decision: "already_sent", priorSendId: prior.id, priorState: prior.state, repaired };
   }
 
   // Rule 2: a reply ends the sequence, checked immediately before sending.
@@ -332,20 +396,24 @@ function runStep(db, orgId, payload, now) {
 
   // Hand to the single gate. Consent, suppression, caps, identification and
   // the footer all happen in there.
-  const result = sending.send(db, orgId, {
+  const result = await sending.send(db, orgId, {
     contactId, campaignId, step,
     subject: subject.text, body: body.text,
     brandId: campaign.brand_id,
   }, { now: at });
-  // Asynchronous transports return a Promise; the lead must not advance until
-  // the send has actually settled.
-  return result && typeof result.then === "function" ? result.then(afterSend) : afterSend(result);
 
-  function afterSend(result) {
+  if (result.state === "SKIPPED" && result.skip_reason === "duplicate_step") {
+    // The database refused a second send of this step: another run already
+    // sent it. That run moves the lead on; do not block it here.
+    return { decision: "already_sent", reason: "duplicate_step" };
+  }
   if (result.state === "SKIPPED") {
     // A transient skip (cap reached, inside the minimum gap) should retry.
     // A terminal one (no consent, suppressed, demo data) should not.
-    const TRANSIENT = new Set(["all_mailboxes_at_cap", "mailbox_throttled", "no_active_mailbox"]);
+    const TRANSIENT = new Set(["all_mailboxes_at_cap", "mailbox_throttled", "no_active_mailbox",
+      // A mailbox set up with a provider that is not registered: an operator
+      // problem, not a reason to give up on this contact.
+      "transport_unavailable"]);
     if (TRANSIENT.has(result.skip_reason)) {
       runner.enqueue(db, orgId, "sequence.step", payload, {
         runAt: at + 2 * HOUR,
@@ -358,37 +426,27 @@ function runStep(db, orgId, payload, now) {
     return { decision: "blocked", reason: result.skip_reason };
   }
 
-  // A failed send reached nobody, so it must not advance the lead. It is not
-  // retried automatically either: a transport error can arrive after the
-  // provider accepted the message, and a blind retry would send it twice. The
-  // send_failed alert raised by the gate tells the operator to look.
   if (result.state === "FAILED") {
-    db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE id=?").run(lead.id);
+    // The transport refused or errored. Do not advance: a follow-up that says
+    // "following up" to someone who never got step 1 is worse than silence.
+    // Do not retry automatically either: an error can arrive after the
+    // provider accepted the message (a timeout on the response), and a blind
+    // retry would then send it twice. The lead stops with a recorded reason
+    // and sending.send has already raised a send_failed alert for a person.
+    db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE id=?")
+      .run(lead.id);
     return { decision: "failed", sendId: result.id, error: result.error };
   }
 
   // Sent or drafted: advance, and schedule the next step if there is one.
-  db.prepare("UPDATE campaign_leads SET status='Active', step=?, last_sent_at=? WHERE id=?")
-    .run(step, at, lead.id);
-  db.prepare("UPDATE campaigns SET sent=sent+1 WHERE id=?").run(campaignId);
-
-  const next = seq[step];
-  let scheduled = null;
-  if (next) {
-    scheduled = at + (next.delayHours || 72) * HOUR;
-    runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: step + 1 }, {
-      runAt: scheduled,
-      // Rule 3: one step per lead per campaign, ever.
-      idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + (step + 1),
-    });
-  } else {
-    db.prepare("UPDATE campaign_leads SET status='Done' WHERE id=?").run(lead.id);
-  }
+  // campaigns.sent counts delivered mail only; a draft has reached nobody.
+  // Dashboards read sendCounts() from the sends table instead (ARCH-2).
+  if (result.state === "SENT") db.prepare("UPDATE campaigns SET sent=sent+1 WHERE id=?").run(campaignId);
+  const scheduled = advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at);
   return {
     decision: result.state === "DRAFTED" ? "drafted" : "sent",
     sendId: result.id, step, nextStepAt: scheduled,
   };
-  }
 }
 
 /* Enrol contacts into a campaign and queue their first step.
@@ -449,6 +507,146 @@ function enrol(db, orgId, campaignId, contactIds, opts) {
 }
 
 /* Per-campaign state, for the UI and for answering "where is everybody". */
+/* Resume stopped leads after a person has looked at them (FIX-3, ARCH-1).
+ *
+ * Blocked and NeedsReview are terminal for the engine, enrol() refuses a
+ * contact that is already enrolled, and a step job that ran while the campaign
+ * was paused or before it was Active is spent. Each of those used to strand a
+ * lead with no way back but SQL. This is the way back, with the same caution
+ * as the rest of the engine:
+ *
+ *  - a reason is required and audited;
+ *  - the campaign must be Active and the org armed, or the queued step would
+ *    strand the lead again;
+ *  - the contact must still pass consent.eligibility (not demo, not
+ *    suppressed, live consent). Resume never contacts anyone the gate refuses,
+ *    and the queued step goes through sending.send() regardless;
+ *  - a lead that ended because the person replied or finished (Exited/Done)
+ *    is never resumed;
+ *  - an ambiguous earlier attempt (QUEUED or FAILED) needs the person to say
+ *    what the mailbox shows: "delivered" records it as sent and moves on,
+ *    "not_delivered" records the review and sends the step again.
+ *
+ * contactIds: up to 200. Returns { ok, results: [{ contactId, ok, ... }] }. */
+function resume(db, orgId, campaignId, contactIds, opts) {
+  const o = opts || {};
+  const runner = require("./runner.js");
+  const consent = require("./consent.js");
+  const reason = String(o.reason || "").trim();
+  if (reason.length < 5) return { ok: false, error: "reason_required" };
+  const ids = Array.isArray(contactIds) ? contactIds.filter((x) => typeof x === "string") : [];
+  if (!ids.length || ids.length > 200) return { ok: false, error: "contact_ids_required", message: "Give 1 to 200 contact ids." };
+  if (o.priorAttempt != null && o.priorAttempt !== "delivered" && o.priorAttempt !== "not_delivered") {
+    return { ok: false, error: "invalid_prior_attempt", message: "prior_attempt must be delivered or not_delivered." };
+  }
+  const campaign = db.prepare(
+    "SELECT c.* FROM campaigns c JOIN projects p ON p.id = c.project_id WHERE c.id=? AND p.org_id=?"
+  ).get(campaignId, orgId);
+  if (!campaign) return { ok: false, error: "campaign_not_found" };
+  if (campaign.status !== "Active") {
+    return { ok: false, error: "campaign_not_active", message: "Set the campaign Active first; a step queued now would be dropped." };
+  }
+  const org = db.prepare("SELECT send_armed FROM organizations WHERE id=?").get(orgId);
+  let seq = [];
+  try { seq = JSON.parse(campaign.sequence_json || "[]"); } catch (e) {}
+  const now = o.now || Date.now();
+  const actor = o.actor || "operator";
+
+  const results = ids.map((contactId) => {
+    const out = { contactId, ok: false };
+    const lead = db.prepare("SELECT * FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(campaignId, contactId);
+    if (!lead) return Object.assign(out, { error: "lead_not_enrolled" });
+    if (lead.status === "Exited" || lead.status === "Done") {
+      return Object.assign(out, { error: "lead_finished", status: lead.status, reason: lead.exit_reason || null });
+    }
+    if (!org || !org.send_armed) return Object.assign(out, { error: "not_armed" });
+    const pending = db.prepare(
+      "SELECT 1 FROM jobs WHERE org_id=? AND kind='sequence.step' AND state IN ('QUEUED','RUNNING')" +
+        " AND json_extract(payload_json,'$.campaignId')=? AND json_extract(payload_json,'$.contactId')=?"
+    ).get(orgId, campaignId, contactId);
+    const stopped = lead.status === "Blocked" || lead.status === "NeedsReview";
+    // A lead that is not stopped and already has a step queued needs nothing.
+    // A stopped lead may still have a job queued (it would end lead_stopped);
+    // it is reused below rather than duplicated, and runStep's per-step check
+    // keeps it from sending twice either way.
+    if (pending && !stopped) return Object.assign(out, { error: "already_scheduled" });
+    const elig = consent.eligibility(db, contactId, now, campaign.brand_id || undefined);
+    if (!elig.eligible) return Object.assign(out, { error: "not_contactable", reason: elig.reason });
+
+    const step = (lead.step || 0) + 1;
+    if (!seq[step - 1]) return Object.assign(out, { error: "sequence_complete" });
+    const prior = db.prepare(
+      "SELECT id, state FROM sends WHERE campaign_id=? AND contact_id=? AND step=? AND state != 'SKIPPED'" +
+        " ORDER BY queued_at DESC LIMIT 1"
+    ).get(campaignId, contactId, step);
+
+    let decision = "requeued";
+    if (prior && (prior.state === "QUEUED" || prior.state === "FAILED")) {
+      if (!o.priorAttempt) {
+        return Object.assign(out, { error: "prior_attempt_decision_required", priorSendId: prior.id, priorState: prior.state,
+          message: "Step " + step + " has a " + prior.state + " attempt. Check the mailbox, then resume with prior_attempt " +
+            "delivered or not_delivered." });
+      }
+      const note = " [reviewed by " + actor + ": " + reason.slice(0, 200) + "]";
+      if (o.priorAttempt === "delivered") {
+        db.prepare("UPDATE sends SET state='SENT', error=COALESCE(error,'') || ?, settled_at=? WHERE id=?").run(note, now, prior.id);
+        decision = "marked_delivered";
+      } else {
+        db.prepare("UPDATE sends SET state='SKIPPED', skip_reason='reviewed_not_delivered', error=COALESCE(error,'') || ?, settled_at=? WHERE id=?")
+          .run(note, now, prior.id);
+        decision = "marked_not_delivered";
+      }
+    } else if (prior) {
+      decision = "already_sent";       // it went out; move on rather than resend
+    }
+
+    let scheduledStep = step;
+    if (decision === "marked_delivered" || decision === "already_sent") {
+      advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, now);
+      scheduledStep = seq[step] ? step + 1 : null;
+      // advanceLead keys the next step "seq:c:ct:n"; if that key was already
+      // spent, queue it under a resume key so the lead does not stall.
+      if (scheduledStep && !db.prepare(
+        "SELECT 1 FROM jobs WHERE org_id=? AND kind='sequence.step' AND state IN ('QUEUED','RUNNING')" +
+          " AND json_extract(payload_json,'$.campaignId')=? AND json_extract(payload_json,'$.contactId')=?"
+      ).get(orgId, campaignId, contactId)) {
+        runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step: scheduledStep }, {
+          runAt: now + (seq[step].delayHours || 72) * HOUR,
+          idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + scheduledStep + ":resume" + now,
+        });
+      }
+    } else {
+      db.prepare("UPDATE campaign_leads SET status='Queued', exit_reason=NULL WHERE id=?").run(lead.id);
+      if (!pending) {
+        runner.enqueue(db, orgId, "sequence.step", { campaignId, contactId, step }, {
+          runAt: now, idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + step + ":resume" + now,
+        });
+      }
+    }
+    db.prepare("INSERT INTO audit_logs (id,org_id,actor,action,detail,at) VALUES (?,?,?,?,?,?)")
+      .run(id("au"), orgId, actor, "lead.resumed",
+        campaignId + "/" + contactId + " from " + lead.status + " (" + (lead.exit_reason || "-") + "), " + decision +
+          ", step " + (scheduledStep || "none") + ": " + reason.slice(0, 500), now);
+    return Object.assign(out, { ok: true, decision, step: scheduledStep, previousStatus: lead.status });
+  });
+  return { ok: true, results };
+}
+
+/* What actually happened for a campaign, from the gate's own record. "sent"
+ * is mail that left: SENT, plus sends later settled as BOUNCED, COMPLAINED
+ * or UNSUBSCRIBED (those were delivered first). "drafted" reached nobody until
+ * a person sent it from Gmail. Counters on the campaigns row are not used:
+ * they counted drafts, and the legacy bulk route inflated them (ARCH-2). */
+function sendCounts(db, campaignId) {
+  const r = db.prepare(
+    "SELECT SUM(CASE WHEN state IN ('SENT','BOUNCED','COMPLAINED','UNSUBSCRIBED') THEN 1 ELSE 0 END) sent," +
+      " SUM(CASE WHEN state='DRAFTED' THEN 1 ELSE 0 END) drafted," +
+      " SUM(CASE WHEN state='FAILED' THEN 1 ELSE 0 END) failed" +
+      " FROM sends WHERE campaign_id=?"
+  ).get(campaignId) || {};
+  return { sent: r.sent || 0, drafted: r.drafted || 0, failed: r.failed || 0 };
+}
+
 function status(db, orgId, campaignId) {
   const byStatus = db
     .prepare("SELECT status, COUNT(*) n FROM campaign_leads WHERE campaign_id=? GROUP BY status")
@@ -499,5 +697,5 @@ function registerJobs(runner) {
 
 module.exports = {
   render, contextFor, validateSequence, dryRunSequence, windowCheck, isInside,
-  exitReason, awayUntil, runStep, enrol, status, registerJobs, HOUR, DAY,
+  exitReason, awayUntil, runStep, enrol, resume, status, sendCounts, registerJobs, HOUR, DAY,
 };

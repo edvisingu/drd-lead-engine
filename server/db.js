@@ -5,6 +5,9 @@ const path = require("path");
 const SCHEMA = `
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
+-- Wait up to 5 s for another writer instead of failing at once with
+-- "database is locked" (approved change A2, docs/PILOT-READINESS-ROADMAP.md).
+PRAGMA busy_timeout = 5000;
 
 CREATE TABLE IF NOT EXISTS organizations (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, plan TEXT NOT NULL DEFAULT 'Growth',
@@ -317,9 +320,6 @@ const ADDED_COLUMNS = [
   ["organizations", "mailing_address", "TEXT"],
   ["organizations", "contact_email", "TEXT"],
   ["organizations", "contact_phone", "TEXT"],
-  // Browser session cookies issued at or before this instant are void, which
-  // is how logout ends a session that is otherwise a stateless signed token.
-  ["organizations", "sessions_valid_after", "INTEGER NOT NULL DEFAULT 0"],
   // Job runner: durable scheduling, leases, retries, idempotency.
   ["jobs", "run_at", "INTEGER NOT NULL DEFAULT 0"],
   ["jobs", "lease_until", "INTEGER"],
@@ -414,7 +414,31 @@ function open(file) {
   db.exec(SCHEMA);
   migrate(db);
   db.exec(POST_MIGRATION);
+  ensureOneSendPerStep(db);
   return db;
+}
+
+/* One send per (campaign, contact, step), enforced by the database (approved
+ * change A1). sequences.runStep checks the sends table first, but that is
+ * atomic only within one process; a second process could pass the same check
+ * at the same moment. With this index the second QUEUED insert fails, and
+ * sending.send records it as SKIPPED duplicate_step without calling the
+ * transport. SKIPPED rows are excluded: a step may be skipped many times
+ * before it sends once.
+ *
+ * A database that already holds duplicates cannot take the index. It still
+ * opens (runStep's in-process check still applies), and says so loudly. */
+function ensureOneSendPerStep(db) {
+  try {
+    db.exec("CREATE UNIQUE INDEX IF NOT EXISTS ux_sends_one_per_step ON sends(campaign_id, contact_id, step)" +
+      " WHERE campaign_id IS NOT NULL AND state <> 'SKIPPED'");
+  } catch (e) {
+    console.error("WARNING: could not create ux_sends_one_per_step (" + e.message + "). This database already " +
+      "holds more than one non-skipped send for the same campaign, contact and step. Find them with:\n" +
+      "  SELECT campaign_id, contact_id, step, COUNT(*) FROM sends WHERE campaign_id IS NOT NULL AND " +
+      "state <> 'SKIPPED' GROUP BY 1,2,3 HAVING COUNT(*) > 1;\n" +
+      "A person must resolve them; until then duplicate protection is per-process only.");
+  }
 }
 
 const id = (p) => p + "_" + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);

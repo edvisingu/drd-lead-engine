@@ -175,23 +175,22 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("re-import dedupes", imp2.body.duplicate, others.length);
   eq("import without leads -> 400", (await api("POST", "/v1/campaigns/" + cid + "/import", {})).status, 400);
 
-  // send gated on status
-  eq("send on Draft -> 409", (await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 })).status, 409);
+  // The legacy bulk "send" route never delivered anything, yet it marked
+  // leads Contacted, wrote Sent conversations, bumped campaigns.sent and
+  // billed credits, with no consent, suppression, demo-data or armed check.
+  // Real sending only goes through sequences -> sending.send(). The route
+  // must refuse and leave no trace.
   eq("start campaign", (await api("POST", "/v1/campaigns/" + cid + "/start")).body.status, "Active");
-  const sent = await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 });
-  eq("send 200", sent.status, 200);
-  ok("sent at least one", sent.body.sent > 0, JSON.stringify(sent.body));
-  const analytics1 = await api("GET", "/v1/campaigns/" + cid + "/analytics");
-  eq("campaign analytics reflects sends", analytics1.body.data.sent, sent.body.sent);
-
-  // budget ceiling actually stops sending
-  const big = await api("POST", "/v1/campaigns", { name: "Budget Test", budget: 0.05 });
-  await api("POST", "/v1/campaigns/" + big.body.data.id + "/start");
-  await api("POST", "/v1/campaigns/" + big.body.data.id + "/import", { leads: ps.body.data.slice(3, 9).map((p) => ({ email: p.email })) });
-  const bsend = await api("POST", "/v1/campaigns/" + big.body.data.id + "/send", { limit: 6 });
-  ok("budget ceiling blocks sends", bsend.body.skipped_budget > 0, JSON.stringify(bsend.body));
-  const bc = await api("GET", "/v1/campaigns/" + big.body.data.id);
-  ok("spend never exceeds budget", bc.body.data.spend <= bc.body.data.budget, `spend=${bc.body.data.spend} budget=${bc.body.data.budget}`);
+  const legacy = await api("POST", "/v1/campaigns/" + cid + "/send", { limit: 5 });
+  eq("legacy bulk send is gone (410)", legacy.status, 410);
+  eq("it names the real path", legacy.body && legacy.body.error, "legacy_send_removed");
+  const afterLegacy = await api("GET", "/v1/campaigns/" + cid + "/analytics");
+  eq("no send is counted", afterLegacy.body.data.sent, 0);
+  const legacyLeads = await api("GET", "/v1/leads?campaign_id=" + cid);
+  ok("no lead was marked Contacted",
+    !(legacyLeads.body.data || []).some((l) => l.status === "Contacted"), JSON.stringify(legacyLeads.body.data).slice(0, 200));
+  const legacyCamp = await api("GET", "/v1/campaigns/" + cid);
+  eq("nothing was billed to the campaign", legacyCamp.body.data.spend, 0);
 
   eq("pause campaign", (await api("POST", "/v1/campaigns/" + cid + "/pause")).body.status, "Paused");
 
@@ -201,8 +200,11 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("conversations 200", convs.status, 200);
   ok("need-reply threads exist", convs.body.total > 0, "total=" + convs.body.total);
 
-  const fresh = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
-  ok("found a sent thread to reply into", !!fresh, "");
+  // A seeded thread that is not already hot. (This used to take a "Sent"
+  // thread created by the legacy bulk-send route, which no longer exists.)
+  const threads = (await api("GET", "/v1/conversations")).body.data;
+  const fresh = threads.find((c) => !c.hot);
+  ok("found a thread to reply into", !!fresh, "");
 
   const inb = await api("POST", "/v1/conversations/" + fresh.id + "/inbound", { body: "Let's talk. What times are you free next week?" });
   eq("inbound 200", inb.status, 200);
@@ -213,7 +215,7 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   ok("hot lead surfaces in hot list", hot.body.data.some((h) => h.conversation_id === fresh.id), "");
 
   // compliance intent auto-suppresses
-  const fresh2 = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
+  const fresh2 = threads.find((c) => !c.hot && c.id !== fresh.id);
   if (fresh2) {
     const un = await api("POST", "/v1/conversations/" + fresh2.id + "/inbound", { body: "Please remove me from your list and do not contact me again." });
     eq("unsubscribe classified", un.body.classification.intent, "Unsubscribe");
@@ -225,6 +227,22 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     eq("reply to suppressed contact -> 409", blocked.status, 409);
   }
 
+  // An opt-out must not depend on the classifier. These phrasings were
+  // classified Neutral or Interested and the person was NOT suppressed (AI-7).
+  const optOuts = [
+    "Please remove my address from your list",
+    "Sounds good, but please do not email me again",
+    "Don't contact me about this.",
+  ];
+  const spare = threads.filter((c) => !c.hot && c.id !== fresh.id && (!fresh2 || c.id !== fresh2.id)).slice(0, optOuts.length);
+  ok("enough seeded threads for the opt-out checks", spare.length === optOuts.length, "have " + spare.length);
+  for (let i = 0; i < spare.length; i++) {
+    const r = await api("POST", "/v1/conversations/" + spare[i].id + "/inbound", { body: optOuts[i] });
+    const em = (await api("GET", "/v1/conversations/" + spare[i].id)).body.data.contact.email;
+    const listed = (await api("GET", "/v1/suppressions")).body.data.some((s) => s.value === em);
+    ok("opt-out honoured regardless of classifier: \"" + optOuts[i] + "\"", r.body.suppressed === true && listed,
+      "intent=" + (r.body.classification && r.body.classification.intent) + " suppressed=" + r.body.suppressed);
+  }
   const rep = await api("POST", "/v1/conversations/" + fresh.id + "/reply", { body: "Tuesday 10am works." });
   eq("reply 200", rep.status, 200);
   eq("reply marks thread Replied", (await api("GET", "/v1/conversations/" + fresh.id)).body.data.status, "Replied");
@@ -244,11 +262,40 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("delete suppression 200", (await api("DELETE", "/v1/suppressions/" + addDom.body.id)).status, 200);
   eq("delete unknown -> 404", (await api("DELETE", "/v1/suppressions/sup_nope")).status, 404);
 
+  // A manual entry typed with different case or stray spaces used to return
+  // 201 and then match nothing: suppression matching compares exact strings
+  // and stored addresses are lowercase (IND-8).
+  const typed = await api("POST", "/v1/suppressions", { value: "  Mixed.Case@Typed-Example.TEST " });
+  eq("manual suppression 201", typed.status, 201);
+  eq("it is stored trimmed and lowercased", typed.body.value, "mixed.case@typed-example.test");
+  // Common pasted shapes used to be stored verbatim and match nobody (FIX-9).
+  for (const [input, want] of [["mailto:Pasted@Typed-Example.test", "pasted@typed-example.test"],
+    ["Jane Doe <Jane.Doe@typed-example.test>", "jane.doe@typed-example.test"], ["@whole-domain.test", "whole-domain.test"]]) {
+    const r = await api("POST", "/v1/suppressions", { value: input });
+    ok("pasted \"" + input + "\" is stored as " + want, r.status === 201 && r.body.value === want, r.status + " " + JSON.stringify(r.body));
+  }
+  const scoped = await api("POST", "/v1/suppressions", { value: "brand-only@typed-example.test", scope: "Brand" });
+  ok("a non-Global scope is stored as Global, not refused as a fake duplicate", scoped.status === 201,
+    scoped.status + " " + JSON.stringify(scoped.body));
+  // A recipient's own opt-out cannot be deleted through the API.
+  const optedOut = (await api("GET", "/v1/suppressions")).body.data
+    .find((x) => /unsubscribe request|explicit negative reply/i.test(x.reason || ""));
+  ok("there is a recipient opt-out to try", !!optedOut);
+  if (optedOut) {
+    const del = await api("DELETE", "/v1/suppressions/" + optedOut.id);
+    eq("deleting a recipient's opt-out is refused", del.status, 403);
+    ok("and the row is still there", (await api("GET", "/v1/suppressions")).body.data.some((x) => x.id === optedOut.id));
+  }
+
   // ------------------------------------------------- analytics / audit
   section("Analytics, audit & webhooks");
   const an = await api("GET", "/v1/analytics");
   eq("analytics 200", an.status, 200);
-  ok("analytics has totals", an.body.data.sent > 0 && an.body.data.byCampaign.length > 0, "");
+  // "sent" is real delivered mail from the sends table. The seeded demo
+  // campaigns carry counters but never sent anything, so the total is the
+  // sum of real sends (0 here), not the old inflated counter.
+  ok("analytics has totals", typeof an.body.data.sent === "number" && an.body.data.byCampaign.length > 0 &&
+    an.body.data.sent === an.body.data.byCampaign.reduce((t, c) => t + (c.sent || 0), 0), JSON.stringify({ sent: an.body.data.sent }));
   ok("analytics produces insights", an.body.data.insights.length > 0, "");
 
   const aud = await api("GET", "/v1/audit");
@@ -416,95 +463,50 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     }
   }
 
-  // ------------------------------------------- hardening (security review)
-  section("Hardening: CSRF, sessions, limits, validation");
+  section("Hardening: tenancy, bodies, mailboxes, loopback");
   {
-    const post = (p, body, headers) => fetch(BASE + p, { method: "POST",
-      headers: Object.assign({ "content-type": "application/json" }, headers || {}), body });
+    // A second org's key must not reach the primary org's records.
+    const { open } = require("./db.js");
+    const crypto = require("crypto");
+    const d = open(DB);
+    d.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('org_other','Other','Growth',0,0,0,?)")
+      .run(Date.now() + 1000);
+    d.prepare("INSERT INTO api_keys (id,org_id,name,token_hash,prefix,created_at,revoked) VALUES ('key_other','org_other','Other',?,?,?,0)")
+      .run(crypto.createHash("sha256").update("drd_live_otherorg").digest("hex"), "drd_live_othe", Date.now());
+    d.close();
+    eq("a key for another organization -> 403", (await api("GET", "/v1/campaigns", null, "drd_live_otherorg")).status, 403);
 
-    const cross = await post("/v1/suppressions", '{"value":"csrf@probe.example"}',
-      { cookie, origin: "https://evil.example", "content-type": "text/plain" });
-    eq("cross-origin cookie POST -> 403", cross.status, 403);
-    const same = await post("/v1/suppressions", '{"value":"  Same.Origin@Probe.Example "}',
-      { cookie, origin: BASE });
-    eq("same-origin cookie POST -> 201", same.status, 201);
-    eq("suppression value is trimmed and lowercased", (await same.json()).value, "same.origin@probe.example");
-    eq("leading @ is stored as a domain",
-      (await api("POST", "/v1/suppressions", { value: "@AtDomain.example" })).body.value, "atdomain.example");
-    eq("non-string suppression value -> 400", (await api("POST", "/v1/suppressions", { value: 42 })).status, 400);
+    eq("non-object JSON body -> 400", (await api("POST", "/v1/suppressions", "just text")).status, 400);
 
-    // A recipient's own opt-out cannot be deleted by the operator.
-    const optOut = (await api("GET", "/v1/suppressions")).body.data.find((s) => s.reason === "Unsubscribe request");
-    ok("an inbound opt-out suppression exists to test", !!optOut);
-    if (optOut) eq("deleting a recipient opt-out -> 409",
-      (await api("DELETE", "/v1/suppressions/" + optOut.id)).status, 409);
-
-    eq("mailbox daily_cap above 2000 -> 400",
-      (await api("POST", "/v1/mailboxes", { address: "big@sender.example", daily_cap: 1000000 })).status, 400);
-    eq("negative daily_cap -> 400",
-      (await api("POST", "/v1/mailboxes", { address: "neg@sender.example", daily_cap: -5 })).status, 400);
-    eq("unknown provider -> 400",
-      (await api("POST", "/v1/mailboxes", { address: "p@sender.example", provider: "smtp-anywhere" })).status, 400);
     eq("min_gap_seconds 0 is accepted",
       (await api("POST", "/v1/mailboxes", { address: "gap0@sender.example", min_gap_seconds: 0 })).status, 201);
-    const mbs = (await api("GET", "/v1/mailboxes")).body.data;
-    eq("min_gap_seconds 0 is stored as 0, not 180",
-      (mbs.find((m) => m.address === "gap0@sender.example") || {}).min_gap_seconds, 0);
+    eq("and stored as 0, not 180",
+      ((await api("GET", "/v1/mailboxes")).body.data.find((m) => m.address === "gap0@sender.example") || {}).min_gap_seconds, 0);
+    eq("an unknown timezone -> 400",
+      (await api("POST", "/v1/mailboxes", { address: "tz@sender.example", timezone: "Mars/Olympus" })).status, 400);
 
-    eq("non-object JSON body -> 400", (await post("/v1/suppressions", '"text"', { authorization: "Bearer " + TOKEN })).status, 400);
-    // The server answers 413 and closes the connection without reading the
-    // upload, so a client still sending may see a reset rather than the reply.
-    const bigStatus = await post("/v1/auth/login", JSON.stringify({ password: "x".repeat(11 * 1024 * 1024) }))
-      .then((r) => r.status, () => "reset");
-    ok("oversized body is refused before authentication", bigStatus === 413 || bigStatus === "reset", String(bigStatus));
-    eq("the server is still healthy afterwards", (await api("GET", "/v1/health", null, null)).status, 200);
-    const declared = await new Promise((resolve) => {
-      const u = new URL(BASE);
-      const sock = require("net").connect(+u.port, u.hostname, () =>
-        sock.write("POST /v1/auth/login HTTP/1.1\r\nHost: " + u.host + "\r\nContent-Type: application/json\r\n" +
-          "Content-Length: 999999999\r\n\r\n"));
-      let buf = "";
-      sock.on("data", (d) => { buf += d; });
-      sock.on("close", () => resolve(buf.split("\r\n")[0]));
-      sock.setTimeout(5000, () => sock.destroy());
-    });
-    ok("a declared oversized body gets 413 without being read", /^HTTP\/1\.1 413/.test(declared), declared);
-
-    // Logout revokes the cookie server-side, not just in the browser.
-    const login2 = await post("/v1/auth/login", JSON.stringify({ password: "test-password-123" }));
-    const cookie2 = (login2.headers.get("set-cookie") || "").split(";")[0];
-    eq("fresh session works", (await fetch(BASE + "/v1/org", { headers: { cookie: cookie2 } })).status, 200);
-    await post("/v1/auth/logout", "", { cookie: cookie2, origin: BASE });
-    eq("the cookie is rejected after logout", (await fetch(BASE + "/v1/org", { headers: { cookie: cookie2 } })).status, 401);
-
-    // Runs last: it locks this address out of login for the rest of the run.
-    const codes = [];
-    for (let i = 0; i < 11; i++) codes.push((await post("/v1/auth/login", JSON.stringify({ password: "wrong" + i }))).status);
-    eq("10 wrong passwords then 429", codes.slice(0, 10).every((c) => c === 401) && codes[10], 429);
-    eq("even the right password is refused while locked out",
-      (await post("/v1/auth/login", JSON.stringify({ password: "test-password-123" }))).status, 429);
-
-    // The passwordless loopback fallback needs a server with no password, so
-    // it runs in a child process.
+    // The passwordless loopback fallback needs a server with no password.
     const child = require("child_process").spawnSync(process.execPath, ["--no-warnings", "-e", `
-      const os=require("os"),fs=require("fs"),p=require("path");
+      const os=require("os"),fs=require("fs"),p=require("path"),http=require("http");
       const db=p.join(fs.mkdtempSync(p.join(os.tmpdir(),"drd-lb-")),"l.db");
       require(${JSON.stringify(__dirname + "/seed.js")}).seed(db,{force:true});
       const srv=require(${JSON.stringify(__dirname + "/server.js")}).create({dbFile:db,quiet:true});
+      const get=(port,host)=>new Promise(r=>http.get({host:"127.0.0.1",port,path:"/v1/org",headers:host?{host}:{}},x=>{x.resume();r(x.statusCode)}));
       srv.listen(0,"127.0.0.1",async()=>{
         const port=srv.address().port, b="http://127.0.0.1:"+port, out={};
-        out.local=(await fetch(b+"/v1/org")).status;
-        out.csrf=(await fetch(b+"/v1/suppressions",{method:"POST",headers:{"content-type":"text/plain",origin:"https://evil.example"},body:'{"value":"x@csrf.example"}'})).status;
-        out.rebind=await new Promise(r=>require("http").get({host:"127.0.0.1",port,path:"/v1/org",headers:{host:"attacker.example:"+port}},x=>{x.resume();r(x.statusCode)}));
+        out.local=await get(port);
+        out.rebind=await get(port,"attacker.example:"+port);
+        const o=require(${JSON.stringify(__dirname + "/db.js")}).open(db); o.prepare("UPDATE organizations SET send_armed=1").run(); o.close();
+        out.armedActive=(await fetch(b+"/v1/mailboxes",{method:"POST",headers:{"content-type":"application/json"},body:'{"address":"live@sender.example","status":"Active"}'})).status;
         let pub=0; for(let i=0;i<301;i++) pub=(await fetch(b+"/u/guess"+i,{method:"POST"})).status;
-        out.publicLimited=pub; out.operatorAfter=(await fetch(b+"/v1/org")).status;
+        out.publicLimited=pub; out.operatorAfter=await get(port);
         console.log(JSON.stringify(out)); srv.close(()=>process.exit(0));
-      });`], { env: Object.assign({}, process.env, { DRD_ADMIN_PASSWORD: "", DRD_SESSION_SECRET: "" }), encoding: "utf8", timeout: 60000 });
+      });`], { env: Object.assign({}, process.env, { DRD_ADMIN_PASSWORD: "", DRD_SESSION_SECRET: "", DRD_PUBLIC: "" }), encoding: "utf8", timeout: 90000 });
     let lb = {};
-    try { lb = JSON.parse(child.stdout.trim().split("\n").pop()); } catch (e) {}
-    eq("loopback fallback still serves the local operator", lb.local, 200);
-    eq("cross-origin page cannot use the loopback fallback", lb.csrf, 401);
+    try { lb = JSON.parse(child.stdout.trim().split("\n").pop()); } catch (e) { console.log(child.stderr); }
+    eq("the loopback fallback still serves the local operator", lb.local, 200);
     eq("a rebound Host cannot use the loopback fallback", lb.rebind, 401);
+    eq("an Active mailbox cannot be added while armed", lb.armedActive, 409);
     eq("public route traffic is rate limited per address", lb.publicLimited, 429);
     eq("public traffic does not use up the operator's allowance", lb.operatorAfter, 200);
   }

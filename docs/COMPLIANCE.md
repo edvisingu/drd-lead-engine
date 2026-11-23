@@ -122,3 +122,29 @@ LF), SSRF (hosts are compile-time constants and the one path segment is
 URL-encoded), and CSRF on the unsubscribe POST (the 24-byte token in the URL
 is the authorisation, so a cross-site post needs the secret it would be
 stealing).
+
+## Changes on 20 November that touch compliance (for review, not legal conclusions)
+
+- **One-click unsubscribe now works.** The `List-Unsubscribe-Post` POST that
+  mail providers send was refused with 400, so Gmail's own Unsubscribe button
+  suppressed nobody. It is fixed for both form encodings.
+- **Opt-outs written in plain language are honoured.** Examples: "please
+  remove my address", "don't email me again". This holds on every path where
+  replies arrive, independent of the AI classifier. Detection only ever adds
+  suppressions.
+- **A recipient's own opt-out cannot be deleted through the API.** Manually
+  typed suppressions are normalised (case, spaces, `mailto:`, `Name <a@b>`), so
+  they match.
+- **Calendar invites are gated.** An invite is a message that leaves the
+  system. It now requires sending to be armed, and the contact to have
+  consent and not be suppressed.
+- **Unsubscribe and personal-page tokens are no longer written to logs.**
+- **The personal page no longer shows internal sales notes.** A drafted brief
+  must be written by a person before it can be approved.
+
+**Still open for counsel or the owner:**
+- whether a brandless campaign may rely on any brand's consent (roadmap A6);
+- over-suppression when a reply quotes our footer (A7);
+- a retention period for message bodies and research;
+- the personal page's AI disclosure wording;
+- data-processing terms before any AI provider key is set.

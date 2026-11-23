@@ -33,7 +33,6 @@
  */
 "use strict";
 
-const https = require("node:https");
 const crypto = require("node:crypto");
 
 const TOKEN_HOST = "oauth2.googleapis.com";
@@ -169,22 +168,8 @@ function toRaw(mime) {
 /* ----------------------------------------------------------------- HTTP */
 
 function request(host, path, method, headers, payload) {
-  return new Promise((resolve, reject) => {
-    const req = https.request({ host, path, method, headers, timeout: 20000 }, (res) => {
-      const chunks = [];
-      res.on("data", (c) => chunks.push(c));
-      res.on("end", () => {
-        const text = Buffer.concat(chunks).toString("utf8");
-        let json = null;
-        try { json = JSON.parse(text); } catch (e) {}
-        resolve({ status: res.statusCode, json, text });
-      });
-    });
-    req.on("timeout", () => { req.destroy(new Error("gmail request timed out")); });
-    req.on("error", reject);
-    if (payload) req.write(payload);
-    req.end();
-  });
+  // Shared helper with a hard deadline: a stalled response used to hang forever.
+  return require("../https-json.js").requestJson({ host, path, method, headers, body: payload, label: "gmail" });
 }
 
 /* Access tokens last an hour; cache per refresh token so a batch of sends
@@ -242,6 +227,9 @@ async function verifiedSendAs(opts) {
   const o = opts || {};
   const clientId = o.clientId || process.env.GOOGLE_CLIENT_ID;
   const clientSecret = o.clientSecret || process.env.GOOGLE_CLIENT_SECRET;
+  if (!o.refreshToken && !isAllowedCredentialEnv(o.credentialEnv || "GMAIL_REFRESH_TOKEN")) {
+    return { ok: false, error: "invalid_credential_env: " + CREDENTIAL_ENV_RULE };
+  }
   const refresh = o.refreshToken || process.env[o.credentialEnv || "GMAIL_REFRESH_TOKEN"];
 
   const missing = [];
@@ -296,6 +284,15 @@ async function verifiedSendAs(opts) {
  * Returns {name, send(msg)} matching the interface in sending.js, so the rest
  * of the system does not know or care which transport is in use.
  */
+/* Which environment variables may be read as a Gmail refresh token. A
+ * mailbox's credential_env is chosen through the API, and anything it names is
+ * read and sent to Google. Unrestricted, "DRD_SESSION_SECRET" or
+ * "DRD_ADMIN_PASSWORD" would be posted to oauth2.googleapis.com, and the error
+ * text would reveal which variables are set (security audit SEC-6). */
+const CREDENTIAL_ENV_RE = /^(GMAIL_REFRESH_TOKEN|GMAIL_REFRESH_[A-Z0-9_]{1,48}|GOOGLE_CALENDAR_REFRESH)$/;
+function isAllowedCredentialEnv(name) { return typeof name === "string" && CREDENTIAL_ENV_RE.test(name); }
+const CREDENTIAL_ENV_RULE = "credential_env must be GMAIL_REFRESH_TOKEN or GMAIL_REFRESH_<NAME> (A-Z, 0-9, _)";
+
 function createTransport(opts) {
   const o = opts || {};
   const mode = o.mode === "send" ? "send" : "draft";
@@ -307,12 +304,19 @@ function createTransport(opts) {
     async send(msg) {
       const clientId = o.clientId || process.env.GOOGLE_CLIENT_ID;
       const clientSecret = o.clientSecret || process.env.GOOGLE_CLIENT_SECRET;
-      const refresh = o.refreshToken || process.env[o.credentialEnv || "GMAIL_REFRESH_TOKEN"];
+      // The sending gate passes the mailbox's credential_env with each
+      // message, so one transport serves several mailboxes, each from its own
+      // Google account: the same account readiness checked send-as against.
+      const envName = msg.credentialEnv || o.credentialEnv || "GMAIL_REFRESH_TOKEN";
+      if (!o.refreshToken && !isAllowedCredentialEnv(envName)) {
+        return { ok: false, error: "invalid_credential_env: " + CREDENTIAL_ENV_RULE };
+      }
+      const refresh = o.refreshToken || process.env[envName];
 
       const missing = [];
       if (!clientId) missing.push("GOOGLE_CLIENT_ID");
       if (!clientSecret) missing.push("GOOGLE_CLIENT_SECRET");
-      if (!refresh) missing.push(o.credentialEnv || "GMAIL_REFRESH_TOKEN");
+      if (!refresh) missing.push(envName);
       if (missing.length) {
         return { ok: false, error: "missing_credentials: " + missing.join(", ") +
           " not set in the environment. Credentials never live in the database." };
@@ -377,4 +381,4 @@ function createTransport(opts) {
   };
 }
 
-module.exports = { createTransport, verifiedSendAs, buildMime, toRaw, encodeHeader, address, fold, isEncoded, messageId, accessToken };
+module.exports = { isAllowedCredentialEnv, CREDENTIAL_ENV_RULE, createTransport, verifiedSendAs, buildMime, toRaw, encodeHeader, address, fold, isEncoded, messageId, accessToken };

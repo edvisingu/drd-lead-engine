@@ -31,6 +31,14 @@
   function dateStr(ts) { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
   function timeStr(ts) { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
   function save() { if (!ws.backend) WS.save(ws); }
+  /* In live mode some screens still only change this browser: save() is a
+   * no-op there and nothing reaches the server, yet they used to toast plain
+   * success ("Campaign created", "API key created") and vanished on reload
+   * (UI audit UI-3). Say what actually happened. */
+  function localOnlyToast(done) {
+    toast(ws.backend ? done + " in this browser only. Not saved to the server (this screen is a demo)." : done);
+  }
+  let serverUnreachable = false;
 
   // Mirror a local mutation to the server. The UI already updated optimistically,
   // so a failure surfaces as a toast rather than blocking the interaction.
@@ -122,11 +130,18 @@
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
+  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
+   * Excel and Sheets, and these values come from imported lists, prospects'
+   * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
+   * company name ran when the export was opened). Such a value is prefixed
+   * with an apostrophe so it is shown as text; quoting rules still apply. */
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   async function exportCSV(filename, rows) {
-    const csv = rows.map((r) => r.map((v) => {
-      const s = String(v == null ? "" : v);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
     if (dl) {
       try { await dl.save({ filename, data: csv }); toast("Exported " + (rows.length - 1) + " rows"); }
@@ -278,6 +293,20 @@
         "<span>Nothing is being delivered. Campaigns will queue and skip every send until sending is " +
         "armed on the Go live screen.</span>" +
         '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Open the gate</button></div>'
+      );
+    }
+    if (serverUnreachable) {
+      parts.push(
+        '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
+        "<span>The engine could not be loaded, so everything shown is generated sample data and " +
+        "nothing you do here is saved. Reload once the server is running.</span></div>"
+      );
+    } else if (live) {
+      parts.push(
+        '<div class="banner muted"><span class="pill muted">PARTLY SAMPLE</span>' +
+        "<span>Live from the server: Go live, Campaigns and their leads, Inbox replies, Job queue, Personal pages " +
+        "and suppressions. Generated sample data, not your imported contacts: Companies, People, Search, " +
+        "Research, the Agent feed and the brand tiles.</span></div>"
       );
     }
     // The Go live screen explains the no-backend case in full, so the short
@@ -436,7 +465,8 @@
               '<span class="prime">' + esc(a.subject) + "</span>" +
               (a.count > 1 ? '<span class="chip">x' + a.count + "</span>" : "") +
               '<span class="grow"></span>' +
-              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button></div>' +
+              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button>' +
+              '<button class="btn ghost sm" data-resolve="' + esc(a.id) + '">Resolve…</button></div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">' +
                 esc(a.detail || "") + "</div></div>").join("")) + "</div></div>" +
 
@@ -570,6 +600,18 @@
         await WS.api("POST", "/v1/alerts/" + b.dataset.ack + "/ack");
         refresh();
       } catch (e) { toast("Could not acknowledge"); }
+    }));
+    // Resolving clears the alert for the readiness gate, so it asks what was
+    // checked or fixed; the reason is audited. Acknowledging alone does not
+    // clear a critical alert.
+    $$("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("What did you check or fix? (recorded in the audit log)");
+      if (reason == null) return;
+      try {
+        await WS.api("POST", "/v1/alerts/" + b.dataset.resolve + "/resolve", { reason });
+        toast("Alert resolved");
+        refresh();
+      } catch (e) { toast("Not resolved: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
     }));
   };
 
@@ -900,12 +942,12 @@
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
-    toast("Agent cycle started");
+    localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
         state.agentBusy = false;
         audit("agent.cycle", "Completed one autonomous cycle");
-        toast("Agent cycle complete");
+        localOnlyToast("Simulated agent cycle finished. Nothing was sent");
         if (state.view === "overview" || state.view === "agent") go(state.view);
         return;
       }
@@ -1012,7 +1054,7 @@
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
     const ra = $("[data-act='reanalyze']"); if (ra) ra.onclick = () => {
       ws.activity.unshift({ state: "ANALYZING", text: "Re-analyzed " + brand().profile.website + " and refreshed the business profile.", at: Date.now() });
-      save(); toast("Website re-analyzed"); go("agent");
+      save(); localOnlyToast("Website re-analyzed"); go("agent");
     };
     const ia = $("#icpadd"), idesc = $("#icpdesc");
     if (ia) {
@@ -1039,7 +1081,7 @@
         };
         b2.icps.push(icp);
         save(); audit("icp.created", b2.name + ": " + icp.name);
-        toast("ICP added to " + b2.name);
+        localOnlyToast("ICP added to " + b2.name);
         go("agent");
       };
       ia.onclick = addIcp;
@@ -1049,7 +1091,7 @@
     $$("[data-icp]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icp);
       i.approved = !i.approved; save(); wt(function () { return WS.push.icp(i.id, i.approved); }); audit("icp." + (i.approved ? "approved" : "rejected"), i.name);
-      toast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
+      localOnlyToast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
     }));
     $$("[data-icpsearch]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icpsearch);
@@ -1162,7 +1204,7 @@
       if (!target.leadIds.includes(p.id)) { target.leadIds.push(p.id); added++; }
     }));
     save(); audit("campaign.leads_added", added + " leads → " + target.name);
-    toast("Added " + added + " leads to " + target.name);
+    localOnlyToast("Added " + added + " leads to " + target.name);
   }
 
   // ------------------------------------------------------------ PEOPLE
@@ -1280,12 +1322,21 @@
     $("[data-act='new-camp']").onclick = () => {
       const approved = bIcps().filter((i) => i.approved);
       const icp = approved[0] || bIcps()[0];
+      // On an empty live database there is no ICP, and this threw (UI audit).
+      // Live campaigns are created on the server, not here.
+      if (!icp || ws.backend) {
+        toast(ws.backend
+          ? "Not saved to the server: live campaigns are created on the server (npm run load:drdsports, " +
+            "or POST /v1/campaigns), then contacts are enrolled. This screen cannot create one yet."
+          : "Add an ICP first");
+        return;
+      }
       const c = { id: "cmp_" + (ws.campaigns.length + 1) + "_" + Date.now().toString(36), brandId: ws.activeBrand,
         name: icp.name + " — new campaign", icpId: icp.id, goal: "Book a short call", tone: "consultative",
         status: "Draft", autopilot: false, budget: 300, spend: 0, leadIds: [], sent: 0, replies: 0, positive: 0, hot: 0, meetings: 0,
         createdAt: Date.now(), sequence: [{ step: 1, day: 0, label: "Personalized opener" }, { step: 2, day: 3, label: "Follow-up" }, { step: 3, day: 8, label: "Close the loop" }] };
       ws.campaigns.push(c); save(); audit("campaign.created", c.name);
-      toast("Campaign created"); go("campaigns"); openCampaign(c.id);
+      localOnlyToast("Campaign created"); go("campaigns"); openCampaign(c.id);
     };
   };
 
@@ -1414,7 +1465,8 @@
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast("Reply sent"); go("inbox");
+      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
+        : "Reply added (demo)"); go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -1431,10 +1483,10 @@
         title: co.name + " — AI readiness intro" });
       const camp = ws.campaigns.find((x) => x.id === c.campaignId); if (camp) camp.meetings++;
       c.status = "Replied"; save(); audit("meeting.booked", co.name);
-      toast("Meeting booked"); go("inbox");
+      toast(ws.backend ? "Meeting noted. No calendar invite was sent." : "Meeting added (demo)"); go("inbox");
     };
     const rg = $("[data-regen]");
-    if (rg) rg.onclick = () => { toast("Draft regenerated"); $("#replybox").value = draftReply(
+    if (rg) rg.onclick = () => { localOnlyToast("Sample draft regenerated"); $("#replybox").value = draftReply(
       ws.conversations.find((x) => x.id === rg.dataset.regen),
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
@@ -1722,7 +1774,7 @@
     if (b) b.onclick = () => {
       ws.apiKeys.push({ id: "key_" + Date.now().toString(36), name: "Key " + (ws.apiKeys.length + 1),
         prefix: "drd_live_" + Math.random().toString(36).slice(2, 6), created: Date.now(), lastUsed: Date.now() });
-      save(); toast("API key created"); go("api");
+      save(); localOnlyToast("Example API key shown (it does not work)"); go("api");
     };
   };
 
@@ -1754,7 +1806,7 @@
   WIRE.settings = function () {
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
-      save(); audit("profile.updated", brand().profile.company); toast("Profile saved");
+      save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
     $("#s_reset").onclick = () => {
       if (!confirm("Reset the demo workspace to its seeded state?")) return;
@@ -1763,12 +1815,21 @@
   };
 
   // ============================================================ DRAWERS
+  let drawerOpener = null;
   function openDrawer(html, footer) {
+    // Keyboard users: move focus into the drawer and give it back on close
+    // (UI audit: focus stayed behind the drawer and was lost on close).
+    drawerOpener = document.activeElement;
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
-    const x = $("#drawer .x"); if (x) x.onclick = closeDrawer;
+    const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
   }
-  function closeDrawer() { $("#drawer").classList.remove("on"); $("#veil").classList.remove("on"); }
+  function closeDrawer() {
+    const wasOpen = $("#drawer").classList.contains("on");
+    $("#drawer").classList.remove("on"); $("#veil").classList.remove("on");
+    if (wasOpen && drawerOpener && drawerOpener.focus) { try { drawerOpener.focus(); } catch (e) {} }
+    drawerOpener = null;
+  }
 
   function openCompany(id) {
     const co = E.companyById(id); if (!co) return;
@@ -1778,7 +1839,7 @@
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(co.name) + "</h3>" +
         '<div class="sub">' + esc(co.sub) + " · " + esc(co.domain) + "</div></div>" +
-        '<button class="x">×</button></div>' +
+        '<button class="x" aria-label="Close">×</button></div>' +
       '<div class="drawer-b">' +
         '<div class="rowflex" style="justify-content:space-between;margin-bottom:18px">' +
           '<span class="score ' + scoreCls(sc.total) + '"><b style="font-size:28px">' + sc.total + '</b><span>/100</span></span>' +
@@ -1825,7 +1886,7 @@
     $("[data-research]").onclick = () => openResearch(co.id);
     $("[data-look]").onclick = () => { closeDrawer(); state.company.query = "Companies like " + co.name;
       const r = E.lookalikes(co); state.company.results = r; state.company.criteria = E.parseQuery(co.industry);
-      state.company.sel = new Set(); go("companies"); toast("Found " + r.length + " lookalikes of " + co.name); };
+      state.company.sel = new Set(); go("companies"); localOnlyToast("Found " + r.length + " sample lookalikes of " + co.name); };
     $("[data-addco]").onclick = () => { state.company.sel = new Set([co.id]); addSelectedToCampaign(); };
   }
   function bdRow(n, v, max) {
@@ -1840,7 +1901,7 @@
     ws.credits.used += 4; save(); audit("research.generated", co.name);
     openDrawer(
       '<div class="drawer-h"><div><h3>Deep research — ' + esc(co.name) + "</h3>" +
-        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         sec("Company overview", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
         sec("Buying signals", r.buyingSignals.map((b) => '<div class="rowflex" style="justify-content:space-between;padding:6px 0">' +
@@ -1859,7 +1920,7 @@
       '<button class="btn ghost" data-back="' + co.id + '">← Back to account</button>'
     );
     $("[data-back]").onclick = () => openCompany(co.id);
-    toast("Research complete");
+    localOnlyToast("Sample research complete");
   }
   function sec(t, body) { return '<div class="sec"><span class="label">' + esc(t) + "</span>" + body + "</div>"; }
 
@@ -1869,7 +1930,7 @@
     const em = E.generateEmail(co, p, { tone: "consultative" });
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(p.name) + "</h3>" +
-        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="sec"><div class="kv">' +
           kv("Seniority", p.seniority) + kv("Department", p.department) +
@@ -1891,13 +1952,52 @@
     $("[data-copy]").onclick = () => { const t = $("#pdraft").value; if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); toast("Copied"); };
   }
 
+  /* Stopped leads (Blocked / NeedsReview) for a campaign, live from the
+   * server, each with a Resume button. Resume asks for a reason and, when an
+   * earlier attempt is unclear, what the mailbox shows. The server re-applies
+   * every check (Active, armed, consent, suppression) and the step still goes
+   * through the send gate. */
+  async function loadStoppedLeads(c) {
+    const box = $("#stopped-leads"); if (!box) return;
+    let rows = [];
+    try {
+      rows = ((await WS.api("GET", "/v1/leads?campaign_id=" + encodeURIComponent(c.id))).data || [])
+        .filter((l) => l.status === "Blocked" || l.status === "NeedsReview");
+    } catch (e) {
+      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:12px;color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
+      return;
+    }
+    box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
+      '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
+        '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
+        '<div style="font-size:11.5px;color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
+        '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
+      : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
+    $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("Why is it safe to resume this lead? (recorded in the audit log)");
+      if (reason == null) return;
+      const body = { contact_ids: [b.dataset.resume], reason };
+      if (b.dataset.resumeStatus === "NeedsReview") {
+        const seen = window.prompt("The earlier attempt is unclear. Check the mailbox's Sent folder, then type delivered or not_delivered.");
+        if (seen == null) return;
+        body.prior_attempt = seen.trim();
+      }
+      try {
+        const r = await WS.api("POST", "/v1/campaigns/" + encodeURIComponent(c.id) + "/resume", body);
+        const res = (r.results || [])[0] || {};
+        toast(res.ok ? "Resumed: " + String(res.decision).replace(/_/g, " ") : "Not resumed: " + (res.message || res.error));
+        loadStoppedLeads(c);
+      } catch (e) { toast("Not resumed: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  }
+
   function openCampaign(id) {
     const c = ws.campaigns.find((x) => x.id === id); if (!c) return;
     const icp = allIcps().find((i) => i.id === c.icpId);
     const leads = c.leadIds.map((lid) => E.personById(lid)).filter(Boolean).slice(0, 12);
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(c.name) + "</h3>" +
-        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">' +
           tile("Sent", num(c.sent), "") + tile("Replies", num(c.replies), c.sent ? (c.replies / c.sent * 100).toFixed(1) + "%" : "—") +
@@ -1924,16 +2024,19 @@
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
           (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
+        (ws.backend ? '<div class="sec" id="stopped-leads"><span class="label">Stopped leads</span>' +
+          '<div style="font-size:12px;color:var(--faint)">Loading…</div></div>' : "") +
       "</div>",
       '<button class="btn ghost" data-expcamp="' + c.id + '">' + ico("down") + 'Export leads</button>'
     );
+    if (ws.backend) loadStoppedLeads(c);
     $("[data-toggle]").onclick = () => {
       c.status = c.status === "Active" ? "Paused" : "Active";
       save(); wt(function () { return WS.push.campaignStatus(c.id, c.status); });
       audit("campaign." + c.status.toLowerCase(), c.name);
       toast(c.name + " " + c.status.toLowerCase()); go("campaigns"); openCampaign(c.id);
     };
-    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); toast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
+    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); localOnlyToast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
     $("[data-expcamp]").onclick = () => {
       const rows = [["Name", "Title", "Email", "Email status", "Company", "Domain", "Industry", "Employees", "City", "Country"]];
       c.leadIds.forEach((lid) => { const p = E.personById(lid); if (!p) return; const co = E.companyById(p.companyId);
@@ -1949,10 +2052,12 @@
     ap.innerHTML = '<span class="dot"></span>' + (ws.autopilot ? "Agent active \u00b7 Autopilot on" : "Agent idle \u00b7 Autopilot off");
     const mode = $("#modepill");
     if (mode) {
-      mode.textContent = ws.backend ? "Live backend" : "Local demo";
-      mode.className = "pill " + (ws.backend ? "good" : "muted");
-      mode.title = ws.backend
-        ? "Reading and writing the API and database."
+      mode.textContent = serverUnreachable ? "Server unreachable" : ws.backend ? "Live (partly sample)" : "Local demo";
+      mode.className = "pill " + (serverUnreachable ? "bad" : ws.backend ? "good" : "muted");
+      mode.title = serverUnreachable
+        ? "The server could not be loaded. Showing generated sample data; nothing is saved."
+        : ws.backend
+        ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data."
         : "Running on seeded data in this browser. Start the server for live mode.";
     }
   }
@@ -1994,12 +2099,14 @@
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
       ws = await WS.hydrate();
     } catch (e) {
-      toast("Backend unreachable, using local demo data");
+      // A toast disappeared after 2.8 s and the app then looked live (UI-1).
+      serverUnreachable = true;
+      toast("Server unreachable. Showing sample data; nothing will be saved.");
     }
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
 
   async function init() {
@@ -2024,7 +2131,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

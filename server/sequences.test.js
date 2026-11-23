@@ -288,7 +288,7 @@ section("Rule 4 — the send window, in the mailbox timezone");
   const ct = mkContact("night@nightclub.example", "Night Director");
   seqs.enrol(db, ORG, cid, [ct]);
   const job = db.prepare("SELECT * FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get('%' + ct + '%');
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 }, night);
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 }, night);
   ok("the step is deferred outside the window", res.decision === "deferred_outside_window",
     JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
@@ -310,7 +310,7 @@ section("Rule 1 — an unresolved variable blocks the send and raises an alert")
   // happen if the template were edited after enrolment.
   db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
     .run(id("cl"), cid, ct, Date.now());
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("the run is blocked", res.decision === "blocked_unresolved_variable", JSON.stringify(res));
   ok("the missing variable is named", (res.missing || []).includes("sport_name"), JSON.stringify(res.missing));
   const skipped = db.prepare("SELECT * FROM sends WHERE campaign_id=? AND state='SKIPPED'").get(cid);
@@ -329,7 +329,7 @@ section("A paused campaign stops sending");
   const ct = mkContact("paused@pausedclub.example", "Paused Director");
   db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
     .run(id("cl"), cid, ct, Date.now());
-  const res = seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+  const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("a paused campaign does not send", res.decision === "campaign_not_active", JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
 }
@@ -393,36 +393,79 @@ section("Status reporting answers 'where is everybody'");
   ok("skip reasons are listed", Array.isArray(st.skipReasons));
 }
 
-section("An asynchronous transport is awaited before the lead advances");
+section("A stopped lead can be resumed by a person, safely (FIX-3, ARCH-1)");
 {
-  sending.registerTransport("seq-async-ok", { send: () => Promise.resolve({ ok: true, id: "g1", threadId: "th1" }) });
-  sending.registerTransport("seq-async-fail", { send: () => Promise.reject(new Error("gmail 503")) });
-  try {
-    db.prepare("UPDATE mailboxes SET provider='seq-async-ok' WHERE id='mb_1'").run();
-    const cid = mkCampaign(SEQ2);
-    const ct = mkContact("async@asyncclub.example", "Ada Async");
-    db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
-      .run(id("cl"), cid, ct, Date.now());
-    const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
-    ok("an async delivery is reported as sent", res.decision === "sent", JSON.stringify(res));
-    ok("and recorded SENT with its thread id",
-      db.prepare("SELECT state, provider_thread_id t FROM sends WHERE id=?").get(res.sendId).t === "th1");
+  // Blocked and NeedsReview are terminal for the engine (87d19b0), and enrol
+  // refuses a contact already enrolled, so a stopped lead could only be
+  // recovered with SQL. resume() is the reviewed way back. It never skips the
+  // gate: the step it queues still goes through sending.send().
+  const stepJobs = (cid, ct) => db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND state IN ('QUEUED','RUNNING') AND payload_json LIKE ? AND payload_json LIKE ?").get("%" + cid + "%", "%" + ct + "%").n;
+  const sentRows = (cid, ct, step) => db.prepare("SELECT state FROM sends WHERE campaign_id=? AND contact_id=? AND step=? AND state!='SKIPPED'").all(cid, ct, step).map((r) => r.state);
+  const leadRow = (cid, ct) => db.prepare("SELECT * FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(cid, ct);
+  const clearJobs = (cid, ct) => db.prepare("DELETE FROM jobs WHERE payload_json LIKE ? AND payload_json LIKE ?").run("%" + cid + "%", "%" + ct + "%");
 
-    db.prepare("UPDATE mailboxes SET provider='seq-async-fail' WHERE id='mb_1'").run();
-    const cid2 = mkCampaign(SEQ2);
-    const ct2 = mkContact("fail@asyncclub.example", "Fay Fail");
-    db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
-      .run(id("cl"), cid2, ct2, Date.now());
-    const bad = await seqs.runStep(db, ORG, { campaignId: cid2, contactId: ct2, step: 1 });
-    ok("a failed send is reported as failed", bad.decision === "failed", JSON.stringify(bad));
-    const lead = db.prepare("SELECT status, step, exit_reason FROM campaign_leads WHERE campaign_id=?").get(cid2);
-    ok("a failed send does not advance the lead", lead.step === 0 && lead.status === "Blocked" &&
-      lead.exit_reason === "send_failed", JSON.stringify(lead));
-    ok("no follow-up step is scheduled after a failure",
-      !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct2 + "%"));
-  } finally {
-    db.prepare("UPDATE mailboxes SET provider='dryrun' WHERE id='mb_1'").run();
+  // 1. Enrolled while disarmed -> Blocked (not_armed). After arming: resume.
+  const cid = mkCampaign(SEQ2);
+  const a = mkContact("resume-a@club.example", "Ann Coach");
+  db.prepare("UPDATE organizations SET send_armed=0 WHERE id=?").run(ORG);
+  seqs.enrol(db, ORG, cid, [a]);
+  await seqs.runStep(db, ORG, { campaignId: cid, contactId: a, step: 1 });
+  ok("a lead enrolled while disarmed is Blocked", leadRow(cid, a).status === "Blocked", JSON.stringify(leadRow(cid, a)));
+  ok("resuming while still disarmed is refused", seqs.resume(db, ORG, cid, [a], { reason: "Armed now" }).results[0].error === "not_armed");
+  db.prepare("UPDATE organizations SET send_armed=1 WHERE id=?").run(ORG);
+  ok("a reason is required", seqs.resume(db, ORG, cid, [a], {}).error === "reason_required");
+  const r1 = seqs.resume(db, ORG, cid, [a], { reason: "Sending was disarmed at enrolment; armed now.", actor: "Andre" });
+  ok("resume queues the step again", r1.ok && r1.results[0].ok && r1.results[0].step === 1 && stepJobs(cid, a) === 1, JSON.stringify(r1));
+  ok("and resets the lead to Queued", leadRow(cid, a).status === "Queued" && !leadRow(cid, a).exit_reason);
+  ok("resuming twice is refused while a step is pending", seqs.resume(db, ORG, cid, [a], { reason: "again please" }).results[0].error === "already_scheduled");
+  const run1 = await seqs.runStep(db, ORG, { campaignId: cid, contactId: a, step: 1 });
+  ok("the resumed step goes through the gate and sends once", run1.decision === "sent" && sentRows(cid, a, 1).length === 1, JSON.stringify(run1));
+  ok("the resume is in the audit log with its reason",
+    db.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='lead.resumed' AND detail LIKE '%armed now%'").get().n === 1);
+
+  // 2. A campaign that is not Active cannot be resumed into (the job would die).
+  const paused = mkCampaign(SEQ2, { status: "Paused" });
+  const p1 = mkContact("resume-p@club.example", "Pat Coach");
+  db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,added_at) VALUES (?,?,?,'Blocked',?)").run(id("cl"), paused, p1, Date.now());
+  ok("a paused campaign is refused", seqs.resume(db, ORG, paused, [p1], { reason: "try it" }).error === "campaign_not_active");
+
+  // 3. Ambiguous earlier attempt: a person must say what the mailbox shows.
+  for (const [label, prior, decision] of [["FAILED, not delivered", "FAILED", "not_delivered"], ["QUEUED, delivered", "QUEUED", "delivered"]]) {
+    const c = mkContact("resume-" + prior.toLowerCase() + "@club.example", "Rae Coach");
+    seqs.enrol(db, ORG, cid, [c]); clearJobs(cid, c);
+    db.prepare("INSERT INTO sends (id,org_id,campaign_id,contact_id,step,state,error,dry_run,queued_at,attempted_at) VALUES (?,?,?,?,1,?,?,0,?,?)")
+      .run(id("sn"), ORG, cid, c, prior, prior === "FAILED" ? "gmail_503: backend error" : null, Date.now(), Date.now());
+    await seqs.runStep(db, ORG, { campaignId: cid, contactId: c, step: 1 });
+    ok("[" + label + "] the lead is in NeedsReview", leadRow(cid, c).status === "NeedsReview");
+    const noDecision = seqs.resume(db, ORG, cid, [c], { reason: "checked the mailbox" });
+    ok("[" + label + "] resume without saying what the mailbox shows is refused",
+      noDecision.results[0].error === "prior_attempt_decision_required", JSON.stringify(noDecision.results[0]));
+    const res = seqs.resume(db, ORG, cid, [c], { reason: "Checked the Sent folder.", priorAttempt: decision, actor: "Andre" });
+    ok("[" + label + "] resume with the decision works", res.results[0].ok, JSON.stringify(res.results[0]));
+    if (decision === "not_delivered") {
+      ok("  the old attempt is recorded as reviewed, not delivered",
+        db.prepare("SELECT state, skip_reason FROM sends WHERE contact_id=? AND step=1 AND skip_reason='reviewed_not_delivered'").get(c));
+      const again = await seqs.runStep(db, ORG, { campaignId: cid, contactId: c, step: 1 });
+      ok("  and step 1 is sent again, once", again.decision === "sent" && sentRows(cid, c, 1).length === 1, JSON.stringify(again));
+    } else {
+      ok("  the attempt is recorded as sent, nothing is re-sent", sentRows(cid, c, 1).join() === "SENT");
+      ok("  the lead moves on to step 2", leadRow(cid, c).step === 1 && stepJobs(cid, c) === 1, JSON.stringify(leadRow(cid, c)));
+    }
   }
+
+  // 4. Never resume someone the gate would refuse, or who replied.
+  const sup = mkContact("resume-sup@club.example", "Sue Coach");
+  seqs.enrol(db, ORG, cid, [sup]); clearJobs(cid, sup);
+  db.prepare("UPDATE campaign_leads SET status='Blocked', exit_reason='send_failed' WHERE campaign_id=? AND contact_id=?").run(cid, sup);
+  db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person',?,'Unsubscribed','Global',?)").run(id("sup"), ORG, "resume-sup@club.example", Date.now());
+  const rs = seqs.resume(db, ORG, cid, [sup], { reason: "please", priorAttempt: "not_delivered" });
+  ok("a suppressed contact cannot be resumed", rs.results[0].error === "not_contactable" && rs.results[0].reason === "suppressed", JSON.stringify(rs.results[0]));
+  const ex = mkContact("resume-ex@club.example", "Rex Coach");
+  seqs.enrol(db, ORG, cid, [ex]); clearJobs(cid, ex);
+  db.prepare("UPDATE campaign_leads SET status='Exited', exit_reason='replied' WHERE campaign_id=? AND contact_id=?").run(cid, ex);
+  ok("a lead that ended because the person replied cannot be resumed",
+    seqs.resume(db, ORG, cid, [ex], { reason: "please" }).results[0].error === "lead_finished");
+  ok("a batch reports each lead", seqs.resume(db, ORG, cid, [sup, ex], { reason: "batch try" }).results.length === 2);
 }
 
   console.log("\n" + "=".repeat(62));
