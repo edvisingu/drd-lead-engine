@@ -2,7 +2,7 @@
   "name": "drd-lead-engine",
   "version": "1.0.0",
   "private": true,
-  "description": "Dr. D Lead Engineering System \u2014 autonomous AI go-to-market platform",
+  "description": "Dr. D Lead Engineering System — autonomous AI go-to-market platform",
   "engines": {
     "node": ">=22.5"
   },
@@ -29,7 +29,8 @@
     "test:transport": "node --no-warnings server/transport.test.js",
     "test:ui:required": "node --no-warnings server/ui/flow.test.js --require-ui",
     "backup": "node --no-warnings server/backup.js",
-    "test:ops": "node --no-warnings server/ops.test.js"
+    "test:ops": "node --no-warnings server/ops.test.js",
+    "simulate": "node --no-warnings scripts/simulate.js"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.70.0"
