@@ -69,6 +69,7 @@ npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real 
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
 npm run demo         # sample-data demo with a printed password (tmp/demo.db)
 npm run audit:fuzz   # hostile input to every route; audit:load and audit:race too (docs/audit/stress-and-edge-cases.md)
+npm run docs:bundle  # rebuild docs/ALL-DOCS.md, every Markdown file in one
 npm run simulate     # one campaign end to end on a throwaway DB; nothing is sent (see docs/TESTER-GUIDE.md)
 ```
 

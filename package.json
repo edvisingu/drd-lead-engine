@@ -34,7 +34,8 @@
     "demo": "node --no-warnings scripts/demo.js",
     "audit:fuzz": "node --no-warnings scripts/audit/fuzz.js",
     "audit:load": "node --no-warnings scripts/audit/load.js",
-    "audit:race": "node --no-warnings scripts/audit/race.js"
+    "audit:race": "node --no-warnings scripts/audit/race.js",
+    "docs:bundle": "node --no-warnings scripts/bundle-docs.js"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.70.0"
