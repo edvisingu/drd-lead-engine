@@ -30,7 +30,8 @@
     "test:ui:required": "node --no-warnings server/ui/flow.test.js --require-ui",
     "backup": "node --no-warnings server/backup.js",
     "test:ops": "node --no-warnings server/ops.test.js",
-    "simulate": "node --no-warnings scripts/simulate.js"
+    "simulate": "node --no-warnings scripts/simulate.js",
+    "demo": "node --no-warnings scripts/demo.js"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.70.0"

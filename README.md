@@ -40,6 +40,22 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 ---
 
+## Try it in two minutes
+
+Needs [Node 22.5+](https://nodejs.org). Works the same on Windows, macOS and Linux.
+
+```bash
+git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+cd drd-lead-engine
+npm run demo
+```
+
+Open the address it prints and sign in with the password it prints. The demo
+uses sample data in `tmp/demo.db`, ignores any Google, Gmail or AI credentials
+on your machine, and cannot send email. `npm run simulate` shows one campaign
+run end to end, also without sending anything. Testers: follow
+[`docs/TESTER-GUIDE.md`](docs/TESTER-GUIDE.md).
+
 ## Run it
 
 Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
@@ -51,6 +67,7 @@ npm run readiness    # print the go-live gate for the default org
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
+npm run demo         # sample-data demo with a printed password (tmp/demo.db)
 npm run simulate     # one campaign end to end on a throwaway DB; nothing is sent (see docs/TESTER-GUIDE.md)
 ```
 

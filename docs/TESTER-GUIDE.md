@@ -13,7 +13,7 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
 
 ## Set up
 
-1. Check Node is version 22.5 or newer
+1. Install Node 22.5 or newer from nodejs.org, then check it
 
    ```bash
    node -v
@@ -26,27 +26,20 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
    cd drd-lead-engine
    ```
 
-3. Build the demo database (268 sample companies, 696 sample contacts, 5 campaigns)
+3. Start the demo. The first run builds a sample database (268 companies, 696 contacts, 5 campaigns), then prints the address and a password
 
    ```bash
-   npm run seed
+   npm run demo
    ```
 
-4. Start the app with a password of your choice (macOS / Linux)
+4. Open http://localhost:8787 and sign in with the password it printed. The same command works on Windows, macOS and Linux.
+5. Start over with clean sample data at any time
 
    ```bash
-   DRD_ADMIN_PASSWORD=pick-a-test-password npm start
+   npm run demo -- --fresh
    ```
 
-5. …or on Windows PowerShell
-
-   ```bash
-   $env:DRD_ADMIN_PASSWORD="pick-a-test-password"; npm start
-   ```
-
-6. Open http://localhost:8787 and sign in with that password.
-7. Terminal tests use macOS/Linux commands. On Windows, run them in Git Bash or WSL.
-8. To start over: stop the app, delete server/drd.db, server/drd.db-wal and server/drd.db-shm, then run npm run seed again.
+6. Terminal tests: replace pick-a-test-password with the password npm run demo printed. The commands are for macOS/Linux; on Windows run them in Git Bash or WSL.
 
 When you report a problem, give the test ID, what you did, what you expected, what you saw, and a screenshot if it's on screen.
 
@@ -81,7 +74,7 @@ When you report a problem, give the test ID, what you did, what you expected, wh
 
 - Attempts 1–10 say “That password is not right.”
 - From attempt 11 the message changes to “Sign-in failed. Try again.”
-- The correct password is also refused for 15 minutes, for every browser on this computer. Restart the app to clear it.
+- The correct password is also refused for 15 minutes, for every browser on this computer. Stop the demo (Ctrl+C) and run npm run demo again to clear it.
 
 > The lockout message is generic. The server says “Too many failed sign-in attempts”, but the screen doesn't show that. Report it if you think it should.
 
@@ -252,7 +245,7 @@ curl -s -o /dev/null -w 'B %{http_code}\n' -b b.txt http://localhost:8787/v1/cam
 
 **Do**
 
-1. Stop the app, then run:
+1. In a second terminal (the demo can keep running), run:
 
 ```bash
 npm run simulate
@@ -276,7 +269,7 @@ npm run simulate
 
 **Do**
 
-1. Start the app on the simulation's database (path printed at the end of T13):
+1. Stop the demo, then start the app on the simulation's database (path printed at the end of T13):
 2. Copy the unsubscribe URL from the printed draft, and replace https://leads.example.invalid with http://localhost:8787.
 3. Open it and click “Unsubscribe me”.
 4. Sign in, open Data & Compliance and try to Remove that address.
@@ -380,7 +373,7 @@ curl -s -b b.txt -H 'content-type: application/json' -H 'origin: http://localhos
 
 **Do**
 
-1. Stop the app first.
+1. Stop the demo first (Ctrl+C).
 
 ```bash
 npm run verify
