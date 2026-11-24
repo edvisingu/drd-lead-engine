@@ -31,7 +31,10 @@
     "backup": "node --no-warnings server/backup.js",
     "test:ops": "node --no-warnings server/ops.test.js",
     "simulate": "node --no-warnings scripts/simulate.js",
-    "demo": "node --no-warnings scripts/demo.js"
+    "demo": "node --no-warnings scripts/demo.js",
+    "audit:fuzz": "node --no-warnings scripts/audit/fuzz.js",
+    "audit:load": "node --no-warnings scripts/audit/load.js",
+    "audit:race": "node --no-warnings scripts/audit/race.js"
   },
   "optionalDependencies": {
     "@anthropic-ai/sdk": "^0.70.0"
