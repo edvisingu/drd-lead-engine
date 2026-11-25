@@ -35,8 +35,8 @@
   /* type — warm-biased neutrals so nothing reads as default grey */
   --fg: #F4F6FA;
   --fg-2: #AEB8C9;
-  --fg-3: #7C889C;
-  --fg-4: #566275;
+  --fg-3: #98A4B9;   /* 4.5:1 or better on every surface step, incl. --ink-4 */
+  --fg-4: #8591A7;   /* was #566275 (2.1-2.9:1); smallest text now passes AA on --ink to --ink-3 */
 
   /* state — semantic, held apart from the accent */
   --up: #4ECB8E;
@@ -79,8 +79,8 @@
   --bad-dim: var(--down-wash);
 
   /* type scale — six sizes, held to */
-  --t-micro: 10px;
-  --t-fine: 11.5px;
+  --t-micro: 11px;     /* was 10px: below the 11px floor for functional text */
+  --t-fine: 12px;
   --t-body: 13px;
   --t-lead: 14.5px;
   --t-head: 19px;
@@ -89,11 +89,9 @@
   /* ---- motion -------------------------------------------------------
    * One easing curve for almost everything, so the whole interface moves
    * with a single character instead of each component inventing its own.
-   * The overshoot curve is reserved for things that appear: a panel, a
-   * toast. Nothing that merely changes state is allowed to bounce. */
+   * Everything decelerates; nothing overshoots or bounces. */
   --ease: cubic-bezier(.4, 0, .2, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --fast: 120ms;
   --base: 200ms;
   --slow: 320ms;
@@ -105,7 +103,6 @@
   --lift-1: 0 1px 2px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.03);
   --lift-2: 0 4px 16px -4px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
   --lift-3: 0 12px 32px -8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05);
-  --glow-gold: 0 0 0 1px var(--gold-edge), 0 4px 20px -6px rgba(201,168,76,.35);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -349,7 +346,7 @@ svg { display: block; flex: none; }
 }
 .stat .d { font-size: var(--t-micro); color: var(--fg-3); margin-top: 6px; }
 .stat.accent .v { color: var(--gold-lift); }
-.stat.accent .k { color: var(--gold-deep); }
+.stat.accent .k { color: var(--gold); }
 
 /* ======================================================== TABLES */
 .tbl-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--ink-1); }
@@ -457,7 +454,7 @@ td.right, th.right { text-align: right; }
 }
 .thread-view { padding: 18px; overflow-y: auto; max-height: 72vh; }
 .msg { border: 1px solid var(--rule); border-radius: var(--r); padding: 13px; margin-bottom: 11px; background: var(--ink-2); }
-.msg.in { border-left: 2px solid var(--gold); background: var(--ink-3); }
+.msg.in { border-color: var(--gold-edge); background: var(--ink-3); }
 .msg .mh { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .msg .mh .who2 { font-size: var(--t-fine); font-weight: 600; }
 .msg .mh .when { font-size: var(--t-micro); color: var(--fg-4); margin-left: auto; }
@@ -495,7 +492,7 @@ td.right, th.right { text-align: right; }
 .tabs button.on { color: var(--fg); border-bottom-color: var(--gold); font-weight: 600; }
 
 /* ======================================================== BRAND CARD */
-.brandcard { background: var(--ink-1); border: 1px solid var(--rule); border-left: 2px solid var(--gold); border-radius: var(--r-lg); padding: 17px; margin-bottom: 15px; }
+.brandcard { background: linear-gradient(180deg, var(--gold-wash), transparent 60%), var(--ink-1); border: 1px solid var(--gold-edge); border-radius: var(--r-lg); padding: 17px; margin-bottom: 15px; }
 .brandcard h3 { font-size: var(--t-head); font-weight: 800; letter-spacing: -0.02em; }
 .brandcard .dom { font-size: var(--t-fine); color: var(--gold-lift); margin-top: 2px; }
 .brandcard .note { font-size: var(--t-fine); color: var(--fg-2); line-height: 1.6; margin-top: 11px; max-width: 78ch; }
@@ -601,7 +598,7 @@ pre.code {
 
 .btn { box-shadow: var(--lift-1); }
 .btn:hover { box-shadow: var(--lift-2); }
-.btn:not(.ghost):not(.danger):hover { box-shadow: var(--glow-gold); }
+.btn:not(.ghost):not(.danger):hover { box-shadow: var(--lift-2); }
 .btn[disabled] { box-shadow: none; }
 
 /* ---- focus -----------------------------------------------------------
@@ -655,10 +652,9 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
    there tells you nothing. */
 .stat .v { font-variant-numeric: tabular-nums; transition: color var(--base) var(--ease); }
 .stat { position: relative; overflow: hidden; }
-.stat.accent::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
-  background: var(--gold);
-}
+/* The emphasised tile is washed in gold from the top rather than marked with a
+   side stripe: the tint reads as "this one matters" without a hard edge. */
+.stat.accent { background: linear-gradient(180deg, var(--gold-wash), transparent 75%); }
 .stat:hover { background: var(--ink-2); }
 
 /* A quiet pulse on anything genuinely live. */
@@ -737,7 +733,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
 }
 
 /* ---- toasts, refined ------------------------------------------------- */
-.toast { box-shadow: var(--lift-3); animation: rise-in var(--base) var(--ease-spring); }
+.toast { box-shadow: var(--lift-3); animation: rise-in var(--base) var(--ease-out); }
 
 /* ---- scrollbars ------------------------------------------------------ */
 * { scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent; }
@@ -888,4 +884,98 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
   /* denser records */
   table.tbl tbody tr { padding: 10px 12px; margin-bottom: 7px; }
   table.tbl td { padding: 3px 0; }
+}
+
+
+/* ======================================================== SCROLL MOTION & FINISH
+   One authored moment: content below the fold arrives as it is reached,
+   and the top bar says how far down the page you are. Everything else on
+   this layer is the finish a browser does not do for you.
+
+   Motion here follows the same rules as the rest of the file. It runs on the
+   shared ease-out curve, it animates transform and opacity only, and it is
+   removed entirely for anyone who has asked their system for less. */
+
+/* ---- scroll reveal ---------------------------------------------------
+   `.rv` is added by app.js to elements that start below the fold, never to
+   anything already on screen, so a page with scripts off shows everything.
+   `.page > .rv` outranks the entrance rule so a hidden element does not also
+   run it. */
+.page > .rv { animation: none; }
+.rv { opacity: 0; transform: translateY(18px); }
+.rv:not(.in) { transition: none; }
+.rv.in {
+  opacity: 1; transform: none;
+  transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out);
+  transition-delay: var(--rv-d, 0ms);
+}
+
+/* ---- top bar ---------------------------------------------------------
+   Once content scrolls beneath the bar it needs an edge, or the two blur
+   together. The blur is there for a reason: text moves behind it. */
+.topbar {
+  transition: box-shadow var(--base) var(--ease), background-color var(--base) var(--ease);
+}
+.topbar[data-scrolled] {
+  background: rgba(12, 26, 47, .9);
+  box-shadow: 0 14px 28px -18px rgba(0, 0, 0, .75);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+
+/* A hairline of gold fills along the bottom of the bar as the page scrolls.
+   Driven by scroll position in CSS with no script; browsers without
+   scroll-driven animation simply do not show it. */
+@supports (animation-timeline: scroll()) {
+  .topbar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, var(--gold-deep), var(--gold-lift));
+    transform: scaleX(0); transform-origin: 0 50%;
+    animation: scroll-fill linear both;
+    animation-timeline: scroll(root block);
+    pointer-events: none;
+  }
+  @keyframes scroll-fill { to { transform: scaleX(1); } }
+}
+
+/* ---- ambient ground --------------------------------------------------
+   A faint warm light from the top right edge so the navy has a direction
+   instead of reading as one flat fill. */
+.main {
+  background: radial-gradient(900px 340px at 90% -80px, rgba(201, 168, 76, .055), transparent 70%);
+}
+
+/* ---- keyboard and focus ---------------------------------------------- */
+.skip {
+  position: fixed; left: 12px; top: -56px; z-index: 100;
+  background: var(--gold); color: var(--ink); font-weight: 700;
+  padding: 9px 15px; border-radius: var(--r-sm);
+  transition: top var(--fast) var(--ease);
+}
+.skip:focus { top: 12px; outline-color: var(--fg); }
+.page:focus-visible { outline: none; }
+table.tbl tbody tr[tabindex]:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; border-radius: 0; }
+table.tbl tbody tr[tabindex]:focus-visible td { background: var(--ink-2); }
+@media (max-width: 860px) {
+  table.tbl tbody tr[tabindex]:focus-visible { border-radius: var(--r); }
+}
+
+/* ---- browser surfaces ------------------------------------------------
+   The parts nobody draws: the caret, the tap flash, double-tap zoom delay,
+   scroll chaining out of overlays, and ragged line endings. */
+input, textarea, select { caret-color: var(--gold); }
+button, a, .btn, .chip, .nav button, .mobilebar button, table.tbl tbody tr {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(201, 168, 76, .14);
+}
+.drawer-b, .sheet, .thread-view, .thread-list { overscroll-behavior: contain; }
+h1, h2, h3 { text-wrap: balance; }
+p, .note { text-wrap: pretty; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1; transform: none; }
+  .rv.in { transition: none; }
+  .topbar::after { display: none; }
+  .topbar { transition: none; }
+  .skip { transition: none; }
 }
