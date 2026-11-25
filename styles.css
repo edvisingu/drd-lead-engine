@@ -5,38 +5,41 @@
  * and hairline-ruled; radius and fill are reserved for things you can act on,
  * so the surface treatment carries hierarchy instead of flattening it.
  *
- * Brand-locked per the EdVisingU design system: Montserrat only, navy #0A1628,
- * gold #C9A84C. Deliberately single-theme dark, so every colour is painted
- * explicitly and color-scheme is pinned.
+ * Palette: graphite ground with a cool violet undertone, one periwinkle accent,
+ * Inter throughout. (This replaced the earlier EdVisingU navy and gold by the
+ * owner's decision.) The accent keeps its old token names --gold, --gold-lift
+ * and so on, because the views reference them; read "gold" as "accent".
+ * Deliberately single-theme dark, so every colour is painted explicitly and
+ * color-scheme is pinned.
  */
 
 :root {
   color-scheme: dark;
 
   /* ground — navy stepped, each surface a deliberate level */
-  --ink: #0A1628;
-  --ink-1: #0C1A2F;
-  --ink-2: #101F38;
-  --ink-3: #152741;
-  --ink-4: #1C314E;
+  --ink: #0D0E14;
+  --ink-1: #11131B;
+  --ink-2: #161924;
+  --ink-3: #1C2030;
+  --ink-4: #252A3D;
 
   /* lines — navy-biased, never neutral grey */
-  --rule: #1B2C47;
-  --rule-soft: #15243B;
-  --rule-strong: #26395A;
+  --rule: #1F2333;
+  --rule-soft: #181B28;
+  --rule-strong: #2E344B;
 
   /* accent — one place only */
-  --gold: #C9A84C;
-  --gold-lift: #E3C878;
-  --gold-deep: #9C7F2E;
-  --gold-wash: rgba(201, 168, 76, 0.10);
-  --gold-edge: rgba(201, 168, 76, 0.32);
+  --gold: #7F8CFF;
+  --gold-lift: #A9B2FF;
+  --gold-deep: #5B66F0;
+  --gold-wash: rgba(127, 140, 255, 0.11);
+  --gold-edge: rgba(127, 140, 255, 0.34);
 
   /* type — warm-biased neutrals so nothing reads as default grey */
-  --fg: #F4F6FA;
-  --fg-2: #AEB8C9;
-  --fg-3: #98A4B9;   /* 4.5:1 or better on every surface step, incl. --ink-4 */
-  --fg-4: #8591A7;   /* was #566275 (2.1-2.9:1); smallest text now passes AA on --ink to --ink-3 */
+  --fg: #F5F6FA;
+  --fg-2: #B6BBCE;
+  --fg-3: #9EA4BC;   /* 4.5:1 or better on every surface step, incl. --ink-4 */
+  --fg-4: #8990AB;   /* was #566275 (2.1-2.9:1); smallest text now passes AA on --ink to --ink-3 */
 
   /* state — semantic, held apart from the accent */
   --up: #4ECB8E;
@@ -52,7 +55,7 @@
   --r-lg: 14px;
   --rail: 232px;
   --tabbar: 62px;
-  --font: 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font: 'Inter', 'Montserrat', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
 
   /* Compatibility aliases. The views carry inline colours written against the
      previous token names; these map them onto the current palette so there is
@@ -461,7 +464,7 @@ td.right, th.right { text-align: right; }
 .msg pre { font-family: var(--font); font-size: var(--t-body); color: var(--fg-2); white-space: pre-wrap; line-height: 1.62; }
 
 /* ======================================================== DRAWER */
-.veil { position: fixed; inset: 0; background: rgba(5, 10, 20, .72); display: none; z-index: 60; }
+.veil { position: fixed; inset: 0; background: rgba(4, 5, 9, .74); display: none; z-index: 60; }
 .veil.on { display: block; }
 .drawer {
   position: fixed; top: 0; right: 0; height: 100%; width: min(660px, 100vw);
@@ -572,8 +575,7 @@ pre.code {
 
 
 /* ======================================================== SAAS LAYER
-   Depth, motion and feedback. The palette is locked (Montserrat, navy
-   #0A1628, gold #C9A84C), so none of this adds colour: what changes is how
+   Depth, motion and feedback. None of this adds colour: what changes is how
    surfaces sit, how the interface responds to a press, and whether waiting
    looks considered or broken. */
 
@@ -670,7 +672,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
    daily rather than visits it. Cmd+K. */
 .cmdk-veil {
   position: fixed; inset: 0; z-index: 100;
-  background: rgba(5,10,20,.72);
+  background: rgba(4,5,9,.74);
   backdrop-filter: blur(3px);
   opacity: 0; pointer-events: none;
   transition: opacity var(--base) var(--ease);
@@ -816,7 +818,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
   }
 
   /* "More" sheet carries the full nav and the brand switcher */
-  .sheet-veil { display: block; position: fixed; inset: 0; background: rgba(5,10,20,.7); z-index: 70; opacity: 0; pointer-events: none; transition: opacity .18s; }
+  .sheet-veil { display: block; position: fixed; inset: 0; background: rgba(4,5,9,.72); z-index: 70; opacity: 0; pointer-events: none; transition: opacity .18s; }
   .sheet-veil.on { opacity: 1; pointer-events: auto; }
   .sheet {
     display: flex; flex-direction: column;
@@ -917,7 +919,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
   transition: box-shadow var(--base) var(--ease), background-color var(--base) var(--ease);
 }
 .topbar[data-scrolled] {
-  background: rgba(12, 26, 47, .9);
+  background: rgba(17, 19, 27, .9);
   box-shadow: 0 14px 28px -18px rgba(0, 0, 0, .75);
   -webkit-backdrop-filter: blur(10px) saturate(1.15);
   backdrop-filter: blur(10px) saturate(1.15);
@@ -942,7 +944,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
    A faint warm light from the top right edge so the navy has a direction
    instead of reading as one flat fill. */
 .main {
-  background: radial-gradient(900px 340px at 90% -80px, rgba(201, 168, 76, .055), transparent 70%);
+  background: radial-gradient(900px 340px at 90% -80px, rgba(127, 140, 255, .075), transparent 70%);
 }
 
 /* ---- keyboard and focus ---------------------------------------------- */
@@ -966,7 +968,7 @@ table.tbl tbody tr[tabindex]:focus-visible td { background: var(--ink-2); }
 input, textarea, select { caret-color: var(--gold); }
 button, a, .btn, .chip, .nav button, .mobilebar button, table.tbl tbody tr {
   touch-action: manipulation;
-  -webkit-tap-highlight-color: rgba(201, 168, 76, .14);
+  -webkit-tap-highlight-color: rgba(127, 140, 255, .16);
 }
 .drawer-b, .sheet, .thread-view, .thread-list { overscroll-behavior: contain; }
 h1, h2, h3 { text-wrap: balance; }
