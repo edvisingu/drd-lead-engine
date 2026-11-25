@@ -3,15 +3,18 @@
 
 Index for the 23 November 2026 audit package.
 
-This is a single package made of three audits run against the
-`student-build/phase1-safe-parallel` branch on 23 November 2026. Read them in
-order. Each one assumes the one before it.
+This is a package of four documents covering the
+`student-build/phase1-safe-parallel` branch on 23-24 November 2026. Read them
+in order; each assumes the one before it. Part 4 also folds in the student
+build's own audit at `docs/audit/stress-and-edge-cases.md`, and its merged
+priority list in section 5 **replaces** the orders given in the earlier parts.
 
 | Part | What it covers | The one thing to take from it |
 |---|---|---|
 | [**1. Windows parity**](HANDOFF-windows-parity.md) | Getting `npm run verify` to run on Windows | The diagnosis was wrong twice. How that got caught is the lesson |
 | [**2. Whitelabel readiness**](AUDIT-whitelabel-readiness.md) | Can you add a brand and campaign it? | Not today. Three creation endpoints do not exist |
 | [**3. Security and abuse**](AUDIT-security-and-abuse.md) | ~90 adversarial probes | One HIGH: suppression is bypassable by plus-addressing |
+| [**4. Reconciliation**](AUDIT-RECONCILIATION.md) | Merges this package with the student build's own fuzz/load/race audit | Breadth and depth found different bugs. One merged priority list |
 
 ## Before you touch anything
 
