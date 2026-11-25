@@ -22,6 +22,12 @@ const GROUPS = [
   ["Operating the system", ["docs/GO-LIVE.md", "docs/CAMPAIGN-SETUP.md", "docs/COMPLIANCE.md", "deploy/DEPLOY.md"]],
   ["Project history and briefs", ["docs/HANDOFF-student-build.md", "docs/HANDOFF-list-building.md",
     "docs/STUDENT-BUILD-REPORT.md", "docs/AGENT-WORKLOG.md"]],
+  // Listed explicitly rather than matched, because these four are written to
+  // be read in this order and each assumes the one before it. The catch-all
+  // would have scattered them alphabetically into "Other documents".
+  ["November 2026 audit package", ["docs/HANDOFF-windows-parity.md",
+    "docs/AUDIT-whitelabel-readiness.md", "docs/AUDIT-security-and-abuse.md",
+    "docs/AUDIT-RECONCILIATION.md"]],
   ["Audit reports", (f) => f.startsWith("docs/audit/")],
   ["Research", (f) => f.startsWith("reports/") || f.startsWith("research_notes/")],
   ["Other documents", () => true],

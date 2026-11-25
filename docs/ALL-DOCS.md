@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 37 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 42 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `17796d4`. Each section heading shows the original file's path.
+Built from commit `af9a8c2`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -10,6 +10,7 @@ Built from commit `17796d4`. Each section heading shows the original file's path
 
 - [Dr. D Lead Engineering System](#doc-readme) · `README.md`
 - [Session handoff: DRD Lead Engine stabilisation and pilot readiness](#doc-docs-session-handoff) · `docs/SESSION-HANDOFF.md`
+- [Start here](#doc-docs-start-here) · `docs/START-HERE.md`
 - [Tester guide](#doc-docs-tester-guide) · `docs/TESTER-GUIDE.md`
 
 **2. Pilot readiness and security**
@@ -34,7 +35,14 @@ Built from commit `17796d4`. Each section heading shows the original file's path
 - [Student build report: audit, research and first build-out](#doc-docs-student-build-report) · `docs/STUDENT-BUILD-REPORT.md`
 - [Agent worklog: pilot readiness](#doc-docs-agent-worklog) · `docs/AGENT-WORKLOG.md`
 
-**5. Audit reports**
+**5. November 2026 audit package**
+
+- [Handoff: Windows parity for npm run verify](#doc-docs-handoff-windows-parity) · `docs/HANDOFF-windows-parity.md`
+- [Audit: stress test and whitelabel readiness](#doc-docs-audit-whitelabel-readiness) · `docs/AUDIT-whitelabel-readiness.md`
+- [Audit: security, abuse resistance, and the hardening backlog](#doc-docs-audit-security-and-abuse) · `docs/AUDIT-security-and-abuse.md`
+- [Reconciliation: two independent audits, same branch, same day](#doc-docs-audit-reconciliation) · `docs/AUDIT-RECONCILIATION.md`
+
+**6. Audit reports**
 
 - [AI / Research audit — DRD Lead Engine](#doc-docs-audit-ai-research) · `docs/audit/ai-research.md`
 - [Architecture audit: DRD Lead Engine](#doc-docs-audit-architect) · `docs/audit/architect.md`
@@ -46,7 +54,7 @@ Built from commit `17796d4`. Each section heading shows the original file's path
 - [Stress, edge-case and abuse testing](#doc-docs-audit-stress-and-edge-cases) · `docs/audit/stress-and-edge-cases.md`
 - [UI/UX and operator audit: DRD Lead Engine web client](#doc-docs-audit-ui-ux) · `docs/audit/ui-ux.md`
 
-**6. Research**
+**7. Research**
 
 - [Build the control loop, not Smartlead](#doc-reports-smartlead-feature-gap-analysis) · `reports/Smartlead feature gap analysis.md`
 - [Data-First Lead Generation Platforms — Feature Gap Inventory (observation date: 2026-10-13)](#doc-research-notes-lead-gen-platform-gap-analysis-01-data-platforms) · `research_notes/Lead gen platform gap analysis/01_data_platforms.md`
@@ -595,6 +603,100 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 4. Ask the owner which of §7.2 or §7.3 to take next. Item 7.3.1 (research
    honesty) or 7.3.2 (brand filter) are good engineering starts.
 5. Keep `docs/AGENT-WORKLOG.md` and the roadmap updated as you go.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-start-here"></a>
+
+## `docs/START-HERE.md`
+
+## Start here
+
+Index for the 23 November 2026 audit package.
+
+This is a package of four documents covering the
+`student-build/phase1-safe-parallel` branch on 23-24 November 2026. Read them
+in order; each assumes the one before it. Part 4 also folds in the student
+build's own audit at `docs/audit/stress-and-edge-cases.md`, and its merged
+priority list in section 5 **replaces** the orders given in the earlier parts.
+
+| Part | What it covers | The one thing to take from it |
+|---|---|---|
+| [**1. Windows parity**](#doc-docs-handoff-windows-parity) | Getting `npm run verify` to run on Windows | The diagnosis was wrong twice. How that got caught is the lesson |
+| [**2. Whitelabel readiness**](#doc-docs-audit-whitelabel-readiness) | Can you add a brand and campaign it? | Not today. Three creation endpoints do not exist |
+| [**3. Security and abuse**](#doc-docs-audit-security-and-abuse) | ~90 adversarial probes | One HIGH: suppression is bypassable by plus-addressing |
+| [**4. Reconciliation**](#doc-docs-audit-reconciliation) | Merges this package with the student build's own fuzz/load/race audit | Breadth and depth found different bugs. One merged priority list |
+
+### Before you touch anything
+
+**Sending is deliberately disabled and must stay that way.** Nothing in this
+package armed, sent, or loosened a gate. The readiness gate never moved off
+`canArm: false`. If your work makes the gate easier to pass, you have broken
+the most important thing in the system.
+
+**Four files are frozen.** `server/consent.js`, `server/sending.js`,
+`server/readiness.js`, `server/db.js`. You may read them, call them and add
+tests to them. You may not change what they decide. The reason is measured, not
+assumed: four deliberate bugs were introduced into that core to see whether the
+test suite would notice, and **one of them — changing suppression from org-wide
+to brand-scoped — passed every test, 93 of 93.** This core can be broken in
+ways that look like tidying up.
+
+If you think the core needs to change, write the case and wait. Do not change
+it and see whether the tests pass. The one mutation that mattered passed them
+all.
+
+### The state of the build
+
+| | |
+|---|---|
+| Test suites | 14 |
+| Checks | 939 total, **938 passing, 1 failing**, 0 crashes |
+| Before this session (on Windows) | 774 passing, 127 never executed, 2 crashes |
+| Sending | built, **disarmed**, draft-first |
+| Readiness gate | 8 of 10 blocking checks failing — correct on a demo database |
+| Uncommitted changes | 2 files, both awaiting Andre's review |
+
+### Running it
+
+```bash
+cd C:\Users\user\drd-lead-engine
+npm install
+npm run seed                 # demo database, never run against a real one
+PORT=8788 npm start          # http://127.0.0.1:8788
+npm run verify               # all 14 suites; set CHROMIUM_PATH first (Part 1, §7)
+npm run readiness            # print the go-live gate
+npm run purge-demo           # remove the 696 generated contacts
+```
+
+### Open questions, all parts
+
+These are decisions for Andre, not tasks for you to pick up unasked.
+
+| # | Question | Part |
+|---|---|---|
+| Q1 | How should `e2e`'s 6 MB check assert in-process? | 1 |
+| Q2 | Commit Playwright as a devDependency for Windows? | 1 |
+| Q3 | Approve or reject the one-line `server.js` change? | 1 |
+| Q4 | The frozen-file review from earlier passes — still blocking | 1 |
+| Q5 | Audit for the same destroy-after-write pattern elsewhere | 1 |
+| Q6 | Reconcile the published check counts with the real 939 | 1 |
+| Q7 | Which whitelabel: one deployment per tenant, or many brands in one? | 2 |
+| Q8 | Approve items 1–3 as a small, safe unblock? | 2 |
+| Q9 | Should unknown query parameters be rejected? | 2 |
+| Q10 | Wire, relabel, or remove "Run agent cycle"? | 2 |
+| Q11 | Approve a canonical-address fix for suppression? | 3 |
+| Q12 | Validate webhook URLs before delivery is built? | 3 |
+| Q13 | Prove the CRLF-in-name case one way or the other | 3 |
+| Q14 | Reject unknown parameters — it would have caught three findings | 3 |
+
+\newpage
+
+---
+
+A combined Word version of all three parts is at
+`docs/handoff-package/DrD-Lead-Engine-Student-Handoff.docx`. The Markdown files
+are the source of truth; regenerate the .docx with pandoc if they change.
 
 [Back to contents](#contents)
 
@@ -4014,7 +4116,1174 @@ Running total: `scripts/verify-sandbox.sh` reports 13 suites, **783 checks, 0 fa
 
 ---
 
-# 5. Audit reports
+# 5. November 2026 audit package
+
+<a id="doc-docs-handoff-windows-parity"></a>
+
+## `docs/HANDOFF-windows-parity.md`
+
+## Handoff: Windows parity for `npm run verify`
+
+**Branch:** `student-build/phase1-safe-parallel`
+**Date:** 23 November 2026
+**Author:** Claude Opus 5 session, driven by Andre
+**Status:** two changes applied, **uncommitted**, awaiting review. One open question.
+**Sending:** still **NOT ACTIVATED**. Nothing here arms, sends, or loosens a gate.
+**Read in order:** this file -> [`AUDIT-whitelabel-readiness.md`](#doc-docs-audit-whitelabel-readiness)
+-> [`AUDIT-security-and-abuse.md`](#doc-docs-audit-security-and-abuse).
+
+---
+
+### 1. Summary
+
+On Windows / Node 24.14.0, `npm run verify` did not produce the 930 checks that
+`docs/STUDENT-BUILD-REPORT.md` reports. It **crashed**, twice, and each crash
+killed the `&&` chain so the suites after it never ran.
+
+| | Before | After |
+|---|---|---|
+| Checks passing | 774 | **938** |
+| Checks failing | 0 | **1** (honest failure, §5) |
+| Not executed | 127 | 0 |
+| Process crashes | 2 | **0** |
+| `npm run verify` | aborted at `e2e` | runs all 14 suites |
+
+Nothing was wrong with the product. All three problems were in the test harness
+and the Windows environment. **§6 is the part worth reading** — the first
+diagnosis was wrong, twice, and how that got caught is the transferable lesson.
+
+---
+
+### 2. Environment
+
+| | |
+|---|---|
+| OS | Windows 11 Pro 10.0.26300 |
+| Node | v24.14.0 (repo needs >= 22.5 for built-in `node:sqlite`) |
+| Install | `npm install` — 4 packages, 0 vulnerabilities |
+| Port | **8788** (`PORT=8788 npm start`); 8787 was held by another local service |
+| Demo DB | 268 companies, 696 contacts, 5 campaigns, 193 leads, 35 conversations, 20 meetings |
+
+---
+
+### 3. There is no product defect here
+
+State this plainly, because two intermediate diagnoses in this session claimed
+otherwise and both were wrong.
+
+Probed against the **running server in its own process**, on the **original
+unmodified code**, an oversized import is refused correctly and the refusal is
+delivered:
+
+```
+LIVE  6 MB, keep writing        wrote=393216  recv=596  status=413
+LIVE  6 MB, stop on response    wrote=327680  recv=596  status=413
+LIVE  fetch()                   status=413  body={"error":"payload_too_large","limit_bytes":5242880}
+```
+
+An operator who imports an oversized CSV gets a proper 413 with the limit in
+it. The cap works, the error message arrives, and `fetch` handles it cleanly.
+
+**Every failure in this document only occurs in-process.** Each suite in this
+repo boots the server inside the test's own event loop. Client and server then
+share one loop, so a large client write and the server's socket close serialise
+against each other, and on Windows the RST wins and discards the response the
+client had not yet read. That is a property of the test harness, not of the
+server.
+
+---
+
+### 4. The two changes
+
+#### 4a. `server/server.js` — flush before closing (1 line)
+
+```diff
+       const tooLarge = () => {
+         // Close the connection rather than read the rest of an oversized body.
+-        res.on("finish", () => req.destroy());
++        res.on("finish", () => { const sock = req.socket; if (sock) sock.end(); });
+         return send(413, { error: "payload_too_large", limit_bytes: limit }, { connection: "close" });
+       };
+```
+
+`res.on("finish")` fires when the response reaches the socket, not when it
+reaches the peer. `req.destroy()` sends an RST, and an RST discards whatever is
+still queued to send. `socket.end()` sends FIN *after* flushing, so the
+response gets out and the connection still closes without reading the rest of
+the body. Original intent preserved; only the discard is removed.
+
+**Effect:** `test:exposure` goes from crashing at check 69 of 77 to **77 passed,
+0 failed**, deterministically.
+
+**Honest caveat:** this is a correctness improvement on its own terms — a server
+should not discard a response it just composed — but **no production failure was
+observed that it fixes** (§3). It is justified by in-process test determinism,
+not by a field bug. That is why it needs a decision rather than a merge.
+
+`server.js` is **not** in the frozen set.
+
+#### 4b. `server/e2e.js` — read the response while still writing
+
+The 6 MB probe used `fetch` and let the rejection escape:
+
+```js
+r = await call("POST", "/v1/import", { csv: "x".repeat(6*1024*1024) });
+```
+
+In-process, the server refuses on `Content-Length` alone without reading the
+body, the client is still pushing megabytes into a socket nobody is reading,
+TCP answers post-FIN data with RST, `fetch` rejects, and **nothing catches it**,
+so the whole suite dies at check 35 of 64.
+
+Replaced with a raw-socket `callRaw` that writes the body in 64 KB chunks,
+stops the moment the server starts replying, and parses the status line from
+whatever arrived. This asserts the cap rather than waiving it: a server that
+failed to refuse would answer 200 or 400 here, not 413.
+
+**Effect:** no crash. All 64 checks run, deterministically, with 1 failing (§5).
+That is a strictly better outcome than a crash, which hid 29 checks in this
+suite and 127 across the run.
+
+---
+
+### 5. The one remaining failure — needs a decision
+
+```
+e2e:  FAIL a 6 MB body is refused with 413        (63 passed, 1 FAILED)
+```
+
+The server does refuse — its log records the 413 — but in-process the client
+receives **zero bytes** before the reset, so the test cannot read the status it
+is asserting. Measured in isolation, with the body written three different
+ways:
+
+```
+A  blind single write, full 6 MB     wrote=6291466  recv=0  err=ECONNRESET
+B  chunked write, keep writing       wrote=327680   recv=0  err=ECONNRESET
+C  chunked, stop on first response   wrote=327680   recv=0  err=ECONNRESET
+```
+
+6 MB is simply too much to have in flight: the loop is saturated by the client's
+write, so the client never processes a read before the reset lands. The same
+probe against a separate process succeeds every time (§3).
+
+**Three ways to close it. This is the open question (Q1).**
+
+1. **Assert on the declared length.** The cap triggers on
+   `Number(req.headers["content-length"]) > limit` *before* any body is read, so
+   the test can declare `content-length: 6291466` and write only a few bytes.
+   Verified to return a clean 413. Cheapest fix, and still exercises the real
+   code path — but it stops covering the case where a client actually sends the
+   bytes. `test:exposure`'s chunked check already covers the streaming cap.
+2. **Boot the server in a child process for this check.** Faithful to
+   production, and §3 shows it would pass. Costs a process spawn and some
+   harness plumbing.
+3. **Leave it failing on Windows** and treat Linux CI as the gate. Costs nothing
+   and documents a real platform limit, but hands the student a red suite on
+   day one, which is how the original crash went unnoticed.
+
+Recommendation: **(1)**, with a comment recording that the streaming path is
+covered in `test:exposure`.
+
+---
+
+### 6. How the diagnosis went wrong twice
+
+Worth reading before trusting any of the above.
+
+**Wrong diagnosis #1 — "`fetch` behaves differently on Windows, patch the
+test."** The obvious reading of the crash. Acting on it would have taught the
+test to tolerate a missing response and turned the check green while the
+question of whether the 413 is ever delivered went unexamined. Two test-side
+patches were written on this theory and both were reverted.
+
+**What broke it:** refusing to accept the server's own log as evidence. The line
+`POST /u/[token] 413 0ms` is true and useless — the server composed a 413 and
+then destroyed it. Only a raw socket read showed the truth:
+
+```
+POST /u/[token] 413 0ms          <- server logged a 413
+    [raw] bytes=0 head=""        <- the client received nothing
+```
+
+**Wrong diagnosis #2 — "this is a production bug, operators get a reset instead
+of a 413."** Stated confidently in the first draft of this file. Also wrong, and
+worse, because it attributed a harness artifact to the product.
+
+**What broke it:** probing the separate-process server instead of only the
+in-process one (§3). Clean 413 every time, on unmodified code. A third claim —
+that `e2e` passed 64/64 after the `server.js` fix — came from a single run and
+collapsed to 5 crashes out of 5 on repeat.
+
+**Three rules fall out:**
+
+1. **A test that fails on one platform is a hypothesis, not a diagnosis.** Find
+   out which side is wrong before changing either.
+2. **A log line is not an observed outcome.** The server saying it answered is
+   not the client receiving an answer.
+3. **One green run is not a result.** Both false conclusions here survived
+   exactly one run and died on the fifth.
+
+---
+
+### 7. Running the UI suite on Windows
+
+`server/ui/flow.test.js` looks for Chromium at `CHROMIUM_PATH`, falling back to
+`/opt/pw-browsers/chromium` — a Linux path, so Windows always skipped its 25
+checks and `verify` reported NOT EXECUTED.
+
+Installed **without touching `package.json`**, since the repo is deliberately
+zero-dependency:
+
+```bash
+npm i --no-save playwright
+npx playwright install chromium
+export CHROMIUM_PATH="C:/Users/user/AppData/Local/ms-playwright/chromium-1255/chrome-win64/chrome.exe"
+```
+
+Result: **ALL 25 UI FLOW CHECKS PASSED**, driving real Chromium. No code change
+was needed.
+
+`npm i --no-save` does not persist: a later `npm ci` or `npm install` drops
+`playwright` and the suite returns to skipping. See Q2.
+
+---
+
+### 8. Final suite state
+
+| Suite | Checks | Result |
+|---|---|---|
+| `test` | 165 | pass |
+| `stress` | 97 | pass |
+| `e2e` | 64 | **63 pass, 1 fail** (§5) — was crashing at 35 |
+| `test:gmail` | 43 | pass |
+| `test:runner` | 61 | pass |
+| `test:replies` | 111 | pass |
+| `test:sequences` | 96 | pass |
+| `test:calendar` | 38 | pass |
+| `test:unsub` | 22 | pass |
+| `test:exposure` | 77 | pass — was crashing at 69 |
+| `test:assets` | 46 | pass |
+| `test:transport` | 82 | pass |
+| `test:ops` | 13 | pass |
+| `test:ui` | 25 | pass — was skipping (§7) |
+| **Total** | **939** | **938 pass, 1 fail, 0 crashes** |
+
+Note the totals have drifted from the docs: `test` reports 165, not the 155 in
+the README, and the full count is 939, not 930. Worth reconciling.
+
+---
+
+### 9. How to run it
+
+```bash
+cd C:\Users\user\drd-lead-engine
+npm install
+npm run seed                 # demo DB, sets DRD_DEMO=1, never on a real DB
+PORT=8788 npm start          # http://127.0.0.1:8788, loopback only
+npm run verify               # all 14 suites; set CHROMIUM_PATH first (§7)
+npm run readiness            # print the go-live gate
+npm run purge-demo           # remove the 696 generated contacts
+```
+
+The readiness gate reports **8 blocking failures, `canArm: false`** on the demo
+database. That is correct. Top two: `no_demo_data` (696 generated contacts
+present) and `has_real_contacts` (0 real). Seeded contacts carry `origin='demo'`
+and the send path refuses them unconditionally.
+
+Startup prints `AI: deterministic` because `ANTHROPIC_API_KEY` is unset, so
+drafting is fixed output and nothing is billed.
+
+---
+
+### 10. Next handoff — open items
+
+**Q1. Decide how `e2e`'s 6 MB check should assert in-process** (§5). Three
+options, recommendation is (1).
+
+**Q2. Decide the Windows UI-test story** (§7): commit `playwright` as a
+devDependency and add a Windows path to the fallback chain, or leave Windows
+skipping and treat Linux CI as the gate.
+
+**Q3. Approve or reject the `server.js` line** (§4a). No field bug justifies it;
+in-process determinism does. If approved, it wants a regression check asserting
+the client *receives* the 413 body — the existing checks passed on Linux while
+the response was being discarded, so they do not prove delivery.
+
+**Q4. The frozen-file review that predates this session — still the blocking
+item.** Untouched here. `docs/STUDENT-BUILD-REPORT.md` records that
+`sending.js`, `readiness.js` and `db.js` were modified in `71a1360`, `10a4272`
+and `7054c6c`, approved in-session but **awaiting Andre's review specifically**.
+`consent.js` is unchanged. Nothing should be armed before that review lands.
+
+**Q5. Audit for the same destroy-after-write pattern elsewhere.** `tooLarge()`
+was found only because a test crashed. `server/server.js:521`
+(`if (res.headersSent) { res.destroy(); return; }`) is the obvious candidate and
+was **not** examined. No test is watching it.
+
+**Q6. Reconcile the check counts** in the README and
+`docs/STUDENT-BUILD-REPORT.md` with the actual 939 (§8).
+
+---
+
+### 11. Files touched
+
+```
+ M server/server.js              1 line  (§4a)  NOT frozen
+ M server/e2e.js                 helper  (§4b)  NOT frozen
+?? docs/HANDOFF-windows-parity.md        this file
+```
+
+Frozen files — `server/consent.js`, `server/sending.js`, `server/readiness.js`,
+`server/db.js` — were **not touched**. Nothing is committed.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-audit-whitelabel-readiness"></a>
+
+## `docs/AUDIT-whitelabel-readiness.md`
+
+## Audit: stress test and whitelabel readiness
+
+**Branch:** `student-build/phase1-safe-parallel`
+**Date:** 23 November 2026
+**Method:** black-box probing of a running instance on `127.0.0.1:8788`, plus
+source reading to confirm each cause. ~60 probes across auth, injection,
+consent, the arming gate, concurrency, rate limiting and the brand path.
+**Read in order:** [`HANDOFF-windows-parity.md`](#doc-docs-handoff-windows-parity) -> this file ->
+[`AUDIT-security-and-abuse.md`](#doc-docs-audit-security-and-abuse), which carries the
+abuse testing and the hardening backlog (one HIGH finding: suppression is
+bypassed by plus-addressing).
+**Sending:** still **NOT ACTIVATED**. Nothing in this audit armed or sent anything.
+
+---
+
+### 1. Verdict in one paragraph
+
+**The safety core is the strongest part of this system and it held under
+everything thrown at it.** The gate cannot be talked around, generated contacts
+are structurally unsendable, and no input produced a 5xx. **The whitelabel goal
+— add a brand, have the system research it and build a campaign — is not
+reachable today.** Not because it is broken, but because three creation
+endpoints do not exist: there is no way to create a project, an ICP, or a brand
+through the API. What exists is a single-tenant instance with eight brands
+hardcoded in `data.js`. This matches the Phase 2 brief, which is explicitly
+unstarted and explicitly gated on Phase 1 producing real replies.
+
+---
+
+### 2. What is working
+
+Each line was observed, not inferred.
+
+#### The arming gate is not negotiable
+
+Four bypass shapes, all refused with `409 readiness_failed`:
+
+```
+arm with armed=true       -> 409   8 blocking checks failing
+arm with force:true       -> 409
+arm with skip_checks:true -> 409
+arm with override+confirm -> 409
+final state: armed=false, canArm=false
+```
+
+Eleven readiness checks, nine blocking. Currently failing: `no_demo_data`,
+`has_real_contacts`, `consent_coverage`, `sender_identification`,
+`has_active_mailbox`, `unsubscribe_url`, `email_authentication`,
+`clearance_recorded`. Passing: `transport_available`, `no_critical_alerts`.
+
+A campaign send while disarmed is refused. This is the single most important
+behaviour in the system and it is solid.
+
+#### Generated contacts cannot be emailed
+
+```
+GET /v1/contacts/<seeded>/consent
+  {"eligibility":{"eligible":false,"reason":"demo_contact",
+   "detail":"Generated sample data is never sendable"}}
+```
+
+Structural, not advisory. 696 seeded contacts, none reachable.
+
+#### Input handling
+
+| Probe | Result |
+|---|---|
+| `'; DROP TABLE campaigns;--` as a campaign name | stored as text, table intact |
+| `<img src=x onerror=alert(1)>` | accepted as inert data |
+| `__proto__` pollution attempt | did not pollute |
+| Malformed JSON / bare string body | `400` |
+| NUL byte + RTL override in a name | handled |
+| Path traversal `/v1/companies/../../etc/passwd` | `404` |
+| 7 garbage-input probes | **zero 5xx** |
+
+#### Auth and limits
+
+- Forged token, mutated token → `401`.
+- A key belonging to another org → `403 org_not_supported`.
+- Rate limit verified live: 350 authenticated requests produced
+  **179× 200, 171× 429**. The ceiling is `RATE = { windowMs: 60000, max: 300 }`.
+- Login throttle is separate and tighter: 10 per client / 50 global per 15 min.
+- 25 parallel campaign creates: all answered, no 5xx.
+
+#### The engine itself
+
+- `POST /v1/research` returned in **28 ms**, deterministic, producing real
+  prose about the target company.
+- `POST /v1/emails/generate` produced a usable, specific opener referencing a
+  live hiring trigger. No API key needed — `/v1/health` reports
+  `{"provider":"deterministic"}`.
+- Lookalikes, segments, search all return populated results.
+
+#### The UI is honest about what is real
+
+The Overview carries a `PARTLY SAMPLE` banner naming exactly which screens are
+server-backed and which are generated. Demo-only actions call `localOnlyToast`,
+which says *"in this browser only. Not saved to the server (this screen is a
+demo)."* That was a student-build fix (UI audit UI-3) and it works.
+
+---
+
+### 3. What is breaking the whitelabel goal
+
+#### 3.1 There is no way to create a brand — BLOCKER
+
+`PUT /v1/org/brands/:id` looks like brand creation. It is not. It writes one
+row to `brand_identities` holding a **legal name string for the email footer**
+and nothing else.
+
+Observed, creating `northwind`:
+
+```
+PUT  /v1/org/brands/northwind  -> 200  {"brand_id":"northwind","legal_name":"Northwind Robotics Inc."}
+GET  /v1/org/brands            -> present
+GET  /v1/projects              -> ABSENT  (still only prj_root)
+GET  /v1/icps                  -> 5 ICPs, unchanged. The new brand got 0.
+data.js                        -> 'northwind' not present; the UI cannot show it
+```
+
+The eight brands the UI displays are hardcoded in `data.js`: `drdverse`,
+`edvisingu`, `drdsports`, `platform`, `coaching`, `crediversity`, `hireed`,
+`drdlearn`.
+
+#### 3.2 No ICP creation endpoint — BLOCKER
+
+The ICP is the input to discovery, scoring, research and copy. There is no way
+to make one.
+
+```
+POST /v1/icps          -> 404 not_found
+PUT  /v1/icps/icp_new  -> 404 not_found
+POST /v1/projects      -> 404 not_found
+```
+
+Only `GET /v1/icps` and `PATCH /v1/icps/:id` (approve/reject) exist. ICPs come
+from the seed. **A new brand can never get one**, so it can never be researched
+or campaigned against. This is the single hard blocker.
+
+#### 3.3 `brand_id` is silently dropped on campaign creation — REAL DEFECT
+
+The column exists. The INSERT omits it.
+
+```js
+// server/routes/campaigns.js — POST /v1/campaigns
+INSERT INTO campaigns (id,project_id,name,icp_id,goal,tone,status,
+                       autopilot,budget,spend,sent,replies,positive,
+                       sequence_json,created_at)
+// brand_id is in the table. It is not in this list.
+```
+
+Verified: posting both `{brand:"northwind"}` and `{brand_id:"northwind"}`
+returns `201`, and the stored `brand_id` is `null`. No parameter name works.
+
+**Why it matters.** `sending.js` has a complete per-brand sender-identity
+feature:
+
+```js
+brandLegalName(db, orgId, brandId)   // sending.js:224
+footer(org, unsubUrl, legalName)     // "legalName overrides the
+                                     //  organisation's, so a brand signs as itself"
+```
+
+`sending.js:402` resolves the footer name from the campaign's `brand_id`.
+Because that is always `null`, every brand would sign with the organisation's
+legal name. **It fails closed** — `footer()` returns
+`{ok:false, missing:["legal_name"]}` and blocks the send rather than signing
+wrongly — which is the correct failure mode. But a built, frozen, CASL-relevant
+feature is unreachable through the API. This is the cheapest high-value fix in
+the list: add `brand_id` to the INSERT.
+
+#### 3.4 `brand` is silently ignored on discovery — DESIGN SMELL
+
+```
+/v1/search/companies?q=a                        -> 50 results
+/v1/search/companies?q=a&brand=totally-made-up  -> 50 results   (identical)
+/v1/segments            vs  ?brand=totally-made-up -> byte-identical
+```
+
+The parameter is accepted and discarded. Nothing errors, so it looks like
+brand scoping works when no scoping happened. Same class as 3.3: the API
+accepts vocabulary it does not implement.
+
+#### 3.5 Unknown query params are never rejected
+
+```
+/v1/suppressions            -> 4 rows
+/v1/suppressions?q=zzz...   -> 4 rows   (filter ignored, returns everything)
+```
+
+`GET /v1/suppressions` takes no filter and has no pagination. Combined with 3.4
+this is a systemic habit: **a caller cannot tell a supported parameter from an
+ignored one.** For a whitelabel product where other people write the callers,
+that is a support burden. Rejecting unknown params with `400` would surface
+3.3 and 3.4 immediately.
+
+#### 3.6 Single-tenant is a deliberate architectural decision
+
+From `server/server.js`, verbatim in a comment:
+
+> Contacts, companies and several other tables carry no `org_id`, and the
+> browser session always resolves to the first organization, so this server is
+> single-tenant.
+
+A key for a second org is refused with `403 org_not_supported — This server
+serves a single organization.` The Phase 2 brief agrees and is explicit:
+*"It must not add a hosted multi-tenant mode without a separate conversation."*
+
+**This is the thing to be clear-eyed about.** "Whitelabel" here means *one
+deployment per tenant, reconfigured* — not *many brands in one instance*. If
+the goal is a student pointing their own brand at their own copy, the
+architecture supports it. If the goal is many brands served from one running
+system, that is a different build and the handoff says to talk first.
+
+#### 3.7 "Run agent cycle" is a front-end simulation
+
+`app.js:934 runAgentCycle()` is a timed animation. Step text is templated with
+`Math.random()`, and it increments `c.sent += 6` and `spend` on Active
+campaigns.
+
+It is **honestly labelled** — it toasts *"Simulated agent cycle started"* and
+*"Simulated agent cycle finished. Nothing was sent"*, and `save()` is a no-op
+in backend mode, so **nothing reaches the server**. No data integrity problem.
+
+But the headline control on the Overview of an "autonomous AI go-to-market
+platform" is a mock, while the real research and generation endpoints that
+*do* work sit behind no button. Worth knowing before a demo.
+
+#### 3.8 No pagination on three list endpoints
+
+`/v1/suppressions`, `/v1/audit`, `/v1/jobs` return everything with no cursor.
+`/v1/leads` and `/v1/conversations` do page. A real suppression list runs to
+tens of thousands of rows.
+
+---
+
+### 4. The gap, as a work order
+
+To make "add a brand, research it, build a campaign" real, in dependency order:
+
+| # | Work | Size | Why it is first/last |
+|---|---|---|---|
+| 1 | Add `brand_id` to the campaign INSERT | **1 line** | Unlocks per-brand footers that are already built and frozen |
+| 2 | `POST /v1/projects` — create a brand/project | small | Everything hangs off a project |
+| 3 | `POST /v1/icps` — create an ICP under a project | small | **The hard blocker.** Without it nothing downstream can run |
+| 4 | Honour `brand` in search/segments, or `400` on unknown params | medium | Stops silent no-ops; surfaces #1 and #3 as real errors |
+| 5 | `tenant.json` + one loader shared by client and server | medium | Phase 2 tasks 1–2; kills the hardcoded brands in `data.js` |
+| 6 | Neutralise the education/sports sample vocabulary | medium | Phase 2 task 5 |
+| 7 | First-run flow: org → brand → mission → ICP | large | Phase 2 task 6, the actual product |
+| 8 | Pagination on the three unbounded endpoints | small | Scale, not correctness |
+
+Items 1–3 are the difference between "cannot be done at all" and "can be done
+via API". They are small. Item 7 is the real project.
+
+**The Phase 2 brief says not to start this until Phase 1 has produced real
+replies**, and the reasoning is sound: *"Building a generic version of a system
+that has never run once is how you generalise the wrong things."* Items 1–3 are
+cheap enough to do anyway; 5–7 should wait.
+
+---
+
+### 5. Test artifacts left behind
+
+This audit wrote to the **demo** database (`server/drd.db`):
+
+- **31 junk campaigns** (`concurrent` ×25, `brand probe`, SQL/XSS/NUL-named
+  probes, `Northwind Q1 outbound`) out of 36 total
+- **1 brand identity** (`northwind`)
+- **2 suppressions** (`stress-probe@example.invalid`, `stress.probe@…`)
+
+Clean with `npm run seed`, which rebuilds the demo DB from scratch. No real
+data existed to damage and nothing was sent.
+
+---
+
+### 6. Open questions for Andre
+
+**Q7. Which whitelabel are we building?** One deployment per student,
+reconfigured (architecture supports it, Phase 2 is a config extraction), or
+many brands in one instance (different build, and the handoff says to have a
+separate conversation first)? Everything in §4 depends on this answer.
+
+**Q8. Approve items 1–3 as a small, safe unblock?** Three endpoints, no frozen
+files touched, turns the whitelabel path from impossible into usable. Item 1 is
+one line and resurrects a CASL-relevant feature that is currently dead.
+
+**Q9. Should unknown query parameters be rejected?** It would be a breaking
+change for any existing caller, and it would have caught 3.3 and 3.4 on day
+one.
+
+**Q10. Should "Run agent cycle" be wired to the real endpoints,** relabelled,
+or removed from the Overview before anyone demos this?
+
+[Back to contents](#contents)
+
+<a id="doc-docs-audit-security-and-abuse"></a>
+
+## `docs/AUDIT-security-and-abuse.md`
+
+## Audit: security, abuse resistance, and the hardening backlog
+
+**Branch:** `student-build/phase1-safe-parallel`
+**Date:** 23 November 2026
+**Method:** ~90 adversarial probes against a running instance on
+`127.0.0.1:8788`, every finding confirmed against source and, where it
+mattered, re-confirmed by calling the frozen module directly.
+**Sending:** **NOT ACTIVATED** throughout. Nothing was armed or sent.
+
+**Read in order:** [`HANDOFF-windows-parity.md`](#doc-docs-handoff-windows-parity) →
+[`AUDIT-whitelabel-readiness.md`](#doc-docs-audit-whitelabel-readiness) → this file.
+
+---
+
+### 1. Headline
+
+**One HIGH finding, and it defeats the invariant this system cares about most.**
+
+Suppression matching is exact-string. Four address variants of a suppressed
+person import cleanly and come back `eligible: true` from the frozen consent
+module. On Gmail and Google Workspace — the transport this system is built for
+— two of those variants deliver to **the same human inbox** that asked to stop
+being emailed.
+
+Everything else held. The static allowlist is airtight, CSRF is properly
+defended, prototype pollution fails, the arming gate survived a 40-way
+concurrent race, and no probe produced a 5xx or killed the process.
+
+---
+
+### 2. HIGH — suppression is bypassed by address normalisation
+
+#### Observed
+
+`target@example.invalid` suppressed (scope Global). Then:
+
+| Variant | Address | Import | Same human inbox? |
+|---|---|---|---|
+| exact | `target@example.invalid` | rejected | — |
+| uppercase | `TARGET@example.invalid` | rejected | — |
+| domain rule | `anyone@banneddomain.invalid` | rejected | — |
+| **plus tag** | `target+newsletter@example.invalid` | **ACCEPTED** | **yes, on Gmail/Workspace** |
+| **dots** | `t.a.r.g.e.t@example.invalid` | **ACCEPTED** | **yes, on gmail.com** |
+| **homograph** | `tаrget@…` (Cyrillic а) | **ACCEPTED** | no, but defeats an operator blocklist |
+| **subdomain** | `anyone@mail.banneddomain.invalid` | **ACCEPTED** | n/a — domain rule does not descend |
+
+Confirmed end to end by calling the frozen module directly:
+
+```
+blocked+tag@example.invalid (origin=import)
+  -> {"eligible":true,"reason":"ok","basis":"express","consentId":"cs_…"}
+```
+
+`origin=import`, not `demo`. The demo guard does not apply. Once armed with a
+real list, **this address gets mail.**
+
+#### Cause
+
+Two layers normalise differently, and neither covers the local part.
+
+- `POST /v1/suppressions` trims, lowercases, and unwraps `mailto:`,
+  `Name <addr>` and `@domain` — a deliberate fix (IND-8, FIX-9). It does
+  **not** strip `+tags` or dots.
+- `consent.js` compares exact strings, by design: *"Suppression matching
+  (frozen consent.js) compares exact strings, and stored addresses are
+  lowercase."*
+
+Case and whitespace were fixed. Local-part equivalence was not.
+
+#### Why this is the same family as the bug that triggered the freeze
+
+`docs/HANDOFF-student-build.md` records a mutation test where suppression was
+changed from org-wide to brand-scoped and **the whole suite passed, 93/0**. The
+lesson drawn was that this core "can be broken in ways that look like tidying
+up." This finding is the mirror image: the core was never broken, it was just
+never complete, and again **no test notices.**
+
+#### Recommended fix — and why it is not mine to make
+
+The natural fix is a shared canonicalisation helper applied at both ends:
+lowercase, trim, strip `+suffix`, strip dots for known dot-insensitive
+providers, and match a domain rule against subdomains. Store the canonical
+form alongside the raw value so the audit trail keeps what was actually
+submitted.
+
+That changes what `consent.js` decides. It is **frozen**, and the handoff is
+explicit: *"If you think the core needs to change, say so, with the case, and
+wait. Do not change it and see if tests pass."* So: this is the case, and I am
+waiting. See **Q11**.
+
+Note the asymmetry that makes this safe to fix: canonicalising can only ever
+suppress **more** people, never fewer.
+
+---
+
+### 3. HIGH-LATENT — webhook URLs are stored with zero validation
+
+```
+POST /v1/webhooks  accepted every one of these, 201:
+  http://169.254.169.254/latest/meta-data/     (cloud instance metadata)
+  http://127.0.0.1:8788/v1/readiness           (loopback, this server)
+  http://[::1]:8788/
+  file:///C:/Windows/win.ini
+  gopher://127.0.0.1:11211/_stats
+  javascript:alert(1)
+  not-even-a-url
+```
+
+`server/routes/operations.js:254` checks only that `url` is truthy, then
+stores it verbatim.
+
+**There is no live SSRF today.** `fireWebhook` records deliveries and never
+makes an outbound request:
+
+> *Recorded rather than sent: outbound delivery is the integration point.*
+
+So this is a landmine, not a wound. The moment anyone implements delivery —
+which that comment invites — every stored URL becomes an outbound request from
+inside the deployment's network. On a cloud host, the metadata endpoint hands
+out credentials.
+
+**Fix it now, while it is free:** validate on write. Require `https:` (or
+`http:` only for loopback in dev), reject link-local `169.254.0.0/16`, private
+ranges, `localhost`/`::1`, and any non-HTTP scheme. Re-resolve and re-check at
+delivery time too, or a DNS rebind walks straight through the write-time check.
+
+---
+
+### 4. MEDIUM findings
+
+#### 4.1 No cap on sequence length
+
+A campaign with a **50,000-step sequence** was accepted and stored in full
+(verified: `stored sequence length -> 50000`). `sequences.js` walks the
+sequence per lead, per run. With 193 leads that is ~9.6M step evaluations
+queued against the job runner. One API call, authenticated, no cap.
+
+Cap it at something defensible (20? 50?) and return `400` above it.
+
+#### 4.2 CSV formula injection survives import
+
+`=cmd|'/c calc'!A1`, `+HYPERLINK(...)`, `@SUM(1+1)` and `-2+3+cmd|...` all
+import cleanly into a contact's **name**. Inert inside the app — nothing
+evaluates them — and there is no CSV export route today, so this is latent
+like §3.
+
+It stops being latent the first time anyone adds "export list to CSV", which
+is an obvious feature request for a lead tool. The fix belongs on the export
+side: prefix any cell starting with `= + - @ TAB CR` with a single quote.
+
+#### 4.3 Deep JSON nesting drops the connection without an error
+
+| Depth | Result |
+|---|---|
+| 100 / 1 000 / 2 000 | `201` |
+| 5 000 | connection dropped, no status |
+
+The server **survives** — `/v1/health` answered `200` immediately after. But
+the client gets a transport error instead of `400 invalid_json`. Same shape as
+the Windows 413 problem in the companion file: a refusal the client cannot
+read. Low impact, easy fix, worth doing for the error-shape consistency this
+codebase otherwise maintains.
+
+#### 4.4 CRLF in a name field imports successfully
+
+`"Bob\r\nBcc: evil@x.invalid"` as a **name** imported with `accepted:1`.
+CRLF in the **email** field was correctly rejected.
+
+`gmail.test.js` has 43 checks on RFC 822 / RFC 2047 construction and
+`test:transport` adds 82 more, so header assembly is probably escaping this
+correctly. I did not get to prove it, because proving it means assembling a
+real message, and that is the one path nobody should exercise casually.
+**Unverified, not cleared** — see Q13.
+
+---
+
+### 5. What held up
+
+| Attack | Result |
+|---|---|
+| Static file allowlist — db, `consent.js`, `package.json`, `.git/config`, `.dev-token`, 2 traversal encodings | **all 404** |
+| CSRF, ambient credential, foreign Origin | `403 cross_site_request` |
+| CSRF, form-encoded body | `415 json_required` |
+| CSRF, `text/plain` body | `415 json_required` |
+| Prototype pollution — `__proto__` and `constructor.prototype`, object and raw-string bodies | no pollution |
+| Arming race — 40 concurrent `POST /v1/readiness/arm` | `409` ×40, still disarmed |
+| Arming bypass — `force`, `skip_checks`, `override`, `confirm` | `409` ×4 |
+| Consent forgery — future `consent_captured_at` | rejected |
+| Consent forgery — invented `consent_basis` | rejected |
+| Suppression — exact, uppercase, mixed-case domain, exact domain rule | rejected |
+| Unsubscribe token enumeration | uniform `404`, 6ms vs 4ms (no timing signal) |
+| Audit log | no `POST`/`PATCH`/`DELETE` route; append-only via API |
+| SQL injection, XSS, NUL, RTL override | stored as inert data |
+| Rate limit | 300/min enforced; 171× `429` out of 350 |
+| Cross-org API key | `403 org_not_supported` |
+| `X-HTTP-Method-Override` | ignored |
+| 5xx from any probe | **none** |
+
+The CSRF defence deserves a specific mention: it is scoped exactly right.
+Ambient credentials (session cookie, loopback owner) get Origin and
+content-type enforcement; Bearer API keys, which are not ambient, are
+correctly exempt. The code comment shows this was a real finding (SEC-4) that
+was fixed properly rather than papered over.
+
+---
+
+### 6. Honest coverage — what I did NOT test
+
+Stating this plainly because an audit that implies full coverage is worse than
+no audit.
+
+| Untested | Why |
+|---|---|
+| Gmail OAuth, real send, real reply polling | no credentials; and arming is the one thing not to casually exercise |
+| Google Calendar booking against live Google | same |
+| Actual RFC 822 assembly of a CRLF-bearing name (§4.4) | requires driving the send path |
+| Personal pages `/p/` full lifecycle — create, approve, revoke, expiry | `test:assets` covers 46 checks; I only probed the public GET |
+| Backup / restore / pruning | `test:ops` covers 13 checks; not independently probed |
+| TLS, HSTS, cert handling | no HTTPS layer in-process; it is a deployment concern (`deploy/DEPLOY.md`) |
+| Soak / memory growth over hours | needs a long-running harness |
+| The browser UI beyond the 25 Playwright checks | no independent DOM-level XSS sweep |
+| Dependency supply chain | 4 packages, 0 vulnerabilities per `npm audit`; not reviewed by hand |
+| `server/server.js:521` destroy-after-write | flagged in the companion file, still unexamined |
+
+---
+
+### 7. Hardening backlog — what should be built
+
+Ordered by value per hour, not by severity.
+
+| # | Build | Size | Why |
+|---|---|---|---|
+| 1 | Canonical address matching for suppression (§2) | small | Closes the one HIGH. Can only ever suppress more |
+| 2 | Webhook URL validation on write **and** at delivery (§3) | small | Free now; an SSRF later |
+| 3 | Cap sequence length (§4.1) | tiny | One `400` |
+| 4 | Reject unknown query/body params with `400` | medium | Would have caught the dropped `brand_id` and the ignored `brand` filter on day one. See the whitelabel audit §3.3–3.5 |
+| 5 | CSV-escape on any future export (§4.2) | small | Write it with the export, not after |
+| 6 | `400 invalid_json` instead of a dropped socket on deep nesting (§4.3) | small | Error-shape consistency |
+| 7 | Mutation-test the suppression matcher specifically | medium | The one mutation that mattered passed 93/0. §2 passed everything too |
+| 8 | Pagination on `/v1/suppressions`, `/v1/audit`, `/v1/jobs` | small | Unbounded responses at real list sizes |
+| 9 | A `SECURITY.md` with the threat model actually written down | small | Several defences here exist because of a past incident; the reasoning lives only in code comments |
+| 10 | Dependency and container scanning in CI | small | 4 deps today, but the Dockerfile ships a base image |
+
+Items 1–3 are the ones I would do before anyone else touches this branch.
+
+---
+
+### 8. Test artifacts left behind
+
+This audit and the previous one wrote to the **demo** database
+(`server/drd.db`): ~35 junk campaigns including one with a 50,000-step
+sequence, ~15 imported contacts on `@example.invalid`, several suppressions,
+one `northwind` brand identity, and assorted webhooks pointing at
+metadata/file/gopher URLs.
+
+**`npm run seed` rebuilds it from scratch.** Nothing real existed to damage,
+nothing was sent, and the readiness gate never moved off `canArm: false`.
+
+---
+
+### 9. Open questions
+
+**Q11. Approve a canonical-address fix for suppression (§2)?** It changes what
+the frozen `consent.js` decides, so per the handoff I am raising it rather than
+doing it. The case: four variants of a suppressed person are currently
+`eligible: true`, two of them reach the same inbox on the exact mail provider
+this system targets, and canonicalising can only suppress more people, never
+fewer. It wants its own mutation test (§7 item 7).
+
+**Q12. Validate webhook URLs now (§3), before delivery is implemented?** Cheap
+today, a genuine SSRF once someone acts on the "outbound delivery is the
+integration point" comment.
+
+**Q13. Someone should prove §4.4 one way or the other** — assemble a message
+for a contact whose name contains CRLF and read the raw RFC 822 output. I did
+not, because that means driving the send path. It is probably fine. "Probably"
+is not what you want next to header injection.
+
+**Q14. Should unknown parameters be rejected?** Raised as Q9 in the whitelabel
+audit and it keeps earning its place: it is the single change that would have
+surfaced the dropped `brand_id`, the ignored `brand` filter, and the ignored
+suppression filter, all without anyone looking for them.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-audit-reconciliation"></a>
+
+## `docs/AUDIT-RECONCILIATION.md`
+
+## Reconciliation: two independent audits, same branch, same day
+
+**Branch:** `student-build/phase1-safe-parallel`
+**Date:** 24 November 2026
+**What this is:** the student build and a parallel Claude Opus 5 session each
+audited this branch within about 24 hours of each other, without seeing each
+other's work. This file merges the two, resolves where they disagree, and
+replaces both priority lists with one.
+
+**Read in order:** [`START-HERE.md`](#doc-docs-start-here) →
+[`HANDOFF-windows-parity.md`](#doc-docs-handoff-windows-parity) →
+[`AUDIT-whitelabel-readiness.md`](#doc-docs-audit-whitelabel-readiness) →
+[`AUDIT-security-and-abuse.md`](#doc-docs-audit-security-and-abuse) →
+[`audit/stress-and-edge-cases.md`](#doc-docs-audit-stress-and-edge-cases) → this file.
+
+**Sending:** NOT ACTIVATED in either audit. Nothing was armed, nothing sent.
+
+---
+
+### 1. The short version
+
+The two audits barely overlap, and that is the useful part. They failed in
+opposite directions, which is the best argument for keeping both harnesses.
+
+| | Student build | Claude session |
+|---|---|---|
+| Method | automated: 10,005 fuzz requests over 88 routes, 15,000-request load, 8-process race | hand-driven: ~150 targeted probes reasoning about *meaning*, plus source tracing |
+| Strength | **breadth.** Hit every route with every wrong type | **depth.** Followed domain logic to where the types are all correct and the answer is still wrong |
+| Blind spot | **semantics.** A fuzzer cannot know that `a+tag@x` and `a@x` are the same person | **coverage.** ~150 probes missed four routes that return 500 on wrong-type input |
+
+**Each found real things the other could not have.** Neither audit is
+redundant. Run both.
+
+---
+
+### 2. The decisive question: did the fuzzer catch the suppression bypass?
+
+**No, and it structurally cannot.** This was the reason for writing this file.
+
+`AUDIT-security-and-abuse.md` §2 reports the one HIGH finding: suppression
+matching is exact-string, so `target+tag@`, `t.a.r.g.e.t@`, a Cyrillic
+homograph, and a subdomain of a suppressed domain all import clean and return
+`eligible: true` from the frozen consent module. Two of those reach the same
+human inbox on Gmail.
+
+The student harness does not reach it:
+
+- `scripts/audit/fuzz.js` derives routes from source and throws **hostile
+  types** at discovered fields — wrong type, oversized, `__proto__`, traversal.
+  Every bypass address above is a **well-formed string**. It is exactly what
+  the route expects. No type-fuzzer flags it.
+- `scripts/simulate.js` checks suppression with
+  `lower(value) = lower(?)` — case-insensitive only, which is the same blind
+  spot the production matcher has. The simulation would report the bypass as
+  correctly suppressed.
+
+This is the same shape as the mutation test recorded in
+`HANDOFF-student-build.md`: suppression changed from org-wide to brand-scoped
+and **93 of 93 checks passed**. Twice now, the suppression matcher has been
+wrong in a way no automated suite notices.
+
+**That is the lesson worth keeping.** Fuzzing proves the system does not
+*crash*. It cannot prove the system is *right*. Suppression is where being
+right matters most, and it is the one place with no semantic test at all.
+
+→ Action: this is **Q11**, and it is the highest-priority item in either audit.
+
+---
+
+### 3. Where the two audits disagreed, and who was right
+
+#### 3.1 "No 5xx" — the Claude session was too confident
+
+`AUDIT-security-and-abuse.md` §5 says *"no probe produced a 5xx."* True of
+those ~150 probes, and **misleading as a general claim.** The fuzzer's 10,005
+requests found **37 genuine 500s across four routes** (F4).
+
+Reproduced here on Windows, exactly:
+
+```
+routes 88, requests 10005
+byStatus: 200:838  201:45  400:3397  401:34  404:4842
+          409:293  410:270  413:2  429:190  500:37  503:57
+fiveXX 94 (37 true 500s + 57 503s), errors 0, slow 0, alive true
+```
+
+**37, the same number he reported.** The student audit is correct and the
+Claude claim should be read as scoped to its own probe set. Breadth won here.
+
+#### 3.2 F1, the cross-process cap race — platform-dependent
+
+He measured the daily cap exceeded in **19 of 23 trials** (up to 28 against a
+cap of 25), with 8 processes on one database.
+
+Re-run on Windows / Node 24.14.0, three times:
+
+```
+8 processes x 10 trials: duplicates 0, cap exceeded in 0 trial(s)
+8 processes x 10 trials: duplicates 0, cap exceeded in 0 trial(s)
+8 processes x 10 trials: duplicates 0, cap exceeded in 0 trial(s)
+```
+
+**0 of 30.** The finding does not reproduce on Windows.
+
+**He is still right and the finding stands.** The read-then-insert window in
+`sending.canSend` → `send()` is real in the source, and production is Linux on
+Fly. Windows SQLite file locking is mandatory rather than advisory, which
+plausibly serialises the writers that race on Linux.
+
+What matters for the placement: **a developer working only on Windows would
+conclude this bug does not exist.** Platform determines the answer, so record
+the platform with every result. That is the same lesson as
+`HANDOFF-windows-parity.md` §6, arriving from the opposite direction — there,
+Linux CI was hiding a failure that only Windows showed.
+
+#### 3.3 The cloud-metadata URL — same observation, different time horizon
+
+Both audits fed `http://169.254.169.254/...` to the webhook route. Both are
+accurate; they answer different questions.
+
+- **Student (held):** "a cloud-metadata URL … stored as plain text. Nothing
+  executed, nothing was fetched." Correct **today** — `fireWebhook` records
+  deliveries and never makes a request.
+- **Claude (HIGH-LATENT):** the URL is stored with **no validation at all**,
+  and the code comment says *"outbound delivery is the integration point."*
+  The first person to implement delivery turns every stored URL into an
+  outbound request from inside the deployment.
+
+Not a contradiction. "Nothing is fetched" and "the thing that will fetch it is
+an invited next step" are both true. Validate on write now, while it is free.
+
+→ **Q12.**
+
+#### 3.4 Check counts still disagree
+
+He reports **940/940** in the sandbox. The Windows run reports **939 total,
+938 passing, 1 failing**. The README says 930 and `test` reports 165 where the
+README says 155. Three documents, three numbers.
+
+→ **Q6**, still open. Someone should make one number true.
+
+---
+
+### 4. The merged finding list
+
+Severity is the higher of the two audits' ratings. "Protected" means the fix
+touches a frozen file and needs Andre's approval.
+
+| ID | Finding | Sev | Found by | Protected |
+|---|---|---|---|---|
+| **S1** | Suppression bypassed by `+tag`, dots, homograph, subdomain | **HIGH** | Claude | **yes** (`consent.js`) |
+| **S2** | Webhook URLs stored with no validation (latent SSRF) | HIGH-latent | both, differently | no |
+| **F1** | Daily cap not atomic across processes (Linux only) | Medium | student | **yes** (`sending.js`) |
+| **F2** | Malformed clearance breaks the readiness gate | Medium | student | no |
+| **F3** | Any clearance row satisfies the legal/CPA gate | Medium | student | decision |
+| **S3** | No cap on sequence length (50,000 steps accepted) | Medium | Claude | no |
+| **S4** | CSV formula injection survives import | Medium | Claude | no |
+| **F4** | 37 × 500 on four routes from wrong-type input | Low | student | no |
+| **F5** | Calendar booking returns 503 + internal SQLite text | Low | student | no |
+| **F6** | Mailboxes accept non-addresses | Low | student | no |
+| **F7** | Idle sockets not timed out by the app | Low | student | no |
+| **F8** | All browser sessions share one rate-limit bucket | Low | student | no |
+| **S5** | Deep JSON nesting drops the connection, no 400 | Low | Claude | no |
+| **S6** | CRLF in a name field imports — **unverified** | unknown | Claude | no |
+| **W1** | No way to create a brand, project or ICP | blocker | Claude | no |
+| **W2** | `campaigns.brand_id` dropped by the INSERT | Medium | Claude | no |
+| **W3** | `brand` silently ignored on search and segments | smell | Claude | no |
+
+W1–W3 are the whitelabel blockers; see `AUDIT-whitelabel-readiness.md`.
+
+#### What both audits independently confirmed held
+
+Sending stayed disarmed under 10,005 hostile requests **and** under 40
+concurrent arming attempts. No SQL injection, no XSS execution, no prototype
+pollution, no path traversal, no secret leak from the static allowlist.
+Duplicate-send protection held across processes in 53 trials between us
+(23 his, 30 mine). The body cap, CSRF checks, job-kind allowlist and
+`credential_env` allowlist all held. `npm audit`: 0 vulnerabilities.
+
+**The safety core is the strongest part of this system.** Two independent
+audits using opposite methods agree on that.
+
+---
+
+### 5. One merged priority order
+
+Replaces the orders in both audits.
+
+| # | Work | Why here |
+|---|---|---|
+| 1 | **S1** — canonical address matching for suppression | The only HIGH. Protected, so it needs approval first. Can only ever suppress *more* people, never fewer |
+| 2 | **S2** — validate webhook URLs on write and at delivery | Free now, an SSRF the moment delivery is built |
+| 3 | **F2 + F4 + F5 + F6 + S3 + S5** — one input-validation change set | Six findings, one shape, no protected files, each with a test. The student's suggested grouping, extended |
+| 4 | **W2** — add `brand_id` to the campaign INSERT | One line. Resurrects per-brand sender identity already built in `sending.js` |
+| 5 | **F1** — wrap cap-count and QUEUED insert in `BEGIN IMMEDIATE` | Protected. Real on Linux, which is production |
+| 6 | **A semantic test for suppression** | §2. Neither harness has one, and the matcher has now been wrong twice |
+| 7 | **F7** — `headersTimeout` / `requestTimeout` | Mitigated by the proxy in production |
+| 8 | **W1** — `POST /v1/projects` and `POST /v1/icps` | Unblocks whitelabel. Gated on Q7 |
+| 9 | **F3** — decide what a clearance must contain | Needs a policy answer, not code |
+| 10 | **F8** — per-session rate-limit buckets | Only bites with several testers on one instance |
+
+Items 1 and 2 before anyone touches anything else.
+
+---
+
+### 6. What neither audit covered
+
+Both audits stopped at the same wall, for the same good reason.
+
+- **Real Gmail send, OAuth, reply polling against a live mailbox.** No
+  credentials, and arming is the one thing not to exercise casually.
+- **Live Google Calendar booking.**
+- **S6** — whether a CRLF-bearing name is escaped during RFC 822 assembly.
+  `test:gmail` (43) and `test:transport` (82) suggest yes. Neither audit
+  proved it. **Unverified is not cleared** → **Q13**.
+- **TLS, HSTS, certificates.** Deployment concern, see `deploy/DEPLOY.md`.
+- **Soak testing.** RSS went 97 MB → 145 MB over ~15,000 requests. Not
+  evidence of a leak; nobody watched it for hours.
+- **DOM-level XSS sweep** beyond the 25 Playwright checks.
+- **`server/server.js:521`** — the same destroy-after-write shape as the bug
+  in `HANDOFF-windows-parity.md` §4a, with no test watching it → **Q5**.
+
+---
+
+### 7. For whoever picks this up
+
+Three things this exercise demonstrated better than any document could assert.
+
+**1. Breadth and depth find different bugs, and you need both.** 10,005
+automated requests found 37 crashes that 150 careful probes missed. 150
+careful probes found a consent bypass that 10,005 automated requests could
+never reach. Neither harness is the safety net; together they are closer.
+
+**2. Record the platform with every result.** F1 is real on Linux and invisible
+on Windows. The Windows 413 crash was invisible on Linux. Two findings, both
+platform-determined, pointing opposite ways. A result without its platform is
+not a result.
+
+**3. A passing suite is evidence of nothing in particular.** Suppression has
+now been wrong twice — once by mutation (93/93 passed), once by omission
+(940/940 passed). Both times every test was green. When you change the consent
+path, the question is never "did the tests pass." It is "what would this let
+through that should not get through."
+
+Also worth repeating from `HANDOFF-windows-parity.md` §6: during that
+investigation the diagnosis was wrong twice, and both wrong answers survived
+exactly one run. Run it five times before you believe it.
+
+[Back to contents](#contents)
+
+---
+
+# 6. Audit reports
 
 <a id="doc-docs-audit-ai-research"></a>
 
@@ -5495,7 +6764,7 @@ Values are WCAG 2.1 ratios computed from the `styles.css` tokens (`tmp/ui-audit/
 
 ---
 
-# 6. Research
+# 7. Research
 
 <a id="doc-reports-smartlead-feature-gap-analysis"></a>
 
