@@ -321,7 +321,10 @@
     return parts.join("");
   }
 
+  let shownView = null;
   function go(view) {
+    const changed = view !== shownView;
+    shownView = view;
     state.view = view;
     renderNav();
     const t = NAV.find((n) => n.id === view);
@@ -331,7 +334,119 @@
     if (WIRE[view]) WIRE[view]();
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
+    finishPage(changed);
   }
+
+  // ---------------------------------------------------------------- finish
+  // Everything here is presentation and accessibility applied after a view has
+  // rendered. It reads the DOM the view produced and never alters data, so a
+  // view that is added later is covered without being edited.
+  const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const CLICKABLE_ROWS = "tr[data-gobrand], tr[data-co], tr[data-pe], tr[data-seg], tr[data-camp], tr[data-hot]";
+  let revealIO = null;
+
+  // Figures count up to their value once, when a summary view is first opened.
+  // Only the overview and analytics tiles do this: on the Go live screen a
+  // number that is momentarily wrong could be mistaken for a real reading of
+  // the compliance gate, so those are never animated. The final text is always
+  // restored verbatim from the original string.
+  function countUp(el) {
+    const text = el.textContent;
+    const m = text.match(/^([^0-9-]*)(-?[0-9][0-9,]*(?:\.[0-9]+)?)(.*)$/);
+    if (!m) return;
+    const target = parseFloat(m[2].replace(/,/g, ""));
+    if (!isFinite(target) || target === 0) return;
+    const dec = (m[2].split(".")[1] || "").length;
+    const grouped = m[2].indexOf(",") > -1;
+    const t0 = performance.now(), dur = 700;
+    (function step(now) {
+      const k = Math.min(1, (now - t0) / dur);
+      if (k >= 1) { el.textContent = text; return; }
+      const v = target * (1 - Math.pow(2, -10 * k));
+      el.textContent = m[1] + (grouped
+        ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+        : v.toFixed(dec)) + m[3];
+      requestAnimationFrame(step);
+    })(t0);
+  }
+
+  function finishPage(viewChanged) {
+    // 1. Stacked phone tables take their cell labels from the header row, so a
+    //    column of bare numbers never appears without saying what it counts.
+    //    The first column is the record's name and stays unlabelled.
+    $$("#page table.tbl").forEach((t) => {
+      const heads = Array.from(t.querySelectorAll("thead th")).map((h) => h.textContent.trim());
+      t.querySelectorAll("tbody tr").forEach((tr) => {
+        Array.from(tr.children).forEach((td, i) => {
+          if (i > 0 && heads[i] && !td.hasAttribute("data-l") && !td.hasAttribute("colspan")) td.setAttribute("data-l", heads[i]);
+        });
+      });
+    });
+
+    // 2. Rows that open a record are reachable and operable from the keyboard.
+    $$(CLICKABLE_ROWS, $("#page")).forEach((tr) => tr.setAttribute("tabindex", "0"));
+
+    // 3. Figures count up on first arrival at a summary view.
+    if (viewChanged && !REDUCED_MOTION && (state.view === "overview" || state.view === "analytics")) {
+      $$("#page .stat .v").forEach((v) => { if (v.getBoundingClientRect().top < window.innerHeight) countUp(v); });
+    }
+
+    // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
+    //    this script: with JS off, or reduced motion on, everything is simply
+    //    there. Items arriving together are staggered, then the animation
+    //    classes are removed so nothing keeps a stacking context it no longer needs.
+    if (revealIO) { revealIO.disconnect(); revealIO = null; }
+    if (REDUCED_MOTION || !("IntersectionObserver" in window)) return;
+    const fold = window.innerHeight * 0.92;
+    const marked = [];
+    $$("#page > *, #page .card, #page .stats, #page .brandcard, #page .icp-card").forEach((el) => {
+      if (el.getBoundingClientRect().top < fold) return;
+      if (marked.some((m) => m.contains(el))) return;
+      el.classList.add("rv");
+      marked.push(el);
+    });
+    if (!marked.length) return;
+    revealIO = new IntersectionObserver((entries) => {
+      entries.filter((en) => en.isIntersecting).forEach((en, i) => {
+        const el = en.target;
+        revealIO.unobserve(el);
+        el.style.setProperty("--rv-d", Math.min(i, 4) * 70 + "ms");
+        el.classList.add("in");
+        el.addEventListener("transitionend", () => {
+          el.classList.remove("rv", "in");
+          el.style.removeProperty("--rv-d");
+        }, { once: true });
+      });
+    // No negative margin: a short element at the very bottom of a page can never
+    // scroll further into view, so any inset would leave it hidden for good.
+    }, { threshold: 0 });
+    marked.forEach((el) => revealIO.observe(el));
+  }
+
+  // Enter or Space on a focused row does what a click does. Checkboxes and
+  // buttons inside a row keep their own behaviour because only the row itself
+  // is matched.
+  $("#page").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("tr[tabindex]")) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
+  // The top bar picks up a shadow once content scrolls beneath it.
+  (function watchScroll() {
+    const bar = $(".topbar");
+    if (!bar) return;
+    let queued = false;
+    window.addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        bar.toggleAttribute("data-scrolled", window.scrollY > 4);
+      });
+    }, { passive: true });
+  })();
 
   // ================================================================ VIEWS
   const VIEWS = {};
@@ -419,8 +534,9 @@
       "</div></div>" +
 
       // The one thing an operator must never misread.
-      '<div class="card pad" style="margin-bottom:18px;border-left:2px solid ' +
-        (armed ? "var(--good)" : "var(--gold)") + '">' +
+      '<div class="card pad" style="margin-bottom:18px;' + (armed
+        ? "border-color:rgba(78,203,142,.4);background:linear-gradient(180deg,var(--up-wash),transparent 70%),var(--ink-1)"
+        : "border-color:var(--gold-edge);background:linear-gradient(180deg,var(--gold-wash),transparent 70%),var(--ink-1)") + '">' +
         '<div class="rowflex"><span class="' + (armed ? "pill good" : "pill gold") + '">' +
           (armed ? "ARMED" : "DISARMED") + "</span>" +
           '<span style="font-weight:600">' + (armed
@@ -1123,7 +1239,8 @@
       '<div id="cores">' + (r ? companyResults() : emptySearch("companies")) + "</div>";
   };
   function emptySearch(kind) {
-    return '<div class="empty"><div class="big">' + ico("search", 30) + '</div><b>Describe your ideal ' + kind.slice(0, -1) + " profile</b>" +
+    const noun = { companies: "company", people: "person" }[kind] || kind;
+    return '<div class="empty"><div class="big">' + ico("search", 30) + '</div><b>Describe your ideal ' + noun + " profile</b>" +
       "<div>The agent parses geography, size, industry, technology and buying signals from plain language.</div></div>";
   }
   function companyResults() {

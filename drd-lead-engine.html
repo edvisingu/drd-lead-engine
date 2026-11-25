@@ -38,8 +38,8 @@
   /* type — warm-biased neutrals so nothing reads as default grey */
   --fg: #F4F6FA;
   --fg-2: #AEB8C9;
-  --fg-3: #7C889C;
-  --fg-4: #566275;
+  --fg-3: #98A4B9;   /* 4.5:1 or better on every surface step, incl. --ink-4 */
+  --fg-4: #8591A7;   /* was #566275 (2.1-2.9:1); smallest text now passes AA on --ink to --ink-3 */
 
   /* state — semantic, held apart from the accent */
   --up: #4ECB8E;
@@ -82,8 +82,8 @@
   --bad-dim: var(--down-wash);
 
   /* type scale — six sizes, held to */
-  --t-micro: 10px;
-  --t-fine: 11.5px;
+  --t-micro: 11px;     /* was 10px: below the 11px floor for functional text */
+  --t-fine: 12px;
   --t-body: 13px;
   --t-lead: 14.5px;
   --t-head: 19px;
@@ -92,11 +92,9 @@
   /* ---- motion -------------------------------------------------------
    * One easing curve for almost everything, so the whole interface moves
    * with a single character instead of each component inventing its own.
-   * The overshoot curve is reserved for things that appear: a panel, a
-   * toast. Nothing that merely changes state is allowed to bounce. */
+   * Everything decelerates; nothing overshoots or bounces. */
   --ease: cubic-bezier(.4, 0, .2, 1);
   --ease-out: cubic-bezier(.16, 1, .3, 1);
-  --ease-spring: cubic-bezier(.34, 1.56, .64, 1);
   --fast: 120ms;
   --base: 200ms;
   --slow: 320ms;
@@ -108,7 +106,6 @@
   --lift-1: 0 1px 2px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,255,255,.03);
   --lift-2: 0 4px 16px -4px rgba(0,0,0,.5), inset 0 1px 0 rgba(255,255,255,.04);
   --lift-3: 0 12px 32px -8px rgba(0,0,0,.6), inset 0 1px 0 rgba(255,255,255,.05);
-  --glow-gold: 0 0 0 1px var(--gold-edge), 0 4px 20px -6px rgba(201,168,76,.35);
 }
 
 * { margin: 0; padding: 0; box-sizing: border-box; }
@@ -352,7 +349,7 @@ svg { display: block; flex: none; }
 }
 .stat .d { font-size: var(--t-micro); color: var(--fg-3); margin-top: 6px; }
 .stat.accent .v { color: var(--gold-lift); }
-.stat.accent .k { color: var(--gold-deep); }
+.stat.accent .k { color: var(--gold); }
 
 /* ======================================================== TABLES */
 .tbl-wrap { overflow-x: auto; border: 1px solid var(--rule); border-radius: var(--r-lg); background: var(--ink-1); }
@@ -460,7 +457,7 @@ td.right, th.right { text-align: right; }
 }
 .thread-view { padding: 18px; overflow-y: auto; max-height: 72vh; }
 .msg { border: 1px solid var(--rule); border-radius: var(--r); padding: 13px; margin-bottom: 11px; background: var(--ink-2); }
-.msg.in { border-left: 2px solid var(--gold); background: var(--ink-3); }
+.msg.in { border-color: var(--gold-edge); background: var(--ink-3); }
 .msg .mh { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .msg .mh .who2 { font-size: var(--t-fine); font-weight: 600; }
 .msg .mh .when { font-size: var(--t-micro); color: var(--fg-4); margin-left: auto; }
@@ -498,7 +495,7 @@ td.right, th.right { text-align: right; }
 .tabs button.on { color: var(--fg); border-bottom-color: var(--gold); font-weight: 600; }
 
 /* ======================================================== BRAND CARD */
-.brandcard { background: var(--ink-1); border: 1px solid var(--rule); border-left: 2px solid var(--gold); border-radius: var(--r-lg); padding: 17px; margin-bottom: 15px; }
+.brandcard { background: linear-gradient(180deg, var(--gold-wash), transparent 60%), var(--ink-1); border: 1px solid var(--gold-edge); border-radius: var(--r-lg); padding: 17px; margin-bottom: 15px; }
 .brandcard h3 { font-size: var(--t-head); font-weight: 800; letter-spacing: -0.02em; }
 .brandcard .dom { font-size: var(--t-fine); color: var(--gold-lift); margin-top: 2px; }
 .brandcard .note { font-size: var(--t-fine); color: var(--fg-2); line-height: 1.6; margin-top: 11px; max-width: 78ch; }
@@ -604,7 +601,7 @@ pre.code {
 
 .btn { box-shadow: var(--lift-1); }
 .btn:hover { box-shadow: var(--lift-2); }
-.btn:not(.ghost):not(.danger):hover { box-shadow: var(--glow-gold); }
+.btn:not(.ghost):not(.danger):hover { box-shadow: var(--lift-2); }
 .btn[disabled] { box-shadow: none; }
 
 /* ---- focus -----------------------------------------------------------
@@ -658,10 +655,9 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
    there tells you nothing. */
 .stat .v { font-variant-numeric: tabular-nums; transition: color var(--base) var(--ease); }
 .stat { position: relative; overflow: hidden; }
-.stat.accent::before {
-  content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 2px;
-  background: var(--gold);
-}
+/* The emphasised tile is washed in gold from the top rather than marked with a
+   side stripe: the tint reads as "this one matters" without a hard edge. */
+.stat.accent { background: linear-gradient(180deg, var(--gold-wash), transparent 75%); }
 .stat:hover { background: var(--ink-2); }
 
 /* A quiet pulse on anything genuinely live. */
@@ -740,7 +736,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
 }
 
 /* ---- toasts, refined ------------------------------------------------- */
-.toast { box-shadow: var(--lift-3); animation: rise-in var(--base) var(--ease-spring); }
+.toast { box-shadow: var(--lift-3); animation: rise-in var(--base) var(--ease-out); }
 
 /* ---- scrollbars ------------------------------------------------------ */
 * { scrollbar-width: thin; scrollbar-color: var(--ink-4) transparent; }
@@ -892,8 +888,103 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
   table.tbl tbody tr { padding: 10px 12px; margin-bottom: 7px; }
   table.tbl td { padding: 3px 0; }
 }
+
+
+/* ======================================================== SCROLL MOTION & FINISH
+   One authored moment: content below the fold arrives as it is reached,
+   and the top bar says how far down the page you are. Everything else on
+   this layer is the finish a browser does not do for you.
+
+   Motion here follows the same rules as the rest of the file. It runs on the
+   shared ease-out curve, it animates transform and opacity only, and it is
+   removed entirely for anyone who has asked their system for less. */
+
+/* ---- scroll reveal ---------------------------------------------------
+   `.rv` is added by app.js to elements that start below the fold, never to
+   anything already on screen, so a page with scripts off shows everything.
+   `.page > .rv` outranks the entrance rule so a hidden element does not also
+   run it. */
+.page > .rv { animation: none; }
+.rv { opacity: 0; transform: translateY(18px); }
+.rv:not(.in) { transition: none; }
+.rv.in {
+  opacity: 1; transform: none;
+  transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out);
+  transition-delay: var(--rv-d, 0ms);
+}
+
+/* ---- top bar ---------------------------------------------------------
+   Once content scrolls beneath the bar it needs an edge, or the two blur
+   together. The blur is there for a reason: text moves behind it. */
+.topbar {
+  transition: box-shadow var(--base) var(--ease), background-color var(--base) var(--ease);
+}
+.topbar[data-scrolled] {
+  background: rgba(12, 26, 47, .9);
+  box-shadow: 0 14px 28px -18px rgba(0, 0, 0, .75);
+  -webkit-backdrop-filter: blur(10px) saturate(1.15);
+  backdrop-filter: blur(10px) saturate(1.15);
+}
+
+/* A hairline of gold fills along the bottom of the bar as the page scrolls.
+   Driven by scroll position in CSS with no script; browsers without
+   scroll-driven animation simply do not show it. */
+@supports (animation-timeline: scroll()) {
+  .topbar::after {
+    content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px;
+    background: linear-gradient(90deg, var(--gold-deep), var(--gold-lift));
+    transform: scaleX(0); transform-origin: 0 50%;
+    animation: scroll-fill linear both;
+    animation-timeline: scroll(root block);
+    pointer-events: none;
+  }
+  @keyframes scroll-fill { to { transform: scaleX(1); } }
+}
+
+/* ---- ambient ground --------------------------------------------------
+   A faint warm light from the top right edge so the navy has a direction
+   instead of reading as one flat fill. */
+.main {
+  background: radial-gradient(900px 340px at 90% -80px, rgba(201, 168, 76, .055), transparent 70%);
+}
+
+/* ---- keyboard and focus ---------------------------------------------- */
+.skip {
+  position: fixed; left: 12px; top: -56px; z-index: 100;
+  background: var(--gold); color: var(--ink); font-weight: 700;
+  padding: 9px 15px; border-radius: var(--r-sm);
+  transition: top var(--fast) var(--ease);
+}
+.skip:focus { top: 12px; outline-color: var(--fg); }
+.page:focus-visible { outline: none; }
+table.tbl tbody tr[tabindex]:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; border-radius: 0; }
+table.tbl tbody tr[tabindex]:focus-visible td { background: var(--ink-2); }
+@media (max-width: 860px) {
+  table.tbl tbody tr[tabindex]:focus-visible { border-radius: var(--r); }
+}
+
+/* ---- browser surfaces ------------------------------------------------
+   The parts nobody draws: the caret, the tap flash, double-tap zoom delay,
+   scroll chaining out of overlays, and ragged line endings. */
+input, textarea, select { caret-color: var(--gold); }
+button, a, .btn, .chip, .nav button, .mobilebar button, table.tbl tbody tr {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: rgba(201, 168, 76, .14);
+}
+.drawer-b, .sheet, .thread-view, .thread-list { overscroll-behavior: contain; }
+h1, h2, h3 { text-wrap: balance; }
+p, .note { text-wrap: pretty; }
+
+@media (prefers-reduced-motion: reduce) {
+  .rv { opacity: 1; transform: none; }
+  .rv.in { transition: none; }
+  .topbar::after { display: none; }
+  .topbar { transition: none; }
+  .skip { transition: none; }
+}
 </style>
-<div class="app">
+<a class="skip" href="#page">Skip to content</a>
+  <div class="app">
     <aside class="sidebar">
       <div class="brand">
         <div class="mark"><span class="mono">DD</span> Dr.&nbsp;D Lead<br />Engineering System</div>
@@ -912,7 +1003,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
         <div class="agent-pill" id="agentstatus"><span class="dot"></span>Agent active</div>
         <div class="who">AN</div>
       </header>
-      <div class="page" id="page"></div>
+      <main class="page" id="page" tabindex="-1"></main>
     </div>
   </div>
 
@@ -930,8 +1021,8 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
   </div>
 
   <div class="veil" id="veil"></div>
-  <aside class="drawer" id="drawer"></aside>
-  <div class="toasts" id="toasts"></div>
+  <aside class="drawer" id="drawer" role="dialog" aria-modal="true" aria-label="Details"></aside>
+  <div class="toasts" id="toasts" role="status" aria-live="polite"></div>
 <script>
 /* Dr. D Lead Engineering System — seed data layer.
  * Deterministic generator: same seed => same dataset every load, so demos are stable.
@@ -2189,6 +2280,14 @@ window.DRD_WORKSPACE = (function () {
   function dateStr(ts) { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
   function timeStr(ts) { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
   function save() { if (!ws.backend) WS.save(ws); }
+  /* In live mode some screens still only change this browser: save() is a
+   * no-op there and nothing reaches the server, yet they used to toast plain
+   * success ("Campaign created", "API key created") and vanished on reload
+   * (UI audit UI-3). Say what actually happened. */
+  function localOnlyToast(done) {
+    toast(ws.backend ? done + " in this browser only. Not saved to the server (this screen is a demo)." : done);
+  }
+  let serverUnreachable = false;
 
   // Mirror a local mutation to the server. The UI already updated optimistically,
   // so a failure surfaces as a toast rather than blocking the interaction.
@@ -2280,11 +2379,18 @@ window.DRD_WORKSPACE = (function () {
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
+  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
+   * Excel and Sheets, and these values come from imported lists, prospects'
+   * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
+   * company name ran when the export was opened). Such a value is prefixed
+   * with an apostrophe so it is shown as text; quoting rules still apply. */
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   async function exportCSV(filename, rows) {
-    const csv = rows.map((r) => r.map((v) => {
-      const s = String(v == null ? "" : v);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
     if (dl) {
       try { await dl.save({ filename, data: csv }); toast("Exported " + (rows.length - 1) + " rows"); }
@@ -2320,6 +2426,10 @@ window.DRD_WORKSPACE = (function () {
     { id: "meetings", ic: "meetings", t: "Meetings" },
     { g: "Operations" },
     { id: "golive", ic: "shield", t: "Go live", badge: () => (ws.golive && ws.golive.blockingFailed) || 0 },
+    { id: "queue", ic: "clock", t: "Job queue", badge: () => (ws.queue && ws.queue.stats &&
+      ((ws.queue.stats.overdue || 0) + (ws.queue.stats.stalled || 0))) || 0 },
+    { id: "pages", ic: "send", t: "Personal pages", badge: () => (ws.pages && (ws.pages.data || [])
+      .filter((a) => a.status === "draft").length) || 0 },
     { id: "analytics", ic: "analytics", t: "Analytics" },
     { id: "data", ic: "data", t: "Data & Compliance" },
     { id: "billing", ic: "billing", t: "Billing" },
@@ -2434,6 +2544,20 @@ window.DRD_WORKSPACE = (function () {
         '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Open the gate</button></div>'
       );
     }
+    if (serverUnreachable) {
+      parts.push(
+        '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
+        "<span>The engine could not be loaded, so everything shown is generated sample data and " +
+        "nothing you do here is saved. Reload once the server is running.</span></div>"
+      );
+    } else if (live) {
+      parts.push(
+        '<div class="banner muted"><span class="pill muted">PARTLY SAMPLE</span>' +
+        "<span>Live from the server: Go live, Campaigns and their leads, Inbox replies, Job queue, Personal pages " +
+        "and suppressions. Generated sample data, not your imported contacts: Companies, People, Search, " +
+        "Research, the Agent feed and the brand tiles.</span></div>"
+      );
+    }
     // The Go live screen explains the no-backend case in full, so the short
     // banner would just repeat it.
     if (!live && view !== "golive") {
@@ -2446,7 +2570,10 @@ window.DRD_WORKSPACE = (function () {
     return parts.join("");
   }
 
+  let shownView = null;
   function go(view) {
+    const changed = view !== shownView;
+    shownView = view;
     state.view = view;
     renderNav();
     const t = NAV.find((n) => n.id === view);
@@ -2456,7 +2583,119 @@ window.DRD_WORKSPACE = (function () {
     if (WIRE[view]) WIRE[view]();
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
+    finishPage(changed);
   }
+
+  // ---------------------------------------------------------------- finish
+  // Everything here is presentation and accessibility applied after a view has
+  // rendered. It reads the DOM the view produced and never alters data, so a
+  // view that is added later is covered without being edited.
+  const REDUCED_MOTION = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const CLICKABLE_ROWS = "tr[data-gobrand], tr[data-co], tr[data-pe], tr[data-seg], tr[data-camp], tr[data-hot]";
+  let revealIO = null;
+
+  // Figures count up to their value once, when a summary view is first opened.
+  // Only the overview and analytics tiles do this: on the Go live screen a
+  // number that is momentarily wrong could be mistaken for a real reading of
+  // the compliance gate, so those are never animated. The final text is always
+  // restored verbatim from the original string.
+  function countUp(el) {
+    const text = el.textContent;
+    const m = text.match(/^([^0-9-]*)(-?[0-9][0-9,]*(?:\.[0-9]+)?)(.*)$/);
+    if (!m) return;
+    const target = parseFloat(m[2].replace(/,/g, ""));
+    if (!isFinite(target) || target === 0) return;
+    const dec = (m[2].split(".")[1] || "").length;
+    const grouped = m[2].indexOf(",") > -1;
+    const t0 = performance.now(), dur = 700;
+    (function step(now) {
+      const k = Math.min(1, (now - t0) / dur);
+      if (k >= 1) { el.textContent = text; return; }
+      const v = target * (1 - Math.pow(2, -10 * k));
+      el.textContent = m[1] + (grouped
+        ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+        : v.toFixed(dec)) + m[3];
+      requestAnimationFrame(step);
+    })(t0);
+  }
+
+  function finishPage(viewChanged) {
+    // 1. Stacked phone tables take their cell labels from the header row, so a
+    //    column of bare numbers never appears without saying what it counts.
+    //    The first column is the record's name and stays unlabelled.
+    $$("#page table.tbl").forEach((t) => {
+      const heads = Array.from(t.querySelectorAll("thead th")).map((h) => h.textContent.trim());
+      t.querySelectorAll("tbody tr").forEach((tr) => {
+        Array.from(tr.children).forEach((td, i) => {
+          if (i > 0 && heads[i] && !td.hasAttribute("data-l") && !td.hasAttribute("colspan")) td.setAttribute("data-l", heads[i]);
+        });
+      });
+    });
+
+    // 2. Rows that open a record are reachable and operable from the keyboard.
+    $$(CLICKABLE_ROWS, $("#page")).forEach((tr) => tr.setAttribute("tabindex", "0"));
+
+    // 3. Figures count up on first arrival at a summary view.
+    if (viewChanged && !REDUCED_MOTION && (state.view === "overview" || state.view === "analytics")) {
+      $$("#page .stat .v").forEach((v) => { if (v.getBoundingClientRect().top < window.innerHeight) countUp(v); });
+    }
+
+    // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
+    //    this script: with JS off, or reduced motion on, everything is simply
+    //    there. Items arriving together are staggered, then the animation
+    //    classes are removed so nothing keeps a stacking context it no longer needs.
+    if (revealIO) { revealIO.disconnect(); revealIO = null; }
+    if (REDUCED_MOTION || !("IntersectionObserver" in window)) return;
+    const fold = window.innerHeight * 0.92;
+    const marked = [];
+    $$("#page > *, #page .card, #page .stats, #page .brandcard, #page .icp-card").forEach((el) => {
+      if (el.getBoundingClientRect().top < fold) return;
+      if (marked.some((m) => m.contains(el))) return;
+      el.classList.add("rv");
+      marked.push(el);
+    });
+    if (!marked.length) return;
+    revealIO = new IntersectionObserver((entries) => {
+      entries.filter((en) => en.isIntersecting).forEach((en, i) => {
+        const el = en.target;
+        revealIO.unobserve(el);
+        el.style.setProperty("--rv-d", Math.min(i, 4) * 70 + "ms");
+        el.classList.add("in");
+        el.addEventListener("transitionend", () => {
+          el.classList.remove("rv", "in");
+          el.style.removeProperty("--rv-d");
+        }, { once: true });
+      });
+    // No negative margin: a short element at the very bottom of a page can never
+    // scroll further into view, so any inset would leave it hidden for good.
+    }, { threshold: 0 });
+    marked.forEach((el) => revealIO.observe(el));
+  }
+
+  // Enter or Space on a focused row does what a click does. Checkboxes and
+  // buttons inside a row keep their own behaviour because only the row itself
+  // is matched.
+  $("#page").addEventListener("keydown", (e) => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.matches && e.target.matches("tr[tabindex]")) {
+      e.preventDefault();
+      e.target.click();
+    }
+  });
+
+  // The top bar picks up a shadow once content scrolls beneath it.
+  (function watchScroll() {
+    const bar = $(".topbar");
+    if (!bar) return;
+    let queued = false;
+    window.addEventListener("scroll", () => {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(() => {
+        queued = false;
+        bar.toggleAttribute("data-scrolled", window.scrollY > 4);
+      });
+    }, { passive: true });
+  })();
 
   // ================================================================ VIEWS
   const VIEWS = {};
@@ -2544,8 +2783,9 @@ window.DRD_WORKSPACE = (function () {
       "</div></div>" +
 
       // The one thing an operator must never misread.
-      '<div class="card pad" style="margin-bottom:18px;border-left:2px solid ' +
-        (armed ? "var(--good)" : "var(--gold)") + '">' +
+      '<div class="card pad" style="margin-bottom:18px;' + (armed
+        ? "border-color:rgba(78,203,142,.4);background:linear-gradient(180deg,var(--up-wash),transparent 70%),var(--ink-1)"
+        : "border-color:var(--gold-edge);background:linear-gradient(180deg,var(--gold-wash),transparent 70%),var(--ink-1)") + '">' +
         '<div class="rowflex"><span class="' + (armed ? "pill good" : "pill gold") + '">' +
           (armed ? "ARMED" : "DISARMED") + "</span>" +
           '<span style="font-weight:600">' + (armed
@@ -2590,7 +2830,8 @@ window.DRD_WORKSPACE = (function () {
               '<span class="prime">' + esc(a.subject) + "</span>" +
               (a.count > 1 ? '<span class="chip">x' + a.count + "</span>" : "") +
               '<span class="grow"></span>' +
-              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button></div>' +
+              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button>' +
+              '<button class="btn ghost sm" data-resolve="' + esc(a.id) + '">Resolve…</button></div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">' +
                 esc(a.detail || "") + "</div></div>").join("")) + "</div></div>" +
 
@@ -2724,6 +2965,187 @@ window.DRD_WORKSPACE = (function () {
         await WS.api("POST", "/v1/alerts/" + b.dataset.ack + "/ack");
         refresh();
       } catch (e) { toast("Could not acknowledge"); }
+    }));
+    // Resolving clears the alert for the readiness gate, so it asks what was
+    // checked or fixed; the reason is audited. Acknowledging alone does not
+    // clear a critical alert.
+    $$("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("What did you check or fix? (recorded in the audit log)");
+      if (reason == null) return;
+      try {
+        await WS.api("POST", "/v1/alerts/" + b.dataset.resolve + "/resolve", { reason });
+        toast("Alert resolved");
+        refresh();
+      } catch (e) { toast("Not resolved: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  };
+
+  const backendOnly = (title, what) =>
+    '<div class="page-head"><div><h2>' + esc(title) + "</h2><p>" + esc(what) + "</p></div></div>" +
+    '<div class="banner muted"><span class="pill muted">BACKEND REQUIRED</span>' +
+    "<span>This build has no server. Run the API locally and this screen becomes live.</span></div>";
+
+  /* The job queue (handoff Phase 3, item 1). The runner already computed
+   * overdue and stalled counts; nobody could see them, so a stuck queue was
+   * only ever inferred from work not happening. */
+  VIEWS.queue = function () {
+    if (!WS.hasApi()) return backendOnly("Job queue", "Scheduled sequence steps, reply polling and follow-ups.");
+    const q = ws.queue;
+    if (!q) return '<div class="page-head"><div><h2>Job queue</h2></div></div>' +
+      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>';
+    const s = q.stats || {}, by = s.byState || {};
+    const jobs = q.data || [];
+    const pill = (st) => '<span class="pill ' + ({ DONE: "good", DEAD: "bad", RUNNING: "warn", QUEUED: "muted" }[st] || "muted") +
+      '">' + esc(st) + "</span>";
+    const healthy = !s.overdue && !s.stalled && !(s.dead || []).length;
+    return '<div class="page-head"><div><h2>Job queue</h2>' +
+      "<p>Every scheduled step, reply poll and follow-up. Work survives a restart, runs once, and " +
+      "gives up loudly. This is where you see it give up.</p></div>" +
+      '<div class="head-actions"><button class="btn ghost" data-act="q-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
+      '<div class="card pad" style="margin-bottom:18px;border-left:2px solid ' + (healthy ? "var(--good)" : "var(--bad)") + '">' +
+        '<div class="rowflex"><span class="pill ' + (healthy ? "good" : "bad") + '">' + (healthy ? "HEALTHY" : "NEEDS ATTENTION") +
+        "</span><span>" + (healthy ? "Nothing overdue, stalled or given up." : [
+          s.overdue ? num(s.overdue) + " overdue: no worker is draining the queue." : "",
+          s.stalled ? num(s.stalled) + " stalled: a worker died mid-job." : "",
+          (s.dead || []).length ? "Some jobs gave up. Fix the cause below before retrying." : "",
+        ].filter(Boolean).join(" ")) +
+        "</span></div></div>" +
+      '<div class="stats">' +
+        tile("Queued", num(by.QUEUED), "waiting for their time", true) +
+        tile("Overdue", num(s.overdue), "due 5+ minutes ago") +
+        tile("Stalled", num(s.stalled), "lease expired mid-job") +
+        tile("Gave up", num(by.DEAD), "after bounded retries") +
+      "</div>" +
+      ((s.dead || []).length ? '<div class="sec"><span class="label">Gave up, by kind</span>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>Count</th><th>Last error</th></tr></thead><tbody>' +
+        s.dead.map((d) => '<tr><td data-l="KIND">' + esc(d.kind) + '</td><td data-l="COUNT">' + num(d.n) +
+          '</td><td data-l="LAST ERROR"><div class="sub">' + esc(String(d.last_error || "").slice(0, 200)) + "</div></td></tr>").join("") +
+        "</tbody></table></div></div>" : "") +
+      '<div class="sec"><span class="label">Most recent 100 jobs</span>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>State</th><th>Attempts</th><th>Runs at</th><th>Error</th><th></th></tr></thead><tbody>' +
+        (jobs.length ? jobs.map((j) => "<tr>" +
+          '<td data-l="KIND"><div class="prime">' + esc(j.kind) + '</div><div class="sub">' + esc(j.id) + "</div></td>" +
+          '<td data-l="STATE">' + pill(j.state) + "</td>" +
+          '<td data-l="ATTEMPTS">' + num(j.attempts) + (j.max_attempts ? " / " + num(j.max_attempts) : "") + "</td>" +
+          '<td data-l="RUNS AT">' + (j.run_at ? esc(timeStr(j.run_at)) : "-") + "</td>" +
+          '<td data-l="ERROR"><div class="sub">' + esc(String(j.error || "").slice(0, 140)) + "</div></td>" +
+          '<td data-l="">' + (j.state === "DEAD"
+            // Revive re-queues the job; a revived send step still goes through every gate check.
+            ? '<button class="btn ghost sm" data-revive="' + esc(j.id) + '" title="Fix the cause first. A revived ' +
+              'send step still goes through every gate check.">Retry</button>' : "") + "</td></tr>").join("")
+          : '<tr><td colspan="6" style="color:var(--faint)">The queue is empty.</td></tr>') +
+        "</tbody></table></div></div>";
+  };
+
+  WIRE.queue = function () {
+    const refresh = async () => {
+      if (!WS.hasApi()) return;
+      try { ws.queue = await WS.api("GET", "/v1/jobs"); go("queue"); }
+      catch (e) { toast("Could not load the queue: " + e.message); }
+    };
+    if (!ws.queue && WS.hasApi()) refresh();
+    $$("[data-act='q-refresh']").forEach((b) => (b.onclick = refresh));
+    $$("[data-revive]").forEach((b) => (b.onclick = async () => {
+      try { await WS.api("POST", "/v1/jobs/" + b.dataset.revive + "/revive"); toast("Re-queued"); refresh(); }
+      catch (e) { toast("Could not retry: " + e.message); }
+    }));
+  };
+
+  /* Personal pages: the review queue for {{asset_link}}. Nothing here sends;
+   * approving only makes a page viewable and lets the merge field resolve. */
+  VIEWS.pages = function () {
+    if (!WS.hasApi()) return backendOnly("Personal pages", "One reviewed page per prospect, linked from the email as {{asset_link}}.");
+    const p = ws.pages;
+    if (!p) return '<div class="page-head"><div><h2>Personal pages</h2></div></div>' +
+      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>';
+    const rows = p.data || [];
+    const drafts = rows.filter((a) => a.status === "draft");
+    const live = rows.filter((a) => a.status === "approved");
+    const card = (a) => '<div class="card" style="margin-bottom:14px"><div class="card-h">' +
+      '<span class="pill ' + ({ draft: "warn", approved: "good", revoked: "muted" }[a.status]) + '">' + esc(a.status.toUpperCase()) + "</span>" +
+      '<h3 style="margin-left:8px">' + esc(a.headline) + "</h3><span class=\"grow\"></span>" +
+      '<span style="font-size:11px;color:var(--faint)">' + esc(a.contact_name || "") + " · " + esc(a.contact_email || "") +
+      " · " + esc(a.brand_id || "") + "</span></div>" +
+      '<div class="card-b">' +
+        (a.ai_assisted ? '<div class="sub" style="margin-bottom:8px;color:var(--gold)">Drafted from AI research. ' +
+          "Check every claim against what you actually know about this account.</div>" : "") +
+        (a.status === "draft"
+          ? '<input class="input" data-f="headline" data-id="' + esc(a.id) + '" value="' + esc(a.headline) + '" style="width:100%;margin-bottom:8px">' +
+            '<textarea class="ta" data-f="brief" data-id="' + esc(a.id) + '" data-keep style="min-height:160px">' + esc(a.brief) + "</textarea>" +
+            '<input class="input" data-f="video_url" data-id="' + esc(a.id) + '" value="' + esc(a.video_url || "") +
+              '" placeholder="https://' + esc((p.video_hosts || [])[0] || "your-domain") + '/segment-video.mp4" style="width:100%;margin-top:8px">' +
+            '<input class="input" data-f="calendar_url" data-id="' + esc(a.id) + '" value="' + esc(a.calendar_url || "") +
+              '" placeholder="https://booking link (optional)" style="width:100%;margin-top:8px">'
+          : '<div style="white-space:pre-wrap;font-size:13px;color:var(--muted);line-height:1.6">' + esc(a.brief) + "</div>" +
+            (a.video_url ? '<div class="sub" style="margin-top:8px">Video: ' + esc(a.video_url) + "</div>" : "")) +
+        '<div class="rowflex" style="margin-top:12px">' +
+          (a.status === "draft"
+            ? '<button class="btn ghost sm" data-pg-save="' + esc(a.id) + '">Save draft</button>' +
+              '<button class="btn sm" data-pg-approve="' + esc(a.id) + '">' + ico("check") + "I have read this. Approve</button>"
+            : a.status === "approved"
+              ? '<span class="sub">Approved by ' + esc(a.approved_by || "?") + " · " + esc(a.approved_at ? timeStr(a.approved_at) : "") +
+                " · page loads (upper bound, includes link scanners): " + num(a.page_loads_upper_bound) + "</span>"
+              : '<span class="sub">Revoked: ' + esc(a.revoke_reason || "") + "</span>") +
+          '<span class="grow"></span>' +
+          (a.status !== "revoked" ? '<button class="btn ghost sm" data-pg-revoke="' + esc(a.id) + '">' + ico("trash") + "Withdraw</button>" : "") +
+        "</div></div></div>";
+    return '<div class="page-head"><div><h2>Personal pages</h2>' +
+      "<p>One page per prospect, reached from a single link in a plain-text email. A page is shown " +
+      "only after a named person approves it and only while the contact could still be emailed. A " +
+      "template that uses {{asset_link}} will not send to anyone without an approved page.</p></div>" +
+      '<div class="head-actions"><button class="btn ghost" data-act="pg-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
+      '<div class="card pad" style="margin-bottom:18px"><span class="label">Draft a page for a contact</span>' +
+        '<div class="rowflex" style="margin-top:10px">' +
+          '<input class="input" id="pg-contact" placeholder="contact id (ct_...)" style="flex:1">' +
+          '<input class="input" id="pg-brand" value="' + esc(ws.activeBrand && ws.activeBrand !== "all" ? ws.activeBrand : "") + '" placeholder="brand id" style="width:160px">' +
+          '<button class="btn" data-act="pg-draft">' + ico("agent") + "Draft from research</button>" +
+        '</div><div class="sub" style="margin-top:8px">Uses the account\'s remembered research. ' +
+        "Only contacts with a live consent basis for that brand can have a page.</div></div>" +
+      '<div class="stats">' + tile("Awaiting review", num(drafts.length), "drafts", true) +
+        tile("Live", num(live.length), "approved pages") + "</div>" +
+      (rows.length ? rows.map(card).join("") : '<div class="card pad" style="color:var(--faint)">No pages yet.</div>');
+  };
+
+  WIRE.pages = function () {
+    const refresh = async () => {
+      if (!WS.hasApi()) return;
+      try { ws.pages = await WS.api("GET", "/v1/assets"); go("pages"); }
+      catch (e) { toast("Could not load pages: " + e.message); }
+    };
+    if (!ws.pages && WS.hasApi()) refresh();
+    const fieldsFor = (aid) => {
+      const f = {};
+      $$("[data-id='" + aid + "'][data-f]").forEach((el) => (f[el.dataset.f] = el.value));
+      return f;
+    };
+    const why = (e) => (e.body && (e.body.errors || [e.body.reason || e.body.error]).join("; ")) || e.message;
+    $$("[data-act='pg-refresh']").forEach((b) => (b.onclick = refresh));
+    $$("[data-act='pg-draft']").forEach((b) => (b.onclick = async () => {
+      const contact_id = (($("#pg-contact") || {}).value || "").trim();
+      const brand_id = (($("#pg-brand") || {}).value || "").trim();
+      if (!contact_id || !brand_id) return toast("Enter a contact id and a brand id");
+      try { await WS.api("POST", "/v1/assets", { contact_id, brand_id }); toast("Draft created. Review it below."); refresh(); }
+      catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-save]").forEach((b) => (b.onclick = async () => {
+      try { await WS.api("POST", "/v1/assets/" + b.dataset.pgSave, fieldsFor(b.dataset.pgSave)); toast("Saved"); refresh(); }
+      catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-approve]").forEach((b) => (b.onclick = async () => {
+      const reviewer = window.prompt("Your name, recorded as the reviewer of this page:");
+      if (!reviewer) return;
+      try {
+        // Save first, so what is approved is exactly what is on screen.
+        await WS.api("POST", "/v1/assets/" + b.dataset.pgApprove, fieldsFor(b.dataset.pgApprove));
+        await WS.api("POST", "/v1/assets/" + b.dataset.pgApprove + "/approve", { reviewer });
+        toast("Approved"); refresh();
+      } catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-revoke]").forEach((b) => (b.onclick = async () => {
+      const reason = window.prompt("Why is this page being withdrawn?", "withdrawn by operator");
+      if (reason === null) return;
+      try { await WS.api("POST", "/v1/assets/" + b.dataset.pgRevoke + "/revoke", { reason }); toast("Withdrawn"); refresh(); }
+      catch (e) { toast("Could not withdraw: " + e.message); }
     }));
   };
 
@@ -2885,12 +3307,12 @@ window.DRD_WORKSPACE = (function () {
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
-    toast("Agent cycle started");
+    localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
         state.agentBusy = false;
         audit("agent.cycle", "Completed one autonomous cycle");
-        toast("Agent cycle complete");
+        localOnlyToast("Simulated agent cycle finished. Nothing was sent");
         if (state.view === "overview" || state.view === "agent") go(state.view);
         return;
       }
@@ -2997,7 +3419,7 @@ window.DRD_WORKSPACE = (function () {
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
     const ra = $("[data-act='reanalyze']"); if (ra) ra.onclick = () => {
       ws.activity.unshift({ state: "ANALYZING", text: "Re-analyzed " + brand().profile.website + " and refreshed the business profile.", at: Date.now() });
-      save(); toast("Website re-analyzed"); go("agent");
+      save(); localOnlyToast("Website re-analyzed"); go("agent");
     };
     const ia = $("#icpadd"), idesc = $("#icpdesc");
     if (ia) {
@@ -3024,7 +3446,7 @@ window.DRD_WORKSPACE = (function () {
         };
         b2.icps.push(icp);
         save(); audit("icp.created", b2.name + ": " + icp.name);
-        toast("ICP added to " + b2.name);
+        localOnlyToast("ICP added to " + b2.name);
         go("agent");
       };
       ia.onclick = addIcp;
@@ -3034,7 +3456,7 @@ window.DRD_WORKSPACE = (function () {
     $$("[data-icp]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icp);
       i.approved = !i.approved; save(); wt(function () { return WS.push.icp(i.id, i.approved); }); audit("icp." + (i.approved ? "approved" : "rejected"), i.name);
-      toast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
+      localOnlyToast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
     }));
     $$("[data-icpsearch]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icpsearch);
@@ -3066,7 +3488,8 @@ window.DRD_WORKSPACE = (function () {
       '<div id="cores">' + (r ? companyResults() : emptySearch("companies")) + "</div>";
   };
   function emptySearch(kind) {
-    return '<div class="empty"><div class="big">' + ico("search", 30) + '</div><b>Describe your ideal ' + kind.slice(0, -1) + " profile</b>" +
+    const noun = { companies: "company", people: "person" }[kind] || kind;
+    return '<div class="empty"><div class="big">' + ico("search", 30) + '</div><b>Describe your ideal ' + noun + " profile</b>" +
       "<div>The agent parses geography, size, industry, technology and buying signals from plain language.</div></div>";
   }
   function companyResults() {
@@ -3147,7 +3570,7 @@ window.DRD_WORKSPACE = (function () {
       if (!target.leadIds.includes(p.id)) { target.leadIds.push(p.id); added++; }
     }));
     save(); audit("campaign.leads_added", added + " leads → " + target.name);
-    toast("Added " + added + " leads to " + target.name);
+    localOnlyToast("Added " + added + " leads to " + target.name);
   }
 
   // ------------------------------------------------------------ PEOPLE
@@ -3265,12 +3688,21 @@ window.DRD_WORKSPACE = (function () {
     $("[data-act='new-camp']").onclick = () => {
       const approved = bIcps().filter((i) => i.approved);
       const icp = approved[0] || bIcps()[0];
+      // On an empty live database there is no ICP, and this threw (UI audit).
+      // Live campaigns are created on the server, not here.
+      if (!icp || ws.backend) {
+        toast(ws.backend
+          ? "Not saved to the server: live campaigns are created on the server (npm run load:drdsports, " +
+            "or POST /v1/campaigns), then contacts are enrolled. This screen cannot create one yet."
+          : "Add an ICP first");
+        return;
+      }
       const c = { id: "cmp_" + (ws.campaigns.length + 1) + "_" + Date.now().toString(36), brandId: ws.activeBrand,
         name: icp.name + " — new campaign", icpId: icp.id, goal: "Book a short call", tone: "consultative",
         status: "Draft", autopilot: false, budget: 300, spend: 0, leadIds: [], sent: 0, replies: 0, positive: 0, hot: 0, meetings: 0,
         createdAt: Date.now(), sequence: [{ step: 1, day: 0, label: "Personalized opener" }, { step: 2, day: 3, label: "Follow-up" }, { step: 3, day: 8, label: "Close the loop" }] };
       ws.campaigns.push(c); save(); audit("campaign.created", c.name);
-      toast("Campaign created"); go("campaigns"); openCampaign(c.id);
+      localOnlyToast("Campaign created"); go("campaigns"); openCampaign(c.id);
     };
   };
 
@@ -3399,7 +3831,8 @@ window.DRD_WORKSPACE = (function () {
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast("Reply sent"); go("inbox");
+      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
+        : "Reply added (demo)"); go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -3416,10 +3849,10 @@ window.DRD_WORKSPACE = (function () {
         title: co.name + " — AI readiness intro" });
       const camp = ws.campaigns.find((x) => x.id === c.campaignId); if (camp) camp.meetings++;
       c.status = "Replied"; save(); audit("meeting.booked", co.name);
-      toast("Meeting booked"); go("inbox");
+      toast(ws.backend ? "Meeting noted. No calendar invite was sent." : "Meeting added (demo)"); go("inbox");
     };
     const rg = $("[data-regen]");
-    if (rg) rg.onclick = () => { toast("Draft regenerated"); $("#replybox").value = draftReply(
+    if (rg) rg.onclick = () => { localOnlyToast("Sample draft regenerated"); $("#replybox").value = draftReply(
       ws.conversations.find((x) => x.id === rg.dataset.regen),
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
@@ -3707,7 +4140,7 @@ window.DRD_WORKSPACE = (function () {
     if (b) b.onclick = () => {
       ws.apiKeys.push({ id: "key_" + Date.now().toString(36), name: "Key " + (ws.apiKeys.length + 1),
         prefix: "drd_live_" + Math.random().toString(36).slice(2, 6), created: Date.now(), lastUsed: Date.now() });
-      save(); toast("API key created"); go("api");
+      save(); localOnlyToast("Example API key shown (it does not work)"); go("api");
     };
   };
 
@@ -3739,7 +4172,7 @@ window.DRD_WORKSPACE = (function () {
   WIRE.settings = function () {
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
-      save(); audit("profile.updated", brand().profile.company); toast("Profile saved");
+      save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
     $("#s_reset").onclick = () => {
       if (!confirm("Reset the demo workspace to its seeded state?")) return;
@@ -3748,12 +4181,21 @@ window.DRD_WORKSPACE = (function () {
   };
 
   // ============================================================ DRAWERS
+  let drawerOpener = null;
   function openDrawer(html, footer) {
+    // Keyboard users: move focus into the drawer and give it back on close
+    // (UI audit: focus stayed behind the drawer and was lost on close).
+    drawerOpener = document.activeElement;
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
-    const x = $("#drawer .x"); if (x) x.onclick = closeDrawer;
+    const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
   }
-  function closeDrawer() { $("#drawer").classList.remove("on"); $("#veil").classList.remove("on"); }
+  function closeDrawer() {
+    const wasOpen = $("#drawer").classList.contains("on");
+    $("#drawer").classList.remove("on"); $("#veil").classList.remove("on");
+    if (wasOpen && drawerOpener && drawerOpener.focus) { try { drawerOpener.focus(); } catch (e) {} }
+    drawerOpener = null;
+  }
 
   function openCompany(id) {
     const co = E.companyById(id); if (!co) return;
@@ -3763,7 +4205,7 @@ window.DRD_WORKSPACE = (function () {
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(co.name) + "</h3>" +
         '<div class="sub">' + esc(co.sub) + " · " + esc(co.domain) + "</div></div>" +
-        '<button class="x">×</button></div>' +
+        '<button class="x" aria-label="Close">×</button></div>' +
       '<div class="drawer-b">' +
         '<div class="rowflex" style="justify-content:space-between;margin-bottom:18px">' +
           '<span class="score ' + scoreCls(sc.total) + '"><b style="font-size:28px">' + sc.total + '</b><span>/100</span></span>' +
@@ -3810,7 +4252,7 @@ window.DRD_WORKSPACE = (function () {
     $("[data-research]").onclick = () => openResearch(co.id);
     $("[data-look]").onclick = () => { closeDrawer(); state.company.query = "Companies like " + co.name;
       const r = E.lookalikes(co); state.company.results = r; state.company.criteria = E.parseQuery(co.industry);
-      state.company.sel = new Set(); go("companies"); toast("Found " + r.length + " lookalikes of " + co.name); };
+      state.company.sel = new Set(); go("companies"); localOnlyToast("Found " + r.length + " sample lookalikes of " + co.name); };
     $("[data-addco]").onclick = () => { state.company.sel = new Set([co.id]); addSelectedToCampaign(); };
   }
   function bdRow(n, v, max) {
@@ -3825,7 +4267,7 @@ window.DRD_WORKSPACE = (function () {
     ws.credits.used += 4; save(); audit("research.generated", co.name);
     openDrawer(
       '<div class="drawer-h"><div><h3>Deep research — ' + esc(co.name) + "</h3>" +
-        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         sec("Company overview", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
         sec("Buying signals", r.buyingSignals.map((b) => '<div class="rowflex" style="justify-content:space-between;padding:6px 0">' +
@@ -3844,7 +4286,7 @@ window.DRD_WORKSPACE = (function () {
       '<button class="btn ghost" data-back="' + co.id + '">← Back to account</button>'
     );
     $("[data-back]").onclick = () => openCompany(co.id);
-    toast("Research complete");
+    localOnlyToast("Sample research complete");
   }
   function sec(t, body) { return '<div class="sec"><span class="label">' + esc(t) + "</span>" + body + "</div>"; }
 
@@ -3854,7 +4296,7 @@ window.DRD_WORKSPACE = (function () {
     const em = E.generateEmail(co, p, { tone: "consultative" });
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(p.name) + "</h3>" +
-        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="sec"><div class="kv">' +
           kv("Seniority", p.seniority) + kv("Department", p.department) +
@@ -3876,13 +4318,52 @@ window.DRD_WORKSPACE = (function () {
     $("[data-copy]").onclick = () => { const t = $("#pdraft").value; if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); toast("Copied"); };
   }
 
+  /* Stopped leads (Blocked / NeedsReview) for a campaign, live from the
+   * server, each with a Resume button. Resume asks for a reason and, when an
+   * earlier attempt is unclear, what the mailbox shows. The server re-applies
+   * every check (Active, armed, consent, suppression) and the step still goes
+   * through the send gate. */
+  async function loadStoppedLeads(c) {
+    const box = $("#stopped-leads"); if (!box) return;
+    let rows = [];
+    try {
+      rows = ((await WS.api("GET", "/v1/leads?campaign_id=" + encodeURIComponent(c.id))).data || [])
+        .filter((l) => l.status === "Blocked" || l.status === "NeedsReview");
+    } catch (e) {
+      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:12px;color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
+      return;
+    }
+    box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
+      '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
+        '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
+        '<div style="font-size:11.5px;color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
+        '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
+      : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
+    $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("Why is it safe to resume this lead? (recorded in the audit log)");
+      if (reason == null) return;
+      const body = { contact_ids: [b.dataset.resume], reason };
+      if (b.dataset.resumeStatus === "NeedsReview") {
+        const seen = window.prompt("The earlier attempt is unclear. Check the mailbox's Sent folder, then type delivered or not_delivered.");
+        if (seen == null) return;
+        body.prior_attempt = seen.trim();
+      }
+      try {
+        const r = await WS.api("POST", "/v1/campaigns/" + encodeURIComponent(c.id) + "/resume", body);
+        const res = (r.results || [])[0] || {};
+        toast(res.ok ? "Resumed: " + String(res.decision).replace(/_/g, " ") : "Not resumed: " + (res.message || res.error));
+        loadStoppedLeads(c);
+      } catch (e) { toast("Not resumed: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  }
+
   function openCampaign(id) {
     const c = ws.campaigns.find((x) => x.id === id); if (!c) return;
     const icp = allIcps().find((i) => i.id === c.icpId);
     const leads = c.leadIds.map((lid) => E.personById(lid)).filter(Boolean).slice(0, 12);
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(c.name) + "</h3>" +
-        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">' +
           tile("Sent", num(c.sent), "") + tile("Replies", num(c.replies), c.sent ? (c.replies / c.sent * 100).toFixed(1) + "%" : "—") +
@@ -3909,16 +4390,19 @@ window.DRD_WORKSPACE = (function () {
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
           (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
+        (ws.backend ? '<div class="sec" id="stopped-leads"><span class="label">Stopped leads</span>' +
+          '<div style="font-size:12px;color:var(--faint)">Loading…</div></div>' : "") +
       "</div>",
       '<button class="btn ghost" data-expcamp="' + c.id + '">' + ico("down") + 'Export leads</button>'
     );
+    if (ws.backend) loadStoppedLeads(c);
     $("[data-toggle]").onclick = () => {
       c.status = c.status === "Active" ? "Paused" : "Active";
       save(); wt(function () { return WS.push.campaignStatus(c.id, c.status); });
       audit("campaign." + c.status.toLowerCase(), c.name);
       toast(c.name + " " + c.status.toLowerCase()); go("campaigns"); openCampaign(c.id);
     };
-    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); toast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
+    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); localOnlyToast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
     $("[data-expcamp]").onclick = () => {
       const rows = [["Name", "Title", "Email", "Email status", "Company", "Domain", "Industry", "Employees", "City", "Country"]];
       c.leadIds.forEach((lid) => { const p = E.personById(lid); if (!p) return; const co = E.companyById(p.companyId);
@@ -3934,10 +4418,12 @@ window.DRD_WORKSPACE = (function () {
     ap.innerHTML = '<span class="dot"></span>' + (ws.autopilot ? "Agent active \u00b7 Autopilot on" : "Agent idle \u00b7 Autopilot off");
     const mode = $("#modepill");
     if (mode) {
-      mode.textContent = ws.backend ? "Live backend" : "Local demo";
-      mode.className = "pill " + (ws.backend ? "good" : "muted");
-      mode.title = ws.backend
-        ? "Reading and writing the API and database."
+      mode.textContent = serverUnreachable ? "Server unreachable" : ws.backend ? "Live (partly sample)" : "Local demo";
+      mode.className = "pill " + (serverUnreachable ? "bad" : ws.backend ? "good" : "muted");
+      mode.title = serverUnreachable
+        ? "The server could not be loaded. Showing generated sample data; nothing is saved."
+        : ws.backend
+        ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data."
         : "Running on seeded data in this browser. Start the server for live mode.";
     }
   }
@@ -3979,12 +4465,14 @@ window.DRD_WORKSPACE = (function () {
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
       ws = await WS.hydrate();
     } catch (e) {
-      toast("Backend unreachable, using local demo data");
+      // A toast disappeared after 2.8 s and the app then looked live (UI-1).
+      serverUnreachable = true;
+      toast("Server unreachable. Showing sample data; nothing will be saved.");
     }
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
 
   async function init() {
@@ -4009,7 +4497,7 @@ window.DRD_WORKSPACE = (function () {
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();
