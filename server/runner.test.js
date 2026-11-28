@@ -10,6 +10,7 @@
  * to a prospect, so these are correctness tests rather than polish.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -295,5 +296,5 @@ section("A handler throwing does not stop the batch");
   console.log("=".repeat(60));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => { console.error("runner tests crashed:", e); process.exit(1); });

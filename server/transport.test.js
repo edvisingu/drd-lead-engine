@@ -15,6 +15,7 @@
  * so nothing leaves this machine, plus small fakes for timing and failure.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -589,7 +590,7 @@ section("Readiness checks the setup that actually sends");
   console.log("=".repeat(60));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => {
   // The unhandledRejection recorder above must not turn a crashed suite into
   // a silent pass.

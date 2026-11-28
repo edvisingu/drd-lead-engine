@@ -18,6 +18,7 @@
  *      silently unsubscribed by their employer's mail filter and we would have
  *      read it as disinterest. GET now confirms; POST acts.
  */
+const { finish } = require("./testing/exit.js");
 const fs=require('fs'),os=require('os'),pathm=require('path');
 const dir=fs.mkdtempSync(pathm.join(os.tmpdir(),'drd-unsub-'));
 const p=pathm.join(dir,'u.db');
@@ -118,5 +119,5 @@ srv.listen(0,'127.0.0.1',async()=>{
 
   console.log("\n"+"=".repeat(48));
   console.log(f===0?`ALL ${n} UNSUBSCRIBE CHECKS PASSED`:`${n} passed, ${f} FAILED`);
-  srv.close(()=>process.exit(f===0?0:1));
+  finish(f===0?0:1, srv);
 });

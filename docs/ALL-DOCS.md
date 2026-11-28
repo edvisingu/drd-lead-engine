@@ -2,7 +2,7 @@
 
 Every Markdown file in the repository in one place, 42 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `af9a8c2`. Each section heading shows the original file's path.
+Built from commit `091a35a`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -141,8 +141,8 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (940 checks)
-npm run readiness    # print the go-live gate for the default org
+npm run verify       # all fourteen test suites (943 checks); verify:server skips the browser suite
+npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
@@ -173,14 +173,20 @@ npm run test:exposure   77   secrets, CSRF, CSP, sessions and logout, throttling
 npm run test:assets     46   reviewed personal pages behind {{asset_link}}
 npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
-npm run test:ui         25   the operator flow driven through a real browser
+npm run test:ui         28   the operator flow driven through a real browser
                        ---
-                       940
+                       943
 ```
 
-`test:ui` prints `SKIP` and exits 0 when Playwright or Chromium is missing, so
-on such a machine `verify` reports NOT EXECUTED for it. `npm run test:ui:required`
-(and CI) fail instead.
+`test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
+To run it, install both once with `npm run test:ui:setup`. That works on Windows,
+macOS and Linux and does not change `package.json` or the lockfile, so the app
+stays dependency-free. `npm run test:ui:required` (and CI) fail instead of
+skipping.
+
+Every npm script runs in cmd.exe, PowerShell and Git Bash alike, with no
+`script-shell` setting needed. CI runs the server suites on Windows
+(`windows-latest`, through cmd.exe) as well as Linux.
 
 The browser and HTTP layers are not redundant. Between them they caught a
 repaint function that did not exist, an import report destroyed by its own
@@ -298,7 +304,7 @@ without the original conversation.
 1. **Code:** everything is on `student-build/phase1-safe-parallel` (the shared
    branch). `main` is still the original import (`f729561`) and has none of
    this work.
-2. **Tests:** 14 suites, **940 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov), with the browser UI suite
+2. **Tests:** 14 suites, **943 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov), with the browser UI suite
    running for real. CI on GitHub (`.github/workflows/ci.yml`) was green on
    every run checked. The latest pushes were not re-checked.
 3. **Sending is NOT activated.** It never has been. No real email, Gmail draft
@@ -596,7 +602,7 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 ### 10. If you are an agent picking this up
 
 1. `git checkout student-build/phase1-safe-parallel && git pull`.
-2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 940+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
+2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 943+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
    If not, that is your first bug.
 3. Read §5 (rules) and §7 (what's left). Do not touch frozen files or
    anything that sends without the owner's explicit go-ahead.
@@ -745,7 +751,8 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
    npm run demo -- --fresh
    ```
 
-6. Terminal tests: replace pick-a-test-password with the password npm run demo printed. The commands are for macOS/Linux; on Windows run them in Git Bash or WSL.
+6. Terminal tests: replace pick-a-test-password with the password npm run demo printed. The curl commands are for macOS/Linux; on Windows run them in Git Bash or WSL. Every npm command works in any Windows terminal.
+7. Test the branch named above, not main. main is the original import and is missing every fix since; its counts (135 checks in npm test, 537 in total) show you are on the wrong branch.
 
 When you report a problem, give the test ID, what you did, what you expected, what you saw, and a screenshot if it's on screen.
 
@@ -1087,8 +1094,8 @@ npm run verify
 
 **You should see**
 
-- 14 suites, 940 checks, 0 failed.
-- If Playwright isn't installed, the UI suite prints NOT EXECUTED instead of its 25 checks. That isn't a failure, but say so in your report.
+- 14 suites, 943 checks, 0 failed.
+- The browser suite needs a one-time setup: npm run test:ui:setup. Without it the suite prints NOT EXECUTED instead of its 28 checks. That isn't a failure, but say so in your report.
 
 ### Known issues (don't file these again)
 

@@ -16,6 +16,7 @@
  *   - the repaint also reset the operator's toggle, silently changing what the
  *     next import would do
  */
+const { finish } = require("../testing/exit.js");
 /* Not running is not passing. Without a browser this suite reports NOT
  * EXECUTED. That exits 0 for a local checkout with no browser, but exits 1
  * when the UI checks are required (--require-ui, REQUIRE_UI_TESTS=1 or CI), so
@@ -32,11 +33,17 @@ catch (e) {
   try { chromium = require("/opt/node-tools/node_modules/playwright-core").chromium; }
   catch (e2) {
     try { chromium = require("playwright").chromium; }
-    catch (e3) { notExecuted("playwright-core is not installed"); }
+    catch (e3) { notExecuted("playwright-core is not installed. Run npm run test:ui:setup (installs it without changing package.json)"); }
   }
 }
-const BROWSER = process.env.CHROMIUM_PATH || "/opt/pw-browsers/chromium";
-if (!require("fs").existsSync(BROWSER)) notExecuted("no Chromium at " + BROWSER + " (set CHROMIUM_PATH)");
+/* Where Chromium is: CHROMIUM_PATH if set, then the cloud sandbox's copy, then
+ * the build Playwright downloaded itself (npm run test:ui:setup). The sandbox
+ * path alone meant the suite could never run on Windows or macOS (QA-11). */
+const SANDBOX_CHROMIUM = "/opt/pw-browsers/chromium";
+let BROWSER = process.env.CHROMIUM_PATH || (require("fs").existsSync(SANDBOX_CHROMIUM) ? SANDBOX_CHROMIUM : null);
+if (!BROWSER) { try { const p = chromium.executablePath(); if (p && require("fs").existsSync(p)) BROWSER = p; } catch (e) {} }
+if (!BROWSER || !require("fs").existsSync(BROWSER))
+  notExecuted("no Chromium found" + (BROWSER ? " at " + BROWSER : "") + ". Run npm run test:ui:setup, or set CHROMIUM_PATH");
 
 /* Hermetic: this suite drives the passwordless loopback owner flow, so it must
  * not inherit a password, public mode or Google credentials from whoever runs
@@ -83,6 +90,21 @@ srv.listen(0, '127.0.0.1', async () => {
     await pg.waitForTimeout(1800);
   };
   await toGoLive();
+
+  console.log("\n0. A failing check says where it is fixed (tester feedback UX-03)");
+  const fix = await pg.evaluate(() => {
+    const rows = [...document.querySelectorAll('table.tbl tbody tr')];
+    const real = rows.find(r => /has real contacts/i.test(r.textContent));
+    const mailbox = rows.find(r => /has active mailbox/i.test(r.textContent));
+    const btn = real && real.querySelector('[data-fix]');
+    if (btn) btn.click();
+    return { hasButton: !!btn, target: btn && btn.dataset.fix,
+      outside: !!mailbox && /Set up outside the app/.test(mailbox.textContent),
+      focused: document.activeElement && document.activeElement.id };
+  });
+  ok("a check fixable on this page has a Fix this button", fix.hasButton && fix.target === "gl-import", JSON.stringify(fix));
+  ok("the button moves focus to the import panel", fix.focused === "gl-import", JSON.stringify(fix));
+  ok("a check fixed outside the app says so", fix.outside, JSON.stringify(fix));
 
   console.log("\n1. Template button fills the box");
   await pg.click('[data-act="imp-template"]');
@@ -211,5 +233,5 @@ srv.listen(0, '127.0.0.1', async () => {
   console.log("\n" + "=".repeat(52));
   console.log(f===0 && errs.length===0 ? `ALL ${n} UI FLOW CHECKS PASSED` : `${n} passed, ${f} failed, ${errs.length} js errors`);
   errs.slice(0,4).forEach(e=>console.log(e));
-  await b.close(); srv.close(()=>process.exit(f===0&&errs.length===0?0:1));
+  await b.close(); finish(f===0&&errs.length===0?0:1, srv);
 });

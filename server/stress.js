@@ -17,6 +17,7 @@
  * org-wide, and a large import stays correct and bounded in time.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -706,7 +707,7 @@ function mkMailbox(db, orgId, over) {
   }
   console.log("=".repeat(64));
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => {
   console.error("\nstress harness crashed:", e);
   process.exit(1);

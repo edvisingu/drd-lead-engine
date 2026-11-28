@@ -39,7 +39,8 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
    npm run demo -- --fresh
    ```
 
-6. Terminal tests: replace pick-a-test-password with the password npm run demo printed. The commands are for macOS/Linux; on Windows run them in Git Bash or WSL.
+6. Terminal tests: replace pick-a-test-password with the password npm run demo printed. The curl commands are for macOS/Linux; on Windows run them in Git Bash or WSL. Every npm command works in any Windows terminal.
+7. Test the branch named above, not main. main is the original import and is missing every fix since; its counts (135 checks in npm test, 537 in total) show you are on the wrong branch.
 
 When you report a problem, give the test ID, what you did, what you expected, what you saw, and a screenshot if it's on screen.
 
@@ -381,8 +382,8 @@ npm run verify
 
 **You should see**
 
-- 14 suites, 940 checks, 0 failed.
-- If Playwright isn't installed, the UI suite prints NOT EXECUTED instead of its 25 checks. That isn't a failure, but say so in your report.
+- 14 suites, 943 checks, 0 failed.
+- The browser suite needs a one-time setup: npm run test:ui:setup. Without it the suite prints NOT EXECUTED instead of its 28 checks. That isn't a failure, but say so in your report.
 
 ## Known issues (don't file these again)
 

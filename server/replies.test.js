@@ -13,6 +13,7 @@
  *   - re-running a poll that must not double-count
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const https = require("node:https");
 
@@ -625,5 +626,5 @@ section("Polling without credentials fails permanently, not forever");
   console.log("=".repeat(60));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })();

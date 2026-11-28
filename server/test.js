@@ -1,5 +1,6 @@
 /* Integration tests: boots a real server against a real seeded database and
  * exercises the API over HTTP. No mocks. */
+const { finish } = require("./testing/exit.js");
 process.env.DRD_ADMIN_PASSWORD = "test-password-123";
 process.env.DRD_SESSION_SECRET = "test-session-secret";
 
@@ -500,7 +501,7 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
         out.armedActive=(await fetch(b+"/v1/mailboxes",{method:"POST",headers:{"content-type":"application/json"},body:'{"address":"live@sender.example","status":"Active"}'})).status;
         let pub=0; for(let i=0;i<301;i++) pub=(await fetch(b+"/u/guess"+i,{method:"POST"})).status;
         out.publicLimited=pub; out.operatorAfter=await get(port);
-        console.log(JSON.stringify(out)); srv.close(()=>process.exit(0));
+        console.log(JSON.stringify(out)); process.exitCode=0; srv.closeAllConnections(); srv.close(); setTimeout(()=>process.exit(0),1500).unref();
       });`], { env: Object.assign({}, process.env, { DRD_ADMIN_PASSWORD: "", DRD_SESSION_SECRET: "", DRD_PUBLIC: "" }), encoding: "utf8", timeout: 90000 });
     let lb = {};
     try { lb = JSON.parse(child.stdout.trim().split("\n").pop()); } catch (e) { console.log(child.stderr); }
@@ -513,7 +514,6 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
 
   console.log(`\n\x1b[1m${pass} passed, ${fail} failed\x1b[0m`);
   if (failures.length) { console.log("\nFailures:"); failures.forEach((f) => console.log(" - " + f)); }
-  server.close();
   try { fs.unlinkSync(DB); fs.unlinkSync(DB + "-wal"); fs.unlinkSync(DB + "-shm"); } catch (e) {}
-  process.exit(fail ? 1 : 0);
+  finish(fail ? 1 : 0, server);
 })().catch((e) => { console.error("FATAL", e); try { server && server.close(); } catch (x) {} process.exit(1); });

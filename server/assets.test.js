@@ -9,6 +9,7 @@
  * ever make a step LESS likely to send.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -244,5 +245,5 @@ section("The public page, over real HTTP");
   console.log("=".repeat(62));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => { console.error("asset tests crashed:", e); process.exit(1); });

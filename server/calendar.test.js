@@ -9,6 +9,7 @@
  * is not actually free, which is worse than offering nothing.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 const cal = require("./calendar.js");
 
 let pass = 0, fail = 0; const failures = [];
@@ -264,5 +265,5 @@ section("Credentials fail permanently, not forever");
     failures.forEach((f) => console.log("  - " + f));
   }
   console.log("=".repeat(58));
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })();

@@ -61,6 +61,30 @@ jobs:
       - name: UI suite (required)
         run: npm run test:ui:required
 
+  windows:
+    # Tester feedback BUG-01 and BUG-02 came from Windows: npm scripts that only
+    # worked in bash, and a libuv abort when suites exited mid-close. This runs
+    # the whole server chain through npm's default Windows shell, back to back,
+    # the way a tester does. (The UI suite runs in the Linux job.)
+    runs-on: windows-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.x"
+
+      - name: Server suites, chained, via cmd.exe
+        shell: cmd
+        run: npm run verify:server
+
+      - name: Readiness on an empty database explains itself
+        shell: cmd
+        run: |
+          set DRD_DB_PATH=%RUNNER_TEMP%\empty.db
+          npm run -s readiness | findstr /C:"\"initialized\": false"
+
   container:
     # Builds the production image and proves it boots, answers its health
     # check, runs as a non-root user and ships no tests, env files or scratch.

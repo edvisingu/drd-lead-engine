@@ -9,6 +9,7 @@
  * to the static file server, so the public unsubscribe link in every outgoing
  * message 404'd. Nothing below the HTTP layer could have found that.
  */
+const { finish } = require("./testing/exit.js");
 const os=require("os"),fs=require("fs"),nodePath=require("path");
 const path=nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-")),"e2e.db");
 process.env.DRD_DB_PATH=path;
@@ -215,5 +216,5 @@ srv.listen(0,"127.0.0.1",async()=>{
 
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
-  srv.close(()=>process.exit(f===0?0:1));
+  finish(f===0?0:1, srv);
 });

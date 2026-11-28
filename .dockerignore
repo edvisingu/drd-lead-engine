@@ -22,6 +22,7 @@ server/test.js
 server/stress.js
 server/e2e.js
 server/ui
+server/testing
 
 # Documentation, research and design exports
 *.md

@@ -8,6 +8,7 @@
  * duplicate step, a 3am send, and a lead that silently stops with no record.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -481,5 +482,5 @@ section("A stopped lead can be resumed by a person, safely (FIX-3, ARCH-1)");
   console.log("=".repeat(62));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => { console.error("sequence tests crashed:", e); process.exit(1); });

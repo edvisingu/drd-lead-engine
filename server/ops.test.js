@@ -8,6 +8,7 @@
  * pruning and verification refuse what they should.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
@@ -83,4 +84,4 @@ if (fail === 0) console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m
 else { console.log("\x1b[1m\x1b[31m" + pass + " passed, " + fail + " FAILED\x1b[0m"); failures.forEach((f) => console.log("  - " + f)); }
 console.log("=".repeat(56));
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-process.exit(fail === 0 ? 0 : 1);
+finish(fail === 0 ? 0 : 1);

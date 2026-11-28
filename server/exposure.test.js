@@ -21,6 +21,7 @@
  * original exploit and require it to fail.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -355,5 +356,5 @@ srv.listen(0, "127.0.0.1", async () => {
   }
   console.log("=".repeat(56));
   try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
-  srv.close(() => process.exit(fail === 0 ? 0 : 1));
+  finish(fail === 0 ? 0 : 1, srv);
 });

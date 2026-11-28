@@ -62,8 +62,8 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (940 checks)
-npm run readiness    # print the go-live gate for the default org
+npm run verify       # all fourteen test suites (943 checks); verify:server skips the browser suite
+npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
@@ -94,14 +94,20 @@ npm run test:exposure   77   secrets, CSRF, CSP, sessions and logout, throttling
 npm run test:assets     46   reviewed personal pages behind {{asset_link}}
 npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
-npm run test:ui         25   the operator flow driven through a real browser
+npm run test:ui         28   the operator flow driven through a real browser
                        ---
-                       940
+                       943
 ```
 
-`test:ui` prints `SKIP` and exits 0 when Playwright or Chromium is missing, so
-on such a machine `verify` reports NOT EXECUTED for it. `npm run test:ui:required`
-(and CI) fail instead.
+`test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
+To run it, install both once with `npm run test:ui:setup`. That works on Windows,
+macOS and Linux and does not change `package.json` or the lockfile, so the app
+stays dependency-free. `npm run test:ui:required` (and CI) fail instead of
+skipping.
+
+Every npm script runs in cmd.exe, PowerShell and Git Bash alike, with no
+`script-shell` setting needed. CI runs the server suites on Windows
+(`windows-latest`, through cmd.exe) as well as Linux.
 
 The browser and HTTP layers are not redundant. Between them they caught a
 repaint function that did not exist, an import report destroyed by its own

@@ -12,6 +12,7 @@
  * against a real account once credentials exist.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const g = require("./transports/gmail.js");
 
@@ -220,5 +221,5 @@ section("Credential handling — fail loudly, never silently");
     failures.forEach((f) => console.log("  - " + f));
   }
   console.log("=".repeat(60));
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })();

@@ -510,6 +510,18 @@
         "Running the readiness checks</div></div>";
     }
 
+    /* Where a failing check gets fixed (tester feedback UX-03). Some are fixed on
+     * this page; the rest are set up through the API following the campaign
+     * setup guide, and say so, so nobody hunts for a screen that does not exist. */
+    const FIX_HERE = { no_demo_data: "gl-import", has_real_contacts: "gl-import", consent_coverage: "gl-import",
+      consent_expiring: "gl-import", no_critical_alerts: "gl-alerts" };
+    const fixLink = (c) => {
+      if (c.status === "pass") return "";
+      const target = FIX_HERE[c.key];
+      return target
+        ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
+        : '<div style="margin-top:8px;font-size:11px;color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
+    };
     const row = (c) => {
       const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
@@ -519,7 +531,7 @@
         '<td data-l="STATUS">' + pill + "</td>" +
         '<td data-l="WHAT TO DO">' + (c.remedy
           ? '<div style="font-size:12px;color:var(--muted);line-height:1.5;max-width:60ch">' + esc(c.remedy) + "</div>"
-          : '<span style="color:var(--faint)">nothing to do</span>') + "</td></tr>";
+          : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
     return '<div class="page-head"><div><h2>Go live</h2>' +
@@ -569,7 +581,7 @@
         advisory.map(row).join("") + "</tbody></table></div></div>" : "") +
 
       '<div class="split">' +
-        '<div class="card"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
+        '<div class="card" id="gl-alerts" tabindex="-1"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
           '<span style="font-size:11px;color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
           '<div class="card-b">' + ((ws.alerts || []).length === 0
             ? '<div style="color:var(--faint);font-size:13px">Nothing outstanding.</div>'
@@ -617,7 +629,7 @@
         "</div>" +
       "</div>" +
 
-      '<div class="card pad" style="margin-top:18px">' +
+      '<div class="card pad" id="gl-import" tabindex="-1" style="margin-top:18px">' +
         '<span class="label">Import real contacts</span>' +
         '<p style="font-size:12px;color:var(--muted);margin:8px 0 12px;max-width:72ch;line-height:1.6">' +
         "Consent provenance is required at import because it cannot be reconstructed later. Paste CSV " +
@@ -657,6 +669,13 @@
       } catch (e) { toast("Could not load readiness: " + e.message); }
     };
     if (!ws.golive && WS.hasApi()) refresh();
+
+    $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
+      const el = document.getElementById(b.dataset.fix);
+      if (!el) return;
+      el.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" });
+      el.focus({ preventScroll: true });
+    }));
 
     $$("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       const act = b.dataset.act;
