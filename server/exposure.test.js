@@ -293,19 +293,37 @@ srv.listen(0, "127.0.0.1", async () => {
 
   section("Request bodies are capped, public routes most tightly");
   {
-    const big = "x".repeat(100 * 1024);
-    const r = await fetch(base + "/u/abc", { method: "POST", headers: { "content-type": "application/json" }, body: big });
-    ok("an oversized body on a public route is refused with 413", r.status === 413, r.status);
-    // No Content-Length: the limit is counted while streaming.
+    // The body declares 100 KB but only a few bytes are written: the cap
+    // refuses on Content-Length before reading anything. Pushing the full body
+    // from inside the server's own process lost the 413 on Windows (the client
+    // is still writing when the server closes the socket, so it reads nothing;
+    // docs/HANDOFF-windows-parity.md section 5). The streaming check below
+    // covers bytes that really arrive.
+    const declared = await new Promise((resolve) => {
+      const rq = require("http").request(base + "/u/abc", { method: "POST",
+        headers: { "content-type": "application/json", "content-length": String(100 * 1024) } },
+        (res) => { res.resume(); resolve(res.statusCode); });
+      rq.on("error", () => resolve(0));
+      rq.setTimeout(3000, () => { rq.destroy(); resolve(-1); });
+      rq.write("{\"x\":\"");
+    });
+    ok("an oversized body on a public route is refused with 413", declared === 413, declared);
+    // No Content-Length: the limit is counted while streaming. Chunks go out
+    // one at a time and stop once the server answers, so the client can read
+    // the 413 before the server closes the connection; a status already read
+    // is kept even if the socket then resets.
     const status = await new Promise((resolve) => {
-      const s = require("net").connect(srv.address().port, "127.0.0.1", () => {
+      let got = "", seen = 0;
+      const s = require("net").connect(srv.address().port, "127.0.0.1", async () => {
         s.write("POST /u/abc HTTP/1.1\r\nHost: x\r\nContent-Type: application/json\r\nTransfer-Encoding: chunked\r\n\r\n");
         const chunk = "y".repeat(16 * 1024);
-        for (let i = 0; i < 8; i++) s.write(chunk.length.toString(16) + "\r\n" + chunk + "\r\n");
+        for (let i = 0; i < 8 && !seen && !s.destroyed; i++) {
+          s.write(chunk.length.toString(16) + "\r\n" + chunk + "\r\n");
+          await new Promise((r) => setTimeout(r, 25));
+        }
       });
-      let got = "";
-      s.on("data", (d) => { got += d; const m = /^HTTP\/1\.1 (\d{3})/.exec(got); if (m) { resolve(+m[1]); s.destroy(); } });
-      s.on("error", () => resolve(0));
+      s.on("data", (d) => { got += d; const m = /^HTTP\/1\.1 (\d{3})/.exec(got); if (m) { seen = +m[1]; resolve(seen); s.destroy(); } });
+      s.on("error", () => resolve(seen || 0));
       // Close the socket on timeout, or a regression would leave the request
       // open and the suite would hang at srv.close() instead of failing.
       setTimeout(() => { s.destroy(); resolve(-1); }, 3000);
