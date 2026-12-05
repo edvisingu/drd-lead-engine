@@ -219,6 +219,13 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("Anime.js is loaded on every page; ECharts is not until a chart is shown", libs0.anime === "function" && libs0.echarts === "undefined", JSON.stringify(libs0));
   ok("Analytics draws the segment-fit chart", chart.canvas && chart.echarts === "object", JSON.stringify(chart));
   ok("the chart has a text alternative naming its values", /Segment fit out of 100: .+ \d+/.test(chart.label || ""), chart.label);
+  const more = await pg.evaluate(() => ["funnel", "weekly"].map((n) => {
+    const el = document.querySelector('[data-chart="' + n + '"]');
+    return { n, canvas: !!(el && el.querySelector("canvas")), label: el ? el.getAttribute("aria-label") : "" };
+  }));
+  ok("Analytics draws the conversion funnel, stages named in its text alternative",
+    more[0].canvas && /Enrolled \d+, Emailed \d+, Hot \d+, Meeting \d+/.test(more[0].label), JSON.stringify(more[0]));
+  ok("Analytics draws replies and meetings by week", more[1].canvas && /oldest first: .+ replies, .+ meetings/.test(more[1].label), JSON.stringify(more[1]));
   ok("revisiting a chart screen disposes the old charts", again.live === again.shown && again.shown > 0, JSON.stringify(again));
 
   console.log("\n8. Alerts can be resolved, and stopped leads resumed, from the UI");

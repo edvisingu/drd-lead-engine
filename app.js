@@ -423,7 +423,7 @@
   }
   function chartBase(t) {
     return {
-      animation: !REDUCED_MOTION, animationDuration: 650, animationEasing: "cubicOut",
+      animation: !REDUCED_MOTION, animationDuration: 300, animationEasing: "cubicOut",
       textStyle: { fontFamily: t.font, color: t.text, fontSize: 12 },
       grid: { left: 8, right: 44, top: 12, bottom: 8, containLabel: true },
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.surface, borderColor: t.rule,
@@ -473,6 +473,47 @@
       series,
     });
   };
+  // Conversion funnel: enrolled -> emailed -> hot -> meeting. Drawn as bars,
+  // not a funnel shape: each label carries its share of the stage before, and
+  // demo data (replies without sends) is not monotonic, which a funnel shape
+  // would misrepresent.
+  CHARTS.funnel = (t) => {
+    const rows = CHART_DATA.funnel || [];
+    const opt = hbar(t, rows.map((r) => r.stage), rows.map((r) => r.count));
+    opt.series[0].label.formatter = (p) => {
+      const prev = p.dataIndex > 0 ? rows[p.dataIndex - 1].count : null;
+      return num(p.value) + (prev == null ? "" : prev ? "  \u00b7  " + Math.round((p.value / prev) * 100) + "% of " + rows[p.dataIndex - 1].stage.toLowerCase() : "  \u00b7  \u2014");
+    };
+    opt.grid.right = 150;
+    opt.series[0].itemStyle.color = (p) => [t.accent, t.accent2, t.up, t.mid][p.dataIndex] || t.accent;
+    return opt;
+  };
+  // Replies and meetings by week, from the dated records the client already
+  // holds (no lead-capture date exists in the data model).
+  CHARTS.weekly = (t) => {
+    const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [] };
+    return Object.assign(chartBase(t), {
+      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+      xAxis: { type: "category", data: w.labels, axisTick: { show: false }, axisLine: { lineStyle: { color: t.rule } }, axisLabel: { color: t.text } },
+      yAxis: { type: "value", minInterval: 1, axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
+      series: [
+        { name: "Replies", type: "bar", data: w.replies, barMaxWidth: 12, itemStyle: { color: t.accent, borderRadius: [3, 3, 0, 0] } },
+        { name: "Meetings held", type: "bar", data: w.meetings, barMaxWidth: 12, itemStyle: { color: t.mid, borderRadius: [3, 3, 0, 0] } },
+      ],
+    });
+  };
+  function weeklyActivity(convs, meetings, weeks) {
+    const DAY = 864e5, now = Date.now();
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * (weeks - 1));   // Monday, weeks-1 back
+    const t0 = start.getTime();
+    const idx = (at) => (at >= t0 && at <= now ? Math.floor((at - t0) / (7 * DAY)) : -1);
+    const out = { labels: [], replies: Array(weeks).fill(0), meetings: Array(weeks).fill(0) };
+    for (let i = 0; i < weeks; i++) out.labels.push(new Date(t0 + i * 7 * DAY).toLocaleDateString("en-CA", { month: "short", day: "numeric" }));
+    convs.forEach((c) => { const i = idx(c.at); if (i >= 0 && i < weeks) out.replies[i]++; });
+    meetings.forEach((m) => { const i = idx(m.at); if (i >= 0 && i < weeks) out.meetings[i]++; });
+    return out;
+  }
   function drawCharts() {
     const els = $$("#page [data-chart]");
     if (!els.length) return;
@@ -1854,6 +1895,15 @@
     CHART_DATA.replyRate = sentCamps;
     CHART_DATA.segments = a.segments;
     CHART_DATA.pipeline = a.byCampaign;
+    const hotCount = convos().filter((c) => c.hot).length, meetCount = meets().filter((m) => m.at <= Date.now()).length;
+    CHART_DATA.funnel = [
+      { stage: "Enrolled", count: a.byCampaign.reduce((t, c) => t + (c.leads || 0), 0) },
+      { stage: "Emailed", count: a.sent },
+      { stage: "Hot", count: hotCount },
+      { stage: "Meeting", count: meetCount },
+    ];
+    CHART_DATA.weekly = weeklyActivity(convos(), meets(), 8);
+    const wk = CHART_DATA.weekly;
     const chartBox = (name, height, label) =>
       '<div class="chart" data-chart="' + name + '" style="height:' + height + 'px" role="img" aria-label="' + esc(label) + '"></div>';
     return '<div class="page-head"><div><h2>Analytics</h2>' +
@@ -1868,6 +1918,18 @@
         tile("Spend", money(a.spend), "total") +
         tile("Cost / reply", moneyOr(a.costPerLead, "\u2014"), a.costPerLead == null ? "no replies yet" : "blended") +
         tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
+      "</div>" +
+      '<div class="split" style="margin-bottom:16px">' +
+        '<div class="card"><div class="card-h"><h3>Conversion funnel</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">each stage as a share of the one before</span></div><div class="card-b">' +
+          chartBox("funnel", 210, "Conversion funnel: " + CHART_DATA.funnel.map((r) => r.stage + " " + r.count).join(", ")) +
+        "</div></div>" +
+        '<div class="card"><div class="card-h"><h3>Replies and meetings by week</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">last 8 weeks</span></div><div class="card-b">' +
+          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i style="background:var(--mid)"></i>Meetings held</span></div>' +
+          chartBox("weekly", 180, "Replies and meetings by week, oldest first: " +
+            wk.labels.map((l, i) => l + " " + wk.replies[i] + " replies, " + wk.meetings[i] + " meetings").join("; ")) +
+        "</div></div>" +
       "</div>" +
       '<div class="split">' +
         '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b">' +
