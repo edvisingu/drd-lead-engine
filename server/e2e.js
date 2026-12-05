@@ -134,8 +134,20 @@ srv.listen(0,"127.0.0.1",async()=>{
     r.status===503&&/GMAIL_REFRESH_TOKEN/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
 
   console.log("\n11. Request size and job bounds");
-  r=await call("POST","/v1/import",{csv:"x".repeat(6*1024*1024)});
-  ok("a 6 MB body is refused with 413",r.status===413,r.status);
+  // The body declares 6 MB but only a few bytes are written: the cap refuses
+  // on Content-Length before reading anything, so this is the same code path.
+  // Pushing the full 6 MB from inside the server's own process lost the 413 on
+  // Windows (the client is still writing when the server closes the socket, so
+  // it reads nothing; docs/HANDOFF-windows-parity.md section 5, option 1).
+  // Bytes that actually stream past the cap are covered in test:exposure.
+  const declared=await new Promise((resolve)=>{
+    const rq=require("http").request(base+"/v1/import",{method:"POST",
+      headers:Object.assign({},H,{"content-length":String(6*1024*1024)})},(res)=>{res.resume();resolve(res.statusCode);});
+    rq.on("error",()=>resolve(0));
+    rq.setTimeout(5000,()=>{rq.destroy();resolve(-1);});
+    rq.write("{\"csv\":\"");
+  });
+  ok("a body declaring 6 MB is refused with 413 before it is read",declared===413,declared);
   r=await call("POST","/v1/jobs",{kind:"replies.poll",repeat_every_ms:1});
   ok("a 1 ms repeating job is refused",r.status===400&&r.body.error==="invalid_repeat_every_ms",JSON.stringify(r.body));
   r=await call("POST","/v1/jobs",{kind:"replies.poll",max_attempts:100000});
