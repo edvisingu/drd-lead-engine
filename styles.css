@@ -922,7 +922,7 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
 .rv:not(.in) { transition: none; }
 .rv.in {
   opacity: 1; transform: none;
-  transition: opacity 560ms var(--ease-out), transform 560ms var(--ease-out);
+  transition: opacity 280ms var(--ease-out), transform 280ms var(--ease-out);
   transition-delay: var(--rv-d, 0ms);
 }
 

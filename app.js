@@ -367,11 +367,11 @@
     // loop below is the fallback if that file failed to load.
     if (window.anime) {
       const o = { v: 0 };
-      window.anime({ targets: o, v: target, duration: 700, easing: "easeOutExpo",
+      window.anime({ targets: o, v: target, duration: 300, easing: "easeOutExpo",
         update: () => { el.textContent = fmt(o.v); }, complete: () => { el.textContent = text; } });
       return;
     }
-    const t0 = performance.now(), dur = 700;
+    const t0 = performance.now(), dur = 300;
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur);
       if (k >= 1) { el.textContent = text; return; }
@@ -539,6 +539,16 @@
     requestAnimationFrame(() => { resizeQueued = false; liveCharts.forEach((c) => c.resize()); });
   });
 
+  /* Form feedback (Anime.js): a short rise on success, a small nudge on an
+   * error. Under 300 ms, nothing when reduced motion is on or the library is
+   * missing. Opacity and position only: no figure changes value, so it is
+   * also safe on the Go live screen. */
+  function formFeedback(el, ok) {
+    if (!el || REDUCED_MOTION || !window.anime) return;
+    if (ok) window.anime({ targets: el, opacity: [0, 1], translateY: [6, 0], duration: 220, easing: "easeOutQuad" });
+    else window.anime({ targets: el, translateX: [0, -6, 6, -3, 3, 0], duration: 260, easing: "easeInOutSine" });
+  }
+
   function finishPage(viewChanged) {
     // 1. Stacked phone tables take their cell labels from the header row, so a
     //    column of bare numbers never appears without saying what it counts.
@@ -565,7 +575,7 @@
     if (viewChanged && !REDUCED_MOTION && window.anime && state.view !== "golive") {
       const fills = $$("#page .bars .track i");
       if (fills.length) window.anime({ targets: fills, width: (el) => ["0%", el.style.width],
-        delay: window.anime.stagger(45), duration: 650, easing: "easeOutCubic" });
+        delay: window.anime.stagger(20, { start: 0 }), duration: 280, easing: "easeOutCubic" });
     }
 
     // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
@@ -587,7 +597,7 @@
       entries.filter((en) => en.isIntersecting).forEach((en, i) => {
         const el = en.target;
         revealIO.unobserve(el);
-        el.style.setProperty("--rv-d", Math.min(i, 4) * 70 + "ms");
+        el.style.setProperty("--rv-d", Math.min(i, 4) * 40 + "ms");
         el.classList.add("in");
         el.addEventListener("transitionend", () => {
           el.classList.remove("rv", "in");
@@ -846,6 +856,7 @@
       } catch (e) { toast("Could not load readiness: " + e.message); }
     };
     if (!ws.golive && WS.hasApi()) refresh();
+    if (ws.impFeedback) { formFeedback($("#imp-out"), ws.impFeedback === "ok"); ws.impFeedback = null; }
 
     $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
       const el = document.getElementById(b.dataset.fix);
@@ -892,12 +903,13 @@
           // version wrote the report straight into the DOM, so the repaint
           // destroyed the one thing the operator needed to read.
           ws.lastImport = r;
+          ws.impFeedback = r && r.rejected ? "err" : "ok";
           refresh();
         } catch (e) {
           // The API attaches the parsed body to the error. Showing only
           // e.message loses the part that says what to fix.
-          if (e.body) { ws.lastImport = e.body; go("golive"); }
-          else if (out) out.innerHTML = '<div class="login-err">' + esc(e.message) + "</div>";
+          if (e.body) { ws.lastImport = e.body; ws.impFeedback = "err"; go("golive"); }
+          else if (out) { out.innerHTML = '<div class="login-err" role="alert">' + esc(e.message) + "</div>"; formFeedback(out, false); }
         }
         return;
       }
@@ -2431,9 +2443,10 @@
         "<p>Sign in to reach the engine.</p>" +
         '<label class="field"><span>Password</span>' +
         '<input class="input" type="password" id="loginpw" autocomplete="current-password" autofocus></label>' +
-        (message ? '<div class="login-err">' + esc(message) + "</div>" : "") +
+        (message ? '<div class="login-err" role="alert">' + esc(message) + "</div>" : "") +
         '<button class="btn" type="submit" style="width:100%;justify-content:center">Sign in</button>' +
       "</form></div>";
+    if (message) formFeedback(el.querySelector(".login-err"), false);
     $("#loginform").onsubmit = async (e) => {
       e.preventDefault();
       const pw = $("#loginpw").value;

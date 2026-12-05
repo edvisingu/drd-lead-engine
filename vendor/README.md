@@ -35,7 +35,9 @@ b5ce1be3c3f530f192e0f2571d1942846096d66119cbada34bfdc912c4873f35  anime.min.js
   component, so hovering a bar showed nothing.
 - The app must work if either file fails to load: charts fall back to a text
   message, and motion falls back to none.
-- Animation respects `prefers-reduced-motion`. Nothing on the Go live screen is
+- Animation is short (300 ms or less) and respects `prefers-reduced-motion`.
+  Anime.js is used for dashboard number transitions, bar fills and form
+  success/error feedback (import results, the sign-in error), nothing heavier. Nothing on the Go live screen is
   animated: a number caught mid-animation must never be read as the state of
   the compliance gate.
 
