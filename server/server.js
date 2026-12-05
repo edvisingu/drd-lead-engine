@@ -292,12 +292,16 @@ function create(opts) {
     "workspace.js",
     "styles.css",
     "drd-lead-engine.html",
+    // Vendored browser libraries (vendor/README.md): served by exact path,
+    // never the directory, so the licences and README beside them are not.
+    "vendor/anime.min.js",
+    "vendor/echarts.common.min.js",
   ]);
 
   function serveStatic(req, res, pathname) {
     const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
-    // No directories, no nesting, no traversal to reason about: a single
-    // path segment that must appear in the allowlist.
+    // No directory listing and no traversal to reason about: the request path
+    // must equal an allowlist entry exactly.
     if (!PUBLIC_FILES.has(rel)) {
       res.writeHead(404, Object.assign({ "content-type": "text/plain" }, SEC_HEADERS));
       return res.end("Not found");

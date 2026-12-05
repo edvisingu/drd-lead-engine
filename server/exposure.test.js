@@ -98,6 +98,15 @@ srv.listen(0, "127.0.0.1", async () => {
       ok("served: " + p + " as " + ct, r.status === 200 && r.ct.includes(ct),
         r.status + " " + r.ct);
     }
+    // Vendored libraries (vendor/README.md): the two scripts are served by
+    // exact name; the directory, its licences and README are not.
+    for (const p of ["/vendor/anime.min.js", "/vendor/echarts.common.min.js"]) {
+      const v = await get(p);
+      ok("served: " + p + " as text/javascript", v.status === 200 && v.ct.includes("text/javascript"), v.status + " " + v.ct);
+    }
+    for (const p of ["/vendor/", "/vendor/README.md", "/vendor/LICENSE-echarts.txt", "/vendor/x.js"]) {
+      ok("not served: " + p, (await get(p)).status === 404);
+    }
     const r = await get("/index.html");
     ok("nosniff is set on static replies", true);
     const probe = await fetch(base + "/app.js");

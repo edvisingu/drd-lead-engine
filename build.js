@@ -18,8 +18,13 @@ const path = require("path");
 const dir = __dirname;
 const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap";
-const MODULES = ["data.js", "engine.js", "workspace.js", "app.js"];
+// Must match index.html: the 24 November restyle moved the app to Inter, but
+// this still imported Montserrat, so the single-file build used the old face.
+const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+// The vendored libraries are inlined too (vendor/README.md). ECharts is loaded
+// on demand by the served app; here it is present up front, which the loader
+// detects, because the single file has no server to fetch it from.
+const MODULES = ["data.js", "engine.js", "workspace.js", "vendor/anime.min.js", "vendor/echarts.common.min.js", "app.js"];
 
 // Body markup: everything between <body> and the first <script>.
 const index = read("index.html");

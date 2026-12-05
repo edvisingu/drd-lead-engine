@@ -2,7 +2,7 @@
 
 Every Markdown file in the repository in one place, 43 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `49058ba`. Each section heading shows the original file's path.
+Built from commit `733cd31`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -145,7 +145,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (945 checks); verify:server skips the browser suite
+npm run verify       # all fourteen test suites (955 checks); verify:server skips the browser suite
 npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -173,13 +173,13 @@ npm run test:replies   111   reply ingestion, opt-outs, hot-intent flags, paging
 npm run test:sequences  96   the five sequence rules, out-of-office deferral, resuming stopped leads
 npm run test:calendar   38   slot arithmetic, timezones, the invite gate, double-booking
 npm run test:unsub      22   the public unsubscribe route, RFC 8058 one-click, an XSS probe
-npm run test:exposure   77   secrets, CSRF, CSP, sessions and logout, throttling, body caps, redaction
+npm run test:exposure   83   secrets, CSRF, CSP, sessions and logout, throttling, body caps, redaction
 npm run test:assets     46   reviewed personal pages behind {{asset_link}}
 npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
-npm run test:ui         28   the operator flow driven through a real browser
+npm run test:ui         32   the operator flow driven through a real browser, charts included
                        ---
-                       945
+                       955
 ```
 
 `test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
@@ -224,6 +224,7 @@ in the research.
 ```
 app.js  engine.js  data.js  workspace.js  styles.css   the browser client
 build.js                                               bundles the single-file artifact
+vendor/            Apache ECharts and Anime.js, served by the app itself (see vendor/README.md)
 campaigns/drdsports.json                               sequence copy, two audiences
 server/
   server.js        HTTP, security headers, CSRF, session auth, static
@@ -308,7 +309,7 @@ without the original conversation.
 1. **Code:** everything is on `student-build/phase1-safe-parallel` (the shared
    branch). `main` is still the original import (`f729561`) and has none of
    this work.
-2. **Tests:** 14 suites, **945 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 2 analytics checks added 5 Dec), with the browser UI suite
+2. **Tests:** 14 suites, **955 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 12 added 5 Dec for analytics, charts and vendored libraries), with the browser UI suite
    running for real. CI on GitHub (`.github/workflows/ci.yml`) was green on
    every run checked. The latest pushes were not re-checked.
 3. **Sending is NOT activated.** It never has been. No real email, Gmail draft
@@ -606,7 +607,7 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 ### 10. If you are an agent picking this up
 
 1. `git checkout student-build/phase1-safe-parallel && git pull`.
-2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 945+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
+2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 955+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
    If not, that is your first bug.
 3. Read §5 (rules) and §7 (what's left). Do not touch frozen files or
    anything that sends without the owner's explicit go-ahead.
@@ -1848,6 +1849,26 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
   throttle on the real client address.
 - When it is unset, the header is ignored, because it is client-controlled
   when the app is reachable directly.
+
+### ADR-016: Vendor client libraries; do not adopt a framework
+
+**Status:** Accepted · **Date:** 2026-12-05 · **Deciders:** the owner asked for the libraries; agent chose how
+
+**Context.**
+- The owner asked to use a list of UI resources: React component kits (React Bits, Watermelon UI, KokonutUI), landing-page template libraries, Apache ECharts, Anime.js and others.
+- The client is vanilla JavaScript with no build step. The CSP allows scripts from the app's own origin only (`script-src 'self'`). `package.json` has no runtime dependencies, and CI enforces that.
+
+**Options.**
+- (A) Adopt React and Tailwind to use the component kits. Rejected for now: a rewrite of a 150 KB client plus a build step, before the pilot.
+- (B) Load libraries from a CDN. Rejected: it widens the CSP to a third-party origin.
+- (C) Vendor the framework-agnostic ones into `vendor/`, served by exact path. **Chosen** for Apache ECharts 5.6.0 (the "common" build) and Anime.js 3.2.2.
+
+**Consequences.**
+- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `drd-lead-engine.html`.
+- Charts are disposed before every re-render. A UI check counts live chart instances, which fails if disposal is removed.
+- Animation honours `prefers-reduced-motion` and never runs on Go live.
+- Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
+- Still no npm runtime dependencies.
 
 [Back to contents](#contents)
 

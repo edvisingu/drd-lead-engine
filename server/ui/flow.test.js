@@ -204,6 +204,23 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("formula-leading values are neutralised", cells.slice(0, 5).every((c) => /^"?'/.test(c)), JSON.stringify(cells));
   ok("ordinary values are unchanged", cells[5] === "Normal FC" && cells[6] === '"a,b"', JSON.stringify(cells.slice(5)));
 
+  console.log("\n7b. Charts (Apache ECharts) and motion (Anime.js) load from this server");
+  const libs0 = await pg.evaluate(() => ({ anime: typeof window.anime, echarts: typeof window.echarts }));
+  await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(2500);
+  const chart = await pg.evaluate(() => {
+    const el = document.querySelector('[data-chart="segments"]');
+    return { canvas: !!(el && el.querySelector("canvas")), label: el ? el.getAttribute("aria-label") : "", echarts: typeof window.echarts };
+  });
+  await pg.evaluate(() => window.__drd.go("overview")); await pg.waitForTimeout(500);
+  await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(1500);
+  // Replacing the page removes old canvases from view either way; what a
+  // missing dispose leaks is the chart instances, so count those.
+  const again = await pg.evaluate(() => ({ live: window.__drd.liveChartCount(), shown: document.querySelectorAll("[data-chart] canvas").length }));
+  ok("Anime.js is loaded on every page; ECharts is not until a chart is shown", libs0.anime === "function" && libs0.echarts === "undefined", JSON.stringify(libs0));
+  ok("Analytics draws the segment-fit chart", chart.canvas && chart.echarts === "object", JSON.stringify(chart));
+  ok("the chart has a text alternative naming its values", /Segment fit out of 100: .+ \d+/.test(chart.label || ""), chart.label);
+  ok("revisiting a chart screen disposes the old charts", again.live === again.shown && again.shown > 0, JSON.stringify(again));
+
   console.log("\n8. Alerts can be resolved, and stopped leads resumed, from the UI");
   {
     const d8 = open(p);

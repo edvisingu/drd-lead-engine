@@ -330,11 +330,13 @@
     const t = NAV.find((n) => n.id === view);
     $("#ptitle").textContent = t ? t.t : view;
     const fn = VIEWS[view];
+    disposeCharts();
     $("#page").innerHTML = modeBanner(view) + (fn ? fn() : '<div class="empty">Not found</div>');
     if (WIRE[view]) WIRE[view]();
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
     finishPage(changed);
+    drawCharts();
   }
 
   // ---------------------------------------------------------------- finish
@@ -358,6 +360,17 @@
     if (!isFinite(target) || target === 0) return;
     const dec = (m[2].split(".")[1] || "").length;
     const grouped = m[2].indexOf(",") > -1;
+    const fmt = (v) => m[1] + (grouped
+      ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+      : v.toFixed(dec)) + m[3];
+    // Anime.js (vendor/anime.min.js) drives it when loaded; the hand-rolled
+    // loop below is the fallback if that file failed to load.
+    if (window.anime) {
+      const o = { v: 0 };
+      window.anime({ targets: o, v: target, duration: 700, easing: "easeOutExpo",
+        update: () => { el.textContent = fmt(o.v); }, complete: () => { el.textContent = text; } });
+      return;
+    }
     const t0 = performance.now(), dur = 700;
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur);
@@ -369,6 +382,121 @@
       requestAnimationFrame(step);
     })(t0);
   }
+
+  // ---------------------------------------------------------------- charts
+  // Apache ECharts (vendor/echarts.common.min.js, 649 KB) is fetched the first
+  // time a screen with a chart opens, so other screens never pay for it. A
+  // view marks a chart with <div class="chart" data-chart="name"> and puts its
+  // rows in CHART_DATA; CHARTS[name] turns them into an ECharts option. Every
+  // chart is disposed before the page is replaced, or each visit would leak.
+  const CHART_DATA = {};
+  const CHARTS = {};
+  const liveCharts = [];
+  let echartsLoading = null;
+  function loadECharts() {
+    if (window.echarts) return Promise.resolve(window.echarts);
+    if (!echartsLoading) {
+      echartsLoading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "vendor/echarts.common.min.js";
+        s.onload = () => (window.echarts ? resolve(window.echarts) : reject(new Error("no echarts")));
+        s.onerror = () => { echartsLoading = null; reject(new Error("charts could not load")); };
+        document.head.appendChild(s);
+      });
+    }
+    return echartsLoading;
+  }
+  function disposeCharts() {
+    while (liveCharts.length) { try { liveCharts.pop().dispose(); } catch (e) { /* already gone */ } }
+  }
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function chartTheme() {
+    return {
+      text: cssVar("--fg-3", "#9EA4BC"), strong: cssVar("--fg", "#F5F6FA"), rule: cssVar("--rule", "#1F2333"),
+      surface: cssVar("--ink-2", "#151926"), accent: cssVar("--gold", "#7F8CFF"), accent2: cssVar("--gold-lift", "#A9B2FF"),
+      up: cssVar("--up", "#4ECB8E"), mid: cssVar("--mid", "#E89B4C"),
+      font: getComputedStyle(document.body).fontFamily,
+    };
+  }
+  function chartBase(t) {
+    return {
+      animation: !REDUCED_MOTION, animationDuration: 650, animationEasing: "cubicOut",
+      textStyle: { fontFamily: t.font, color: t.text, fontSize: 12 },
+      grid: { left: 8, right: 44, top: 12, bottom: 8, containLabel: true },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.surface, borderColor: t.rule,
+        textStyle: { color: t.strong, fontFamily: t.font, fontSize: 12 } },
+    };
+  }
+  function hbar(t, names, values, opts) {
+    const o = opts || {};
+    return Object.assign(chartBase(t), {
+      xAxis: { type: "value", max: o.max, axisLabel: { color: t.text, formatter: o.unit ? "{value}" + o.unit : "{value}" },
+        splitLine: { lineStyle: { color: t.rule } } },
+      yAxis: { type: "category", inverse: true, data: names, axisTick: { show: false }, axisLine: { lineStyle: { color: t.rule } },
+        axisLabel: { color: t.strong, width: 190, overflow: "truncate" } },
+      series: [{ type: "bar", data: values, barMaxWidth: 14, itemStyle: { color: t.accent, borderRadius: [0, 4, 4, 0] },
+        label: { show: true, position: "right", color: t.strong, fontWeight: 600, formatter: o.unit ? "{c}" + o.unit : "{c}" } }],
+    });
+  }
+  CHARTS.replyRate = (t) => {
+    const rows = CHART_DATA.replyRate || [];
+    return hbar(t, rows.map((c) => c.name), rows.map((c) => c.replyRate), { unit: "%" });
+  };
+  CHARTS.segments = (t) => {
+    const rows = CHART_DATA.segments || [];
+    const opt = hbar(t, rows.map((s) => s.name), rows.map((s) => Math.round(s.fit)), { max: 100 });
+    opt.tooltip.formatter = (ps) => {
+      const s = rows[ps[0].dataIndex];
+      return esc(s.name) + "<br>Fit " + Math.round(s.fit) + " of 100<br>" + num(s.companies) + " companies · " + num(s.people) + " people";
+    };
+    return opt;
+  };
+  // The colour key is HTML (pipelineKey), drawn from this same list, so one
+  // place names each colour and screen readers get it as text.
+  const PIPELINE_SERIES = [["Leads", "leads", "--gold"], ["Replies", "replies", "--gold-lift"], ["Hot", "hot", "--up"], ["Meetings", "meetings", "--mid"]];
+  function pipelineKey() {
+    return '<div class="chart-key">' + PIPELINE_SERIES.map(([name, , token]) =>
+      '<span><i style="background:var(' + token + ')"></i>' + esc(name) + "</span>").join("") + "</div>";
+  }
+  CHARTS.pipeline = (t) => {
+    const rows = CHART_DATA.pipeline || [];
+    const series = PIPELINE_SERIES.map(([name, key, token]) => ({ name, type: "bar", data: rows.map((c) => c[key] || 0), barMaxWidth: 10,
+      itemStyle: { color: cssVar(token, t.accent), borderRadius: [0, 3, 3, 0] } }));
+    return Object.assign(chartBase(t), {
+      grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+      xAxis: { type: "value", axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
+      yAxis: { type: "category", inverse: true, data: rows.map((c) => c.name), axisTick: { show: false },
+        axisLine: { lineStyle: { color: t.rule } }, axisLabel: { color: t.strong, width: 150, overflow: "break", lineHeight: 15 } },
+      series,
+    });
+  };
+  function drawCharts() {
+    const els = $$("#page [data-chart]");
+    if (!els.length) return;
+    loadECharts().then((ec) => {
+      const t = chartTheme();
+      els.forEach((el) => {
+        if (!el.isConnected || !CHARTS[el.dataset.chart]) return;
+        const c = ec.init(el, null, { renderer: "canvas" });
+        c.setOption(CHARTS[el.dataset.chart](t));
+        liveCharts.push(c);
+      });
+    }).catch(() => {
+      els.forEach((el) => {
+        el.classList.add("chart-failed");
+        el.textContent = "The chart could not load. The figures are in the CSV export.";
+      });
+    });
+  }
+  let resizeQueued = false;
+  window.addEventListener("resize", () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => { resizeQueued = false; liveCharts.forEach((c) => c.resize()); });
+  });
 
   function finishPage(viewChanged) {
     // 1. Stacked phone tables take their cell labels from the header row, so a
@@ -389,6 +517,14 @@
     // 3. Figures count up on first arrival at a summary view.
     if (viewChanged && !REDUCED_MOTION && (state.view === "overview" || state.view === "analytics")) {
       $$("#page .stat .v").forEach((v) => { if (v.getBoundingClientRect().top < window.innerHeight) countUp(v); });
+    }
+
+    // 3b. Bar fills grow to their value, staggered (Anime.js). Never on Go
+    //     live, where a bar caught mid-animation could be misread.
+    if (viewChanged && !REDUCED_MOTION && window.anime && state.view !== "golive") {
+      const fills = $$("#page .bars .track i");
+      if (fills.length) window.anime({ targets: fills, width: (el) => ["0%", el.style.width],
+        delay: window.anime.stagger(45), duration: 650, easing: "easeOutCubic" });
     }
 
     // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
@@ -1714,8 +1850,12 @@
   // --------------------------------------------------------- ANALYTICS
   VIEWS.analytics = function () {
     const a = E.analytics({ campaigns: camps() });
-    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate || 0).concat([1]));
     const sentCamps = a.byCampaign.filter((c) => c.sent > 0);
+    CHART_DATA.replyRate = sentCamps;
+    CHART_DATA.segments = a.segments;
+    CHART_DATA.pipeline = a.byCampaign;
+    const chartBox = (name, height, label) =>
+      '<div class="chart" data-chart="' + name + '" style="height:' + height + 'px" role="img" aria-label="' + esc(label) + '"></div>';
     return '<div class="page-head"><div><h2>Analytics</h2>' +
       "<p>Outcome metrics, not vanity metrics: what it costs to produce a reply, a hot lead and a meeting.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="exp-an">' + ico("down") + 'Export CSV</button></div></div>' +
@@ -1730,21 +1870,30 @@
         tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
       "</div>" +
       '<div class="split">' +
-        '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
-          (sentCamps.length ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
-          sentCamps.map((c) =>
-            '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent · " + num(c.meetings) + " meetings</div>" +
-            '<div class="track"><i style="width:' + Math.round((c.replyRate / maxR) * 100) + '%"></i></div></div>' +
-            '<div class="val">' + c.replyRate + "%</div></div>").join("") +
-        "</div></div></div>" +
+        '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b">' +
+          (sentCamps.length
+            ? chartBox("replyRate", Math.max(140, 44 * sentCamps.length + 30),
+                "Reply rate by campaign: " + sentCamps.map((c) => c.name + " " + c.replyRate + "%").join(", "))
+            : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
+        "</div></div>" +
         '<div class="card"><div class="card-h"><h3>AI recommendations</h3></div><div class="card-b stack">' +
           a.insights.map((i) => '<div style="font-size:12.5px;color:var(--muted);display:flex;gap:9px"><span class="tick"></span><span>' + esc(i) + "</span></div>").join("") +
         "</div></div>" +
       "</div>" +
-      '<div class="card" style="margin-top:16px"><div class="card-h"><h3>Segment fit</h3></div><div class="card-b"><div class="bars">' +
-        a.segments.map((s) => '<div class="b"><div><div class="lbl">' + esc(s.name) + " · " + num(s.companies) + " companies · " + num(s.people) + " people</div>" +
-          '<div class="track"><i style="width:' + Math.round(s.fit) + '%"></i></div></div><div class="val">' + Math.round(s.fit) + "</div></div>").join("") +
-      "</div></div></div>";
+      '<div class="split" style="margin-top:16px">' +
+        '<div class="card"><div class="card-h"><h3>Segment fit</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">fit score out of 100</span></div><div class="card-b">' +
+          chartBox("segments", Math.max(160, 40 * a.segments.length + 30),
+            "Segment fit out of 100: " + a.segments.map((s) => s.name + " " + Math.round(s.fit)).join(", ")) +
+        "</div></div>" +
+        '<div class="card"><div class="card-h"><h3>Pipeline by campaign</h3></div><div class="card-b">' +
+          (a.byCampaign.length
+            ? pipelineKey() + chartBox("pipeline", Math.max(200, 64 * a.byCampaign.length + 50),
+                "Leads, replies, hot leads and meetings by campaign: " +
+                a.byCampaign.map((c) => c.name + " " + c.leads + " leads, " + c.replies + " replies, " + c.hot + " hot, " + c.meetings + " meetings").join("; "))
+            : emptyBars("No campaigns yet.")) +
+        "</div></div>" +
+      "</div>";
   };
   WIRE.analytics = function () {
     const e = $("[data-act='exp-an']");
@@ -2249,7 +2398,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 
   async function init() {
@@ -2274,7 +2423,7 @@
     renderNav();
     paintStatus();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

@@ -431,6 +431,12 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .bars .b .track i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
 .bars .b .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
 .bars-empty { font-size: var(--t-fine); color: var(--fg-3); line-height: 1.5; }
+/* ECharts containers (vendor/README.md). Height is set per chart inline. */
+.chart { width: 100%; min-width: 0; }
+.chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
+.chart-key span { display: inline-flex; align-items: center; gap: 7px; }
+.chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart.chart-failed { height: auto !important; font-size: var(--t-fine); color: var(--fg-3); }
 /* Eight tiles: two even rows of four, never seven and an orphan. */
 .stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 @media (max-width: 760px) { .stats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

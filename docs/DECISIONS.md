@@ -200,3 +200,24 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
   throttle on the real client address.
 - When it is unset, the header is ignored, because it is client-controlled
   when the app is reachable directly.
+
+## ADR-016: Vendor client libraries; do not adopt a framework
+
+**Status:** Accepted · **Date:** 2026-12-05 · **Deciders:** the owner asked for the libraries; agent chose how
+
+**Context.**
+- The owner asked to use a list of UI resources: React component kits (React Bits, Watermelon UI, KokonutUI), landing-page template libraries, Apache ECharts, Anime.js and others.
+- The client is vanilla JavaScript with no build step. The CSP allows scripts from the app's own origin only (`script-src 'self'`). `package.json` has no runtime dependencies, and CI enforces that.
+
+**Options.**
+- (A) Adopt React and Tailwind to use the component kits. Rejected for now: a rewrite of a 150 KB client plus a build step, before the pilot.
+- (B) Load libraries from a CDN. Rejected: it widens the CSP to a third-party origin.
+- (C) Vendor the framework-agnostic ones into `vendor/`, served by exact path. **Chosen** for Apache ECharts 5.6.0 (the "common" build) and Anime.js 3.2.2.
+
+**Consequences.**
+- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `drd-lead-engine.html`.
+- Charts are disposed before every re-render. A UI check counts live chart instances, which fails if disposal is removed.
+- Animation honours `prefers-reduced-motion` and never runs on Go live.
+- Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
+- Still no npm runtime dependencies.
+
