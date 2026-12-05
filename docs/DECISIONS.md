@@ -221,3 +221,11 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 - Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
 - Still no npm runtime dependencies.
 
+**Follow-up, the design-libraries brief (5 December).** The owner's brief listed four items in priority order:
+1. **Apache ECharts:** done. It added a conversion funnel and weekly replies and meetings to Analytics. "Leads by source" is the pipeline chart's Leads series. "Leads over time" is not drawn, because the data model has no lead capture date and the brief rules out data-model changes.
+2. **A React component library (KokonutUI, Watermelon UI or React Bits):** skipped as the brief instructs, because the front end is not React.
+3. **Taste Skill and Impeccable, for a landing-page design pass:** not applied. This repository has no landing page or public sign-up form; it holds the operator dashboard and prospect pages only. Building a landing page would be new product, which the brief rules out ("additions, not a rewrite").
+4. **Anime.js:** done. All motion is 300 ms or less, plus form success and error feedback.
+
+The brief's `npm install` lines were met by vendoring the same packages from the npm registry, integrity checked. A browser cannot load `node_modules` without a bundler, which this app deliberately lacks. GetLayers, UberDesigner, MotionSites, Puncta and vgpu were not used, as the brief says.
+

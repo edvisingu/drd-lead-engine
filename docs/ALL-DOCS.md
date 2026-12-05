@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 43 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 44 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `733cd31`. Each section heading shows the original file's path.
+Built from commit `9f2c71c`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -72,6 +72,7 @@ Built from commit `733cd31`. Each section heading shows the original file's path
 **8. Other documents**
 
 - [Tester feedback of 27 November 2026: what was done](#doc-docs-qa-feedback-2026-11-27) · `docs/QA-FEEDBACK-2026-11-27.md`
+- [Vendored browser libraries](#doc-vendor-readme) · `vendor/README.md`
 
 ---
 
@@ -145,7 +146,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (955 checks); verify:server skips the browser suite
+npm run verify       # all fourteen test suites (957 checks); verify:server skips the browser suite
 npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -177,9 +178,9 @@ npm run test:exposure   83   secrets, CSRF, CSP, sessions and logout, throttling
 npm run test:assets     46   reviewed personal pages behind {{asset_link}}
 npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
-npm run test:ui         32   the operator flow driven through a real browser, charts included
+npm run test:ui         34   the operator flow driven through a real browser, charts included
                        ---
-                       955
+                       957
 ```
 
 `test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
@@ -309,7 +310,7 @@ without the original conversation.
 1. **Code:** everything is on `student-build/phase1-safe-parallel` (the shared
    branch). `main` is still the original import (`f729561`) and has none of
    this work.
-2. **Tests:** 14 suites, **955 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 12 added 5 Dec for analytics, charts and vendored libraries), with the browser UI suite
+2. **Tests:** 14 suites, **957 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 14 added 5 Dec for analytics, charts and vendored libraries), with the browser UI suite
    running for real. CI on GitHub (`.github/workflows/ci.yml`) was green on
    every run checked. The latest pushes were not re-checked.
 3. **Sending is NOT activated.** It never has been. No real email, Gmail draft
@@ -607,7 +608,7 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 ### 10. If you are an agent picking this up
 
 1. `git checkout student-build/phase1-safe-parallel && git pull`.
-2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 955+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
+2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 957+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
    If not, that is your first bug.
 3. Read §5 (rules) and §7 (what's left). Do not touch frozen files or
    anything that sends without the owner's explicit go-ahead.
@@ -1869,6 +1870,14 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 - Animation honours `prefers-reduced-motion` and never runs on Go live.
 - Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
 - Still no npm runtime dependencies.
+
+**Follow-up, the design-libraries brief (5 December).** The owner's brief listed four items in priority order:
+1. **Apache ECharts:** done. It added a conversion funnel and weekly replies and meetings to Analytics. "Leads by source" is the pipeline chart's Leads series. "Leads over time" is not drawn, because the data model has no lead capture date and the brief rules out data-model changes.
+2. **A React component library (KokonutUI, Watermelon UI or React Bits):** skipped as the brief instructs, because the front end is not React.
+3. **Taste Skill and Impeccable, for a landing-page design pass:** not applied. This repository has no landing page or public sign-up form; it holds the operator dashboard and prospect pages only. Building a landing page would be new product, which the brief rules out ("additions, not a rewrite").
+4. **Anime.js:** done. All motion is 300 ms or less, plus form success and error feedback.
+
+The brief's `npm install` lines were met by vendoring the same packages from the npm registry, integrity checked. A browser cannot load `node_modules` without a bundler, which this app deliberately lacks. GetLayers, UberDesigner, MotionSites, Puncta and vgpu were not used, as the brief says.
 
 [Back to contents](#contents)
 
@@ -11939,6 +11948,62 @@ Test this branch: `docs/TESTER-GUIDE.md` now says so in its set-up steps. Or ope
 ### Blockers listed in section 6
 
 These are owner and legal actions, not code: the outbound mailbox, DNS, OAuth credentials, the public URL, sender identity, real contacts, and legal clearance. They are tracked in `docs/PILOT-READINESS-AUDIT.md` §5 and `docs/SESSION-HANDOFF.md` §7. Item 8 (Playwright) is addressed above.
+
+[Back to contents](#contents)
+
+<a id="doc-vendor-readme"></a>
+
+## `vendor/README.md`
+
+## Vendored browser libraries
+
+The app has no build step and its Content Security Policy only runs scripts
+from its own origin (`script-src 'self'`), so client libraries are copied here
+and served by the app, never loaded from a CDN. They are not npm dependencies:
+`package.json` still has none, and CI still enforces that.
+
+| File | Library | Version | Licence | Loaded |
+|---|---|---|---|---|
+| `anime.min.js` | [Anime.js](https://animejs.com) | 3.2.2 | MIT (`LICENSE-anime.txt`) | on every page (17 KB) |
+| `echarts.common.min.js` | [Apache ECharts](https://echarts.apache.org), "common" build: the usual charts plus tooltip and legend | 5.6.0 | Apache-2.0 (`LICENSE-echarts.txt`, includes NOTICE) | only when a screen with a chart opens (649 KB) |
+
+### Provenance
+
+Both were taken from the npm registry tarballs (`npm pack echarts@5.6.0
+animejs@3.2.2`), whose sha512 matched the registry's published integrity:
+
+- `echarts-5.6.0.tgz`: `sha512-oTbVTsXfKuEhxftHqL5xprgLoc0k7uScAwtryCgWF6hPYFLRwOUHiFmHGCBKP5NPFNkDVopOieyUqYGH8Fa3kA==`
+- `animejs-3.2.2.tgz`: `sha512-Ao95qWLpDPXXM+WrmwcKbl6uNlC5tjnowlaRYtuVDHHoygjtIPfDUoK9NthrlZsQSKjZXlmji2TrBUAVbiH0LQ==`
+
+sha256 of the files as copied here:
+
+```
+55974cf42cc160e6cf9099cd3ed8cdedfaa9779919fcee7e2272c85f6ca30e27  echarts.common.min.js
+b5ce1be3c3f530f192e0f2571d1942846096d66119cbada34bfdc912c4873f35  anime.min.js
+```
+
+### Rules
+
+- The server serves only the two `.js` files, by exact name (`PUBLIC_FILES` in
+  `server/server.js`). Licences and this README are not served.
+- Both licence files are `.txt` so they ship inside the Docker image
+  (`.dockerignore` drops every `.md`), as the MIT and Apache licences require.
+- The "simple" build was tried first and dropped: it has no tooltip or legend
+  component, so hovering a bar showed nothing.
+- The app must work if either file fails to load: charts fall back to a text
+  message, and motion falls back to none.
+- Animation is short (300 ms or less) and respects `prefers-reduced-motion`.
+  Anime.js is used for dashboard number transitions, bar fills and form
+  success/error feedback (import results, the sign-in error), nothing heavier. Nothing on the Go live screen is
+  animated: a number caught mid-animation must never be read as the state of
+  the compliance gate.
+
+### Updating
+
+Download the new tarball with `npm pack`, compare its sha512 with
+`npm view <package>@<version> dist.integrity`, copy the same file names here,
+update the table and hashes above, then run `npm run verify` (the UI suite
+fails on any console error, including a Content Security Policy violation).
 
 [Back to contents](#contents)
 
