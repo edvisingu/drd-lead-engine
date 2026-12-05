@@ -298,6 +298,13 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   ok("analytics has totals", typeof an.body.data.sent === "number" && an.body.data.byCampaign.length > 0 &&
     an.body.data.sent === an.body.data.byCampaign.reduce((t, c) => t + (c.sent || 0), 0), JSON.stringify({ sent: an.body.data.sent }));
   ok("analytics produces insights", an.body.data.insights.length > 0, "");
+  // A rate with nothing to divide by is not 0%: with no sends there is no
+  // reply rate, and no insight may name a "best" campaign at 0%.
+  if (an.body.data.sent === 0) {
+    ok("with no sends the reply rate is null, not 0", an.body.data.replyRate === null, String(an.body.data.replyRate));
+    ok("no insight ranks campaigns that never sent",
+      !an.body.data.insights.some((t) => /reply rate\./.test(t) && /Best-performing/.test(t)), JSON.stringify(an.body.data.insights));
+  }
 
   const aud = await api("GET", "/v1/audit");
   ok("audit log recorded actions", aud.body.data.length > 0, "n=" + aud.body.data.length);

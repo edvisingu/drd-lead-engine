@@ -370,6 +370,10 @@ table.tbl tbody tr:hover td { background: var(--ink-2); }
 table.tbl .prime { color: var(--fg); font-weight: 600; }
 table.tbl .sub { font-size: var(--t-micro); color: var(--fg-4); margin-top: 2px; }
 td.right, th.right { text-align: right; }
+/* `table.tbl th` sets text-align:left with higher specificity, so numeric
+ * headers sat left of their right-aligned numbers on every table. The
+ * padding trims the trailing letter-spacing that uppercase headers carry. */
+table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 
 /* ======================================================== LAYOUT HELPERS */
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -425,7 +429,11 @@ td.right, th.right { text-align: right; }
 .bars .b .lbl { font-size: var(--t-fine); color: var(--fg-3); margin-bottom: 6px; }
 .bars .b .track { height: 5px; background: var(--ink-4); border-radius: 3px; overflow: hidden; }
 .bars .b .track i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
-.bars .b .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bars .b .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.bars-empty { font-size: var(--t-fine); color: var(--fg-3); line-height: 1.5; }
+/* Eight tiles: two even rows of four, never seven and an orphan. */
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .stats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ======================================================== FEED */
 .feed { display: flex; flex-direction: column; }

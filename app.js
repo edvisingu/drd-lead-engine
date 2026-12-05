@@ -1000,7 +1000,7 @@
       '<div class="stats">' +
       tile("Companies found", num(companiesFound), "across active ICPs") +
       tile("People contacted", num(a.sent), "personalized sends") +
-      tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
+      tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
       tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
       tile("Meetings booked", num(meets().length), "confirmed + completed") +
       tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " / meeting" : "—") +
@@ -1017,8 +1017,9 @@
             "</div></div></div>" +
 
           '<div class="card"><div class="card-h"><h3>Campaign performance</h3></div><div class="card-b"><div class="bars">' +
+            (a.byCampaign.some((c) => c.sent) ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
             a.byCampaign.filter((c) => c.sent).map((c) => {
-              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate).concat([1]));
+              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate || 0).concat([1]));
               return '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent</div>" +
                 '<div class="track"><i style="width:' + Math.round((c.replyRate / max) * 100) + '%"></i></div></div>' +
                 '<div class="val">' + c.replyRate + "%</div></div>";
@@ -1052,6 +1053,10 @@
         "</div>" +
       "</div>";
   };
+  /* A figure with nothing to divide by reads as such, never as 0. */
+  const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
+  const moneyOr = (v, none) => (v == null ? none : money(v));
+  function emptyBars(text) { return '<div class="bars-empty">' + esc(text) + "</div>"; }
   function tile(k, v, d, accent) {
     return '<div class="stat' + (accent ? " accent" : "") + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="d">' + esc(d) + "</div></div>";
   }
@@ -1709,23 +1714,25 @@
   // --------------------------------------------------------- ANALYTICS
   VIEWS.analytics = function () {
     const a = E.analytics({ campaigns: camps() });
-    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate).concat([1]));
+    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate || 0).concat([1]));
+    const sentCamps = a.byCampaign.filter((c) => c.sent > 0);
     return '<div class="page-head"><div><h2>Analytics</h2>' +
       "<p>Outcome metrics, not vanity metrics: what it costs to produce a reply, a hot lead and a meeting.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="exp-an">' + ico("down") + 'Export CSV</button></div></div>' +
-      '<div class="stats">' +
+      '<div class="stats four">' +
         tile("Emails sent", num(a.sent), "across all campaigns") +
-        tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
-        tile("Positive replies", num(a.positive), a.positiveRate + "% of replies") +
+        tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
+        tile("Positive replies", num(a.positive), rateNote(a.positiveRate, "% of replies", "no replies yet")) +
         tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
         tile("Meetings", num(meets().length), "booked") +
         tile("Spend", money(a.spend), "total") +
-        tile("Cost / reply", money(a.costPerLead), "blended") +
-        tile("Cost / meeting", money(a.costPerMeeting), "blended", true) +
+        tile("Cost / reply", moneyOr(a.costPerLead, "\u2014"), a.costPerLead == null ? "no replies yet" : "blended") +
+        tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
       "</div>" +
       '<div class="split">' +
         '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
-          a.byCampaign.filter((c) => c.sent).map((c) =>
+          (sentCamps.length ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
+          sentCamps.map((c) =>
             '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent · " + num(c.meetings) + " meetings</div>" +
             '<div class="track"><i style="width:' + Math.round((c.replyRate / maxR) * 100) + '%"></i></div></div>' +
             '<div class="val">' + c.replyRate + "%</div></div>").join("") +

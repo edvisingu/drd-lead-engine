@@ -12,7 +12,7 @@ without the original conversation.
 1. **Code:** everything is on `student-build/phase1-safe-parallel` (the shared
    branch). `main` is still the original import (`f729561`) and has none of
    this work.
-2. **Tests:** 14 suites, **943 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov), with the browser UI suite
+2. **Tests:** 14 suites, **945 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 2 analytics checks added 5 Dec), with the browser UI suite
    running for real. CI on GitHub (`.github/workflows/ci.yml`) was green on
    every run checked. The latest pushes were not re-checked.
 3. **Sending is NOT activated.** It never has been. No real email, Gmail draft
@@ -310,7 +310,7 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 ## 10. If you are an agent picking this up
 
 1. `git checkout student-build/phase1-safe-parallel && git pull`.
-2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 943+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
+2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 945+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
    If not, that is your first bug.
 3. Read §5 (rules) and §7 (what's left). Do not touch frozen files or
    anything that sends without the owner's explicit go-ahead.

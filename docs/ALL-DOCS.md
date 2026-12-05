@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 42 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 43 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `091a35a`. Each section heading shows the original file's path.
+Built from commit `49058ba`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -68,6 +68,10 @@ Built from commit `091a35a`. Each section heading shows the original file's path
 - [Smartlead: Reply Handling, Lead Categorisation, CRM/Pipeline, Analytics, A/B Testing, API/Webhooks/Integrations](#doc-research-notes-smartlead-feature-gap-analysis-03-replies-crm-analytics-api) · `research_notes/Smartlead feature gap analysis/03_replies_crm_analytics_api.md`
 - [Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)](#doc-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations) · `research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
 - [Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)](#doc-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance) · `research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
+
+**8. Other documents**
+
+- [Tester feedback of 27 November 2026: what was done](#doc-docs-qa-feedback-2026-11-27) · `docs/QA-FEEDBACK-2026-11-27.md`
 
 ---
 
@@ -141,7 +145,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (943 checks); verify:server skips the browser suite
+npm run verify       # all fourteen test suites (945 checks); verify:server skips the browser suite
 npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -160,7 +164,7 @@ fiction makes every figure on every screen meaningless.
 #### Tests
 
 ```
-npm test               165   API and engine, against a live server and database
+npm test               167   API and engine, against a live server and database
 npm run stress          97   safety invariants under adversarial input
 npm run e2e             64   operator journey over real HTTP, incl. validation, alerts, resume, counts
 npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
@@ -175,7 +179,7 @@ npm run test:transport  82   the real Gmail transport through the gate; duplicat
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
 npm run test:ui         28   the operator flow driven through a real browser
                        ---
-                       943
+                       945
 ```
 
 `test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
@@ -304,7 +308,7 @@ without the original conversation.
 1. **Code:** everything is on `student-build/phase1-safe-parallel` (the shared
    branch). `main` is still the original import (`f729561`) and has none of
    this work.
-2. **Tests:** 14 suites, **943 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov), with the browser UI suite
+2. **Tests:** 14 suites, **945 checks, 0 failed** (930 at handoff; the owner added 10 on 23 Nov; 3 UI checks added 28 Nov; 2 analytics checks added 5 Dec), with the browser UI suite
    running for real. CI on GitHub (`.github/workflows/ci.yml`) was green on
    every run checked. The latest pushes were not re-checked.
 3. **Sending is NOT activated.** It never has been. No real email, Gmail draft
@@ -602,7 +606,7 @@ Full packages are in `docs/PILOT-READINESS-ROADMAP.md`:
 ### 10. If you are an agent picking this up
 
 1. `git checkout student-build/phase1-safe-parallel && git pull`.
-2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 943+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
+2. Run `scripts/verify-sandbox.sh`. Expect 14 suites, 945+ checks, 0 failed. For hands-on testing see `docs/TESTER-GUIDE.md`.
    If not, that is your first bug.
 3. Read §5 (rules) and §7 (what's left). Do not touch frozen files or
    anything that sends without the owner's explicit go-ahead.
@@ -11876,6 +11880,44 @@ Volume-priced senders run **$37–$379/mo**; multichannel per-seat tools run **$
 - Every price here is search-surfaced rather than read off a live pricing page (tool failures documented at the top). Smartlead's Base price appears as $39, $33 and $32 in different sources, and Instantly's Growth as $37 and $47 — **these conflicts are unresolved.**
 - **Clay's current (post-March 2026) prices are unknown**, which is the largest single hole in the pricing benchmark.
 - Outreach.io's current pricing was not found at all. Salesloft publishes none.
+
+[Back to contents](#contents)
+
+---
+
+# 8. Other documents
+
+<a id="doc-docs-qa-feedback-2026-11-27"></a>
+
+## `docs/QA-FEEDBACK-2026-11-27.md`
+
+## Tester feedback of 27 November 2026: what was done
+
+**Source:** "QA, UX & UI Testing Feedback" form, tested 27 November 2026 on Windows (Git Bash and VS Code terminal).
+**Answered:** 28 November 2026 on `student-build/phase1-safe-parallel`.
+
+### Read this first: the report tested `main`
+
+The form's header says "v1.0.0 (main branch)", and its counts match `main`: 135 checks in `npm test`, 30 in e2e, 537 in total. `main` is still the original import from before the stabilisation work. This branch has 165 and 64 in those suites, and 943 checks in total. So some findings were already fixed here.
+
+Test this branch: `docs/TESTER-GUIDE.md` now says so in its set-up steps. Or open a reviewed pull request that brings `main` up to date.
+
+### Item by item
+
+| Item | Finding | Status on this branch | What changed |
+|---|---|---|---|
+| BUG-01 / UX-01 | npm scripts fail in cmd.exe on `NODE_NO_WARNINGS=1` | **Already fixed** | Scripts use `node --no-warnings`, so no shell syntax is involved. A new Windows CI job runs the whole chain through cmd.exe on every push, so it cannot regress. |
+| BUG-02 | Windows libuv abort (`UV_HANDLE_CLOSING`, `src\win\async.c`) when chaining suites, right after the unsubscribe suite | **Fixed** | Every suite called `process.exit()` while its HTTP server and keep-alive sockets were still closing, which is what triggers that abort on Windows. Suites now set the exit code, close their server and let Node exit once handles have closed (`server/testing/exit.js`), with a short fallback for anything still open. Exit codes are unchanged (0 pass, 1 fail). Verified on Linux; the new `windows` CI job verifies it on Windows. |
+| BUG-03 / UX-02 | `npm run readiness` on an unseeded database prints `org_not_found` | **Fixed** | `scripts/readiness.js` explains a missing database or one the app has not started on yet ("a fresh install, not a failure") and lists the next command. It no longer creates an empty database file when pointed at a path that does not exist, and it checks the database's own organisation instead of assuming `org_root`. |
+| UX-03 | Link each failing readiness check to where it is fixed | **Done** | On the Go live screen, failing checks fixable there (sample data, real contacts, consent, alerts) have a "Fix this below" button that moves to that panel. The others say "Set up outside the app: see docs/CAMPAIGN-SETUP.md". Covered by 3 new UI checks, which fail without the change. |
+| UX-04 | Persistent web banner when demo contacts exist | **Already done** | The "SAMPLE DATA: N generated contacts" banner is on every screen (`modeBanner` in `app.js`). |
+| UX-05 / QA-11 / UI-03 | UI suite blocked: Playwright not installed | **Fixed** | `npm run test:ui:setup` installs Playwright and its Chromium on any OS without changing `package.json` or the lockfile. The suite now also finds Playwright's own Chromium; it used to look only at a Linux path, so it could never run on Windows or macOS. |
+| UI-01, UI-02, UI-05 | Verified behaviour | No change needed | |
+| UI-04 | Manual viewport walkthrough pending | Open for the tester | The UI was restyled on 24 November (contrast, keyboard rows, mobile table labels). Please do the walkthrough on this branch. |
+
+### Blockers listed in section 6
+
+These are owner and legal actions, not code: the outbound mailbox, DNS, OAuth credentials, the public URL, sender identity, real contacts, and legal clearance. They are tracked in `docs/PILOT-READINESS-AUDIT.md` §5 and `docs/SESSION-HANDOFF.md` §7. Item 8 (Playwright) is addressed above.
 
 [Back to contents](#contents)
 

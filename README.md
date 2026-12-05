@@ -62,7 +62,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (943 checks); verify:server skips the browser suite
+npm run verify       # all fourteen test suites (945 checks); verify:server skips the browser suite
 npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -81,7 +81,7 @@ fiction makes every figure on every screen meaningless.
 ### Tests
 
 ```
-npm test               165   API and engine, against a live server and database
+npm test               167   API and engine, against a live server and database
 npm run stress          97   safety invariants under adversarial input
 npm run e2e             64   operator journey over real HTTP, incl. validation, alerts, resume, counts
 npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
@@ -96,7 +96,7 @@ npm run test:transport  82   the real Gmail transport through the gate; duplicat
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
 npm run test:ui         28   the operator flow driven through a real browser
                        ---
-                       943
+                       945
 ```
 
 `test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.

@@ -373,6 +373,10 @@ table.tbl tbody tr:hover td { background: var(--ink-2); }
 table.tbl .prime { color: var(--fg); font-weight: 600; }
 table.tbl .sub { font-size: var(--t-micro); color: var(--fg-4); margin-top: 2px; }
 td.right, th.right { text-align: right; }
+/* `table.tbl th` sets text-align:left with higher specificity, so numeric
+ * headers sat left of their right-aligned numbers on every table. The
+ * padding trims the trailing letter-spacing that uppercase headers carry. */
+table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 
 /* ======================================================== LAYOUT HELPERS */
 .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
@@ -428,7 +432,11 @@ td.right, th.right { text-align: right; }
 .bars .b .lbl { font-size: var(--t-fine); color: var(--fg-3); margin-bottom: 6px; }
 .bars .b .track { height: 5px; background: var(--ink-4); border-radius: 3px; overflow: hidden; }
 .bars .b .track i { display: block; height: 100%; background: var(--gold); border-radius: 3px; }
-.bars .b .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; }
+.bars .b .val { text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
+.bars-empty { font-size: var(--t-fine); color: var(--fg-3); line-height: 1.5; }
+/* Eight tiles: two even rows of four, never seven and an orphan. */
+.stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 760px) { .stats.four { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ======================================================== FEED */
 .feed { display: flex; flex-direction: column; }
@@ -1891,25 +1899,27 @@ window.DRD_ENGINE = (function () {
     const sent = sum("sent"), replies = sum("replies"), positive = sum("positive"),
       hot = sum("hot"), meetings = sum("meetings"), spend = sum("spend");
     const byCampaign = camps.map((c) => ({ name: c.name, leads: (c.leadIds || []).length, sent: c.sent, replies: c.replies, hot: c.hot, meetings: c.meetings, spend: c.spend,
-      replyRate: c.sent ? +(c.replies / c.sent * 100).toFixed(1) : 0 }));
+      replyRate: c.sent ? +(c.replies / c.sent * 100).toFixed(1) : null }));
     const segs = segments();
-    const best = byCampaign.slice().sort((a, b) => b.replyRate - a.replyRate)[0];
-    const worst = byCampaign.filter((c) => c.sent > 0).sort((a, b) => a.replyRate - b.replyRate)[0];
+    const measured = byCampaign.filter((c) => c.sent > 0);
+    const best = measured.slice().sort((a, b) => b.replyRate - a.replyRate)[0];
+    const worst = measured.slice().sort((a, b) => a.replyRate - b.replyRate)[0];
     const insights = [];
     if (best && worst && best !== worst && worst.replyRate > 0) {
       const mult = (best.replyRate / Math.max(0.1, worst.replyRate)).toFixed(1);
       insights.push(`"${best.name}" is converting ${mult}x better than "${worst.name}". Shift volume toward it.`);
     }
     if (best) insights.push(`Best-performing ICP: ${best.name} at a ${best.replyRate}% reply rate.`);
+    else insights.push("No campaign has sent anything yet, so there is no reply rate to compare.");
     const verifiedShare = Math.round(D.people.filter((p) => p.verified).length / D.people.length * 100);
     insights.push(`${verifiedShare}% of contacts in your reachable set have verified email. Unverified sends are the largest bounce risk.`);
     if (meetings) insights.push(`Cost per meeting is $${(spend / meetings).toFixed(2)} across ${meetings} booked.`);
     return {
       sent, replies, positive, hot, meetings, spend,
-      replyRate: sent ? +(replies / sent * 100).toFixed(1) : 0,
-      positiveRate: replies ? +(positive / replies * 100).toFixed(1) : 0,
-      costPerLead: replies ? +(spend / replies).toFixed(2) : 0,
-      costPerMeeting: meetings ? +(spend / meetings).toFixed(2) : 0,
+      replyRate: sent ? +(replies / sent * 100).toFixed(1) : null,
+      positiveRate: replies ? +(positive / replies * 100).toFixed(1) : null,
+      costPerLead: replies ? +(spend / replies).toFixed(2) : null,
+      costPerMeeting: meetings ? +(spend / meetings).toFixed(2) : null,
       byCampaign, segments: segs.slice(0, 6), insights,
     };
   }
@@ -2761,6 +2771,18 @@ window.DRD_WORKSPACE = (function () {
         "Running the readiness checks</div></div>";
     }
 
+    /* Where a failing check gets fixed (tester feedback UX-03). Some are fixed on
+     * this page; the rest are set up through the API following the campaign
+     * setup guide, and say so, so nobody hunts for a screen that does not exist. */
+    const FIX_HERE = { no_demo_data: "gl-import", has_real_contacts: "gl-import", consent_coverage: "gl-import",
+      consent_expiring: "gl-import", no_critical_alerts: "gl-alerts" };
+    const fixLink = (c) => {
+      if (c.status === "pass") return "";
+      const target = FIX_HERE[c.key];
+      return target
+        ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
+        : '<div style="margin-top:8px;font-size:11px;color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
+    };
     const row = (c) => {
       const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
@@ -2770,7 +2792,7 @@ window.DRD_WORKSPACE = (function () {
         '<td data-l="STATUS">' + pill + "</td>" +
         '<td data-l="WHAT TO DO">' + (c.remedy
           ? '<div style="font-size:12px;color:var(--muted);line-height:1.5;max-width:60ch">' + esc(c.remedy) + "</div>"
-          : '<span style="color:var(--faint)">nothing to do</span>') + "</td></tr>";
+          : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
     return '<div class="page-head"><div><h2>Go live</h2>' +
@@ -2820,7 +2842,7 @@ window.DRD_WORKSPACE = (function () {
         advisory.map(row).join("") + "</tbody></table></div></div>" : "") +
 
       '<div class="split">' +
-        '<div class="card"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
+        '<div class="card" id="gl-alerts" tabindex="-1"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
           '<span style="font-size:11px;color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
           '<div class="card-b">' + ((ws.alerts || []).length === 0
             ? '<div style="color:var(--faint);font-size:13px">Nothing outstanding.</div>'
@@ -2868,7 +2890,7 @@ window.DRD_WORKSPACE = (function () {
         "</div>" +
       "</div>" +
 
-      '<div class="card pad" style="margin-top:18px">' +
+      '<div class="card pad" id="gl-import" tabindex="-1" style="margin-top:18px">' +
         '<span class="label">Import real contacts</span>' +
         '<p style="font-size:12px;color:var(--muted);margin:8px 0 12px;max-width:72ch;line-height:1.6">' +
         "Consent provenance is required at import because it cannot be reconstructed later. Paste CSV " +
@@ -2908,6 +2930,13 @@ window.DRD_WORKSPACE = (function () {
       } catch (e) { toast("Could not load readiness: " + e.message); }
     };
     if (!ws.golive && WS.hasApi()) refresh();
+
+    $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
+      const el = document.getElementById(b.dataset.fix);
+      if (!el) return;
+      el.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" });
+      el.focus({ preventScroll: true });
+    }));
 
     $$("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       const act = b.dataset.act;
@@ -3232,7 +3261,7 @@ window.DRD_WORKSPACE = (function () {
       '<div class="stats">' +
       tile("Companies found", num(companiesFound), "across active ICPs") +
       tile("People contacted", num(a.sent), "personalized sends") +
-      tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
+      tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
       tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
       tile("Meetings booked", num(meets().length), "confirmed + completed") +
       tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " / meeting" : "—") +
@@ -3249,8 +3278,9 @@ window.DRD_WORKSPACE = (function () {
             "</div></div></div>" +
 
           '<div class="card"><div class="card-h"><h3>Campaign performance</h3></div><div class="card-b"><div class="bars">' +
+            (a.byCampaign.some((c) => c.sent) ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
             a.byCampaign.filter((c) => c.sent).map((c) => {
-              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate).concat([1]));
+              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate || 0).concat([1]));
               return '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent</div>" +
                 '<div class="track"><i style="width:' + Math.round((c.replyRate / max) * 100) + '%"></i></div></div>' +
                 '<div class="val">' + c.replyRate + "%</div></div>";
@@ -3284,6 +3314,10 @@ window.DRD_WORKSPACE = (function () {
         "</div>" +
       "</div>";
   };
+  /* A figure with nothing to divide by reads as such, never as 0. */
+  const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
+  const moneyOr = (v, none) => (v == null ? none : money(v));
+  function emptyBars(text) { return '<div class="bars-empty">' + esc(text) + "</div>"; }
   function tile(k, v, d, accent) {
     return '<div class="stat' + (accent ? " accent" : "") + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="d">' + esc(d) + "</div></div>";
   }
@@ -3941,23 +3975,25 @@ window.DRD_WORKSPACE = (function () {
   // --------------------------------------------------------- ANALYTICS
   VIEWS.analytics = function () {
     const a = E.analytics({ campaigns: camps() });
-    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate).concat([1]));
+    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate || 0).concat([1]));
+    const sentCamps = a.byCampaign.filter((c) => c.sent > 0);
     return '<div class="page-head"><div><h2>Analytics</h2>' +
       "<p>Outcome metrics, not vanity metrics: what it costs to produce a reply, a hot lead and a meeting.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="exp-an">' + ico("down") + 'Export CSV</button></div></div>' +
-      '<div class="stats">' +
+      '<div class="stats four">' +
         tile("Emails sent", num(a.sent), "across all campaigns") +
-        tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
-        tile("Positive replies", num(a.positive), a.positiveRate + "% of replies") +
+        tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
+        tile("Positive replies", num(a.positive), rateNote(a.positiveRate, "% of replies", "no replies yet")) +
         tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
         tile("Meetings", num(meets().length), "booked") +
         tile("Spend", money(a.spend), "total") +
-        tile("Cost / reply", money(a.costPerLead), "blended") +
-        tile("Cost / meeting", money(a.costPerMeeting), "blended", true) +
+        tile("Cost / reply", moneyOr(a.costPerLead, "\u2014"), a.costPerLead == null ? "no replies yet" : "blended") +
+        tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
       "</div>" +
       '<div class="split">' +
         '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
-          a.byCampaign.filter((c) => c.sent).map((c) =>
+          (sentCamps.length ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
+          sentCamps.map((c) =>
             '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent · " + num(c.meetings) + " meetings</div>" +
             '<div class="track"><i style="width:' + Math.round((c.replyRate / maxR) * 100) + '%"></i></div></div>' +
             '<div class="val">' + c.replyRate + "%</div></div>").join("") +
