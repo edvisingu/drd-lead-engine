@@ -1,6 +1,7 @@
 # Version control, CI and local tooling
 .git
 .github
+.coderabbit.yaml
 node_modules
 scripts
 
