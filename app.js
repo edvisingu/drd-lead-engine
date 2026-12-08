@@ -494,26 +494,48 @@
     const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [] };
     return Object.assign(chartBase(t), {
       grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
-      xAxis: { type: "category", data: w.labels, axisTick: { show: false }, axisLine: { lineStyle: { color: t.rule } }, axisLabel: { color: t.text } },
+      xAxis: { type: "category", boundaryGap: false, data: w.labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: t.text } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
       series: [
-        { name: "Replies", type: "bar", data: w.replies, barMaxWidth: 12, itemStyle: { color: t.accent, borderRadius: [3, 3, 0, 0] } },
-        { name: "Meetings held", type: "bar", data: w.meetings, barMaxWidth: 12, itemStyle: { color: t.mid, borderRadius: [3, 3, 0, 0] } },
+        { name: "Replies", type: "line", smooth: true, symbol: "none", data: w.replies, lineStyle: { width: 2.5, color: t.accent },
+          itemStyle: { color: t.accent },
+          areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: t.accent + "6B" }, { offset: 1, color: t.accent + "00" }] } } },
+        { name: "Meetings held", type: "line", smooth: true, symbol: "none", data: w.meetings,
+          lineStyle: { width: 2, color: t.mid, type: [6, 6] }, itemStyle: { color: t.mid } },
       ],
     });
   };
-  function weeklyActivity(convs, meetings, weeks) {
+  function weeklyActivity(convs, meetings, weeks, sups) {
     const DAY = 864e5, now = Date.now();
     const start = new Date(); start.setHours(0, 0, 0, 0);
     start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * (weeks - 1));   // Monday, weeks-1 back
     const t0 = start.getTime();
     const idx = (at) => (at >= t0 && at <= now ? Math.floor((at - t0) / (7 * DAY)) : -1);
-    const out = { labels: [], replies: Array(weeks).fill(0), meetings: Array(weeks).fill(0) };
+    const out = { labels: [], replies: Array(weeks).fill(0), meetings: Array(weeks).fill(0), optouts: Array(weeks).fill(0) };
     for (let i = 0; i < weeks; i++) out.labels.push(new Date(t0 + i * 7 * DAY).toLocaleDateString("en-CA", { month: "short", day: "numeric" }));
     convs.forEach((c) => { const i = idx(c.at); if (i >= 0 && i < weeks) out.replies[i]++; });
     meetings.forEach((m) => { const i = idx(m.at); if (i >= 0 && i < weeks) out.meetings[i]++; });
+    // Opt-outs: suppressions the recipient asked for (unsubscribe, opt-out,
+    // negative reply), not domains an operator blocked by hand.
+    (sups || []).filter((s) => /unsub|opt-?out|negative/i.test(s.reason || ""))
+      .forEach((s) => { const i = idx(s.at); if (i >= 0 && i < weeks) out.optouts[i]++; });
     return out;
   }
+  // Sparkline in a metric card: no axes, one series from CHART_DATA.weekly.
+  CHARTS.spark = (t, el) => {
+    const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [], optouts: [] };
+    const key = el.dataset.series, color = cssVar(el.dataset.color || "--gold", t.accent), bars = el.dataset.kind === "bar";
+    return Object.assign(chartBase(t), {
+      grid: { left: 0, right: 0, top: 4, bottom: 0 },
+      tooltip: Object.assign(chartBase(t).tooltip, { axisPointer: { type: bars ? "shadow" : "line", lineStyle: { color: t.rule } } }),
+      xAxis: { type: "category", data: w.labels, show: false, boundaryGap: bars },
+      yAxis: { type: "value", show: false, min: 0, minInterval: 1 },
+      series: [bars
+        ? { name: el.dataset.label, type: "bar", data: w[key], barMaxWidth: 14, itemStyle: { color, borderRadius: [4, 4, 0, 0] } }
+        : { name: el.dataset.label, type: "line", smooth: true, symbol: "none", data: w[key], lineStyle: { width: 2, color }, itemStyle: { color },
+            areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: color + "6B" }, { offset: 1, color: color + "00" }] } } }],
+    });
+  };
   function drawCharts() {
     const els = $$("#page [data-chart]");
     if (!els.length) return;
@@ -522,7 +544,7 @@
       els.forEach((el) => {
         if (!el.isConnected || !CHARTS[el.dataset.chart]) return;
         const c = ec.init(el, null, { renderer: "canvas" });
-        c.setOption(CHARTS[el.dataset.chart](t));
+        c.setOption(CHARTS[el.dataset.chart](t, el));
         liveCharts.push(c);
       });
     }).catch(() => {
@@ -1945,7 +1967,7 @@
       { stage: "Hot", count: hotCount },
       { stage: "Meeting", count: meetCount },
     ];
-    CHART_DATA.weekly = weeklyActivity(convos(), meets(), 8);
+    CHART_DATA.weekly = weeklyActivity(convos(), meets(), 8, ws.suppressions || []);
     const wk = CHART_DATA.weekly;
     const chartBox = (name, height, label) =>
       '<div class="chart" data-chart="' + name + '" style="height:' + height + 'px" role="img" aria-label="' + esc(label) + '"></div>';
@@ -1962,6 +1984,17 @@
         tile("Cost / reply", moneyOr(a.costPerLead, "\u2014"), a.costPerLead == null ? "no replies yet" : "blended") +
         tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
       "</div>" +
+      '<div class="metric-row">' +
+        [["Replies", "replies", "area", "--gold", "received"], ["Meetings held", "meetings", "bar", "--mid", "held so far"], ["Opt-outs", "optouts", "area", "--down", "asked to be removed"]]
+          .map(([label, key, kind, color, what]) => {
+            const total = wk[key].reduce((x, y) => x + y, 0), last = wk[key][wk[key].length - 1];
+            return '<div class="card metric-card"><div class="metric-h">' + esc(label) + "</div>" +
+              '<div class="metric-v">' + num(total) + "</div>" +
+              '<div class="metric-d">' + esc(what) + ", last 8 weeks \u00b7 " + num(last) + " this week</div>" +
+              '<div class="chart metric-spark" data-chart="spark" data-series="' + key + '" data-kind="' + kind + '" data-color="' + color +
+                '" data-label="' + esc(label) + '" role="img" aria-label="' + esc(label + " by week, oldest first: " + wk[key].join(", ")) + '"></div></div>';
+          }).join("") +
+      "</div>" +
       '<div class="split" style="margin-bottom:16px">' +
         '<div class="card"><div class="card-h"><h3>Conversion funnel</h3><span class="grow"></span>' +
           '<span style="font-size:12px;color:var(--faint)">each stage as a share of the one before</span></div><div class="card-b">' +
@@ -1969,9 +2002,9 @@
         "</div></div>" +
         '<div class="card"><div class="card-h"><h3>Replies and meetings by week</h3><span class="grow"></span>' +
           '<span style="font-size:12px;color:var(--faint)">last 8 weeks</span></div><div class="card-b">' +
-          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i style="background:var(--mid)"></i>Meetings held</span></div>' +
-          chartBox("weekly", 180, "Replies and meetings by week, oldest first: " +
-            wk.labels.map((l, i) => l + " " + wk.replies[i] + " replies, " + wk.meetings[i] + " meetings").join("; ")) +
+          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i class="dash" style="color:var(--mid)"></i>Meetings held</span></div>' +
+          '<div class="dot-grid">' + chartBox("weekly", 180, "Replies and meetings by week, oldest first: " +
+            wk.labels.map((l, i) => l + " " + wk.replies[i] + " replies, " + wk.meetings[i] + " meetings").join("; ")) + "</div>" +
         "</div></div>" +
       "</div>" +
       '<div class="split">' +

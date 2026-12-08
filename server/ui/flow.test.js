@@ -293,6 +293,9 @@ srv.listen(0, '127.0.0.1', async () => {
   });
   ok("TechText draws each letter as a dashed outline, with specks, and cleans up",
     tt.letters === 11 && /^[0-9.]+ [0-9.]+$/.test(tt.dashed || "") && tt.specks === 15 && tt.cleared, JSON.stringify(tt));
+  const sparks = await pg.evaluate(() => [...document.querySelectorAll('[data-chart="spark"]')].map((el) => ({ canvas: !!el.querySelector("canvas"), label: el.getAttribute("aria-label") })));
+  ok("Analytics shows three metric cards, each with a sparkline and a text alternative",
+    sparks.length === 3 && sparks.every((x) => x.canvas && /by week, oldest first: [\d, ]+$/.test(x.label || "")), JSON.stringify(sparks));
   ok("Analytics draws replies and meetings by week", more[1].canvas && /oldest first: .+ replies, .+ meetings/.test(more[1].label), JSON.stringify(more[1]));
   ok("revisiting a chart screen disposes the old charts", again.live === again.shown && again.shown > 0, JSON.stringify(again));
 

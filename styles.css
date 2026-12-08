@@ -554,6 +554,17 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
+.chart-key i.dash { width: 16px; height: 0; border-radius: 0; border-top: 2px dashed currentColor; }
+/* Metric cards with sparklines, after the supplied recharts dashboard. */
+.metric-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.metric-card { padding: 16px 18px 12px; display: flex; flex-direction: column; min-width: 0; }
+.metric-h { font-size: 14px; font-weight: 600; color: var(--fg-2); }
+.metric-v { margin-top: 10px; font-size: 28px; font-weight: 700; line-height: 1; color: var(--fg); font-variant-numeric: tabular-nums; }
+.metric-d { margin-top: 6px; font-size: 12px; color: var(--fg-4); }
+.metric-spark { height: 64px; margin-top: 12px; }
+@media (max-width: 860px) { .metric-row { grid-template-columns: minmax(0, 1fr); } }
+/* Dotted grid behind an area chart. */
+.dot-grid { border-radius: 8px; background-image: radial-gradient(color-mix(in oklab, var(--fg-4) 28%, transparent) 1px, transparent 1px); background-size: 14px 14px; }
 .chart.chart-failed { height: auto !important; font-size: var(--t-fine); color: var(--fg-3); }
 /* Eight tiles: two even rows of four, never seven and an orphan. */
 .stats.four { grid-template-columns: repeat(4, minmax(0, 1fr)); }
