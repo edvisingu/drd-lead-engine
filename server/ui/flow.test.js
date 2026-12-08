@@ -231,6 +231,18 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("choosing a tab selects it after the re-render", tabs1 === "All", tabs1);
   ok("the intent filter opens into one chip per classifier intent", fd.expanded === "true" && fd.chips >= 11, JSON.stringify(fd));
 
+  console.log("\n7d. Sender identity is edited inline and saved by the server");
+  await pg.evaluate(() => window.__drd.go("settings")); await pg.waitForSelector(".iecard-row", { timeout: 10000 });
+  await pg.click('.iecard-row[data-key="legal_name"] .iecard-value'); await pg.fill(".iecard-input", "UI Flow Test Org Inc.");
+  await pg.keyboard.press("Enter"); await pg.waitForTimeout(800);
+  const dbId = open(p); const savedName = (dbId.prepare("SELECT legal_name FROM organizations LIMIT 1").get() || {}).legal_name; dbId.close();
+  await pg.click('.iecard-row[data-key="contact_email"] .iecard-value'); await pg.fill(".iecard-input", "not-an-email");
+  await pg.keyboard.press("Enter"); await pg.waitForTimeout(800);
+  const emailErr = await pg.evaluate(() => (document.querySelector(".iecard-err") || {}).textContent || "");
+  await pg.keyboard.press("Escape");
+  ok("an inline edit saves the legal name to the database", savedName === "UI Flow Test Org Inc.", String(savedName));
+  ok("an invalid email is refused with a plain message", /valid email/.test(emailErr), emailErr);
+
   console.log("\n7b. Charts (Apache ECharts) and motion (Anime.js) load from this server");
   const libs0 = await pg.evaluate(() => ({ anime: typeof window.anime, echarts: typeof window.echarts }));
   await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(2500);

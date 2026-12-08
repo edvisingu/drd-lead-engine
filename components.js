@@ -9,6 +9,7 @@
  *   DRDUI.commandPalette(opts)  "Find..." palette: press F or Cmd/Ctrl+K
  *   DRDUI.fluidTabs(el, opts)   tabs with a sliding indicator
  *   DRDUI.filterDisclosure(el, opts)  a "Filter" button that opens into chips
+ *   DRDUI.inlineEditCard(el, opts)    a details card edited one field at a time
  */
 (function () {
   "use strict";
@@ -232,5 +233,79 @@
     });
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure });
+  /* ----------------------------------------------------------- inline edit card
+   * opts: { title, subtitle?, fields: [{ key, label, placeholder?, hint?, type? }], data,
+   *         onSave(key, value) -> Promise<data>  (reject with an Error whose message is shown),
+   *         preview?(data) -> html, disabled?: "reason" }
+   * Click a value to edit it in place; Enter saves, Escape cancels. One field at
+   * a time, so each save is one small, audited change. */
+  function inlineEditCard(host, opts) {
+    let data = Object.assign({}, opts.data), editing = null, saving = false, error = null, flash = null;
+    function render() {
+      host.innerHTML = '<div class="iecard">' +
+        '<div class="iecard-head"><div><div class="iecard-title">' + esc(opts.title) + "</div>" +
+          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div></div>" +
+        (opts.disabled ? '<div class="iecard-note">' + esc(opts.disabled) + "</div>" : "") +
+        '<dl class="iecard-rows">' + opts.fields.map((f) => {
+          const v = data[f.key];
+          if (editing === f.key) {
+            return '<div class="iecard-row editing" data-key="' + esc(f.key) + '"><dt><label for="ie-' + esc(f.key) + '">' + esc(f.label) + "</label></dt><dd>" +
+              '<input class="input iecard-input" id="ie-' + esc(f.key) + '" type="' + esc(f.type || "text") + '" value="' + esc(v || "") +
+                '" placeholder="' + esc(f.placeholder || "") + '"' + (saving ? " disabled" : "") + ' autocomplete="off">' +
+              '<div class="iecard-actions"><button type="button" class="btn sm iecard-save"' + (saving ? " disabled" : "") + ">" + (saving ? "Saving\u2026" : "Save") + "</button>" +
+              '<button type="button" class="btn ghost sm iecard-cancel"' + (saving ? " disabled" : "") + ">Cancel</button>" +
+              '<span class="iecard-keys">Enter to save \u00b7 Esc to cancel</span></div>' +
+              (error ? '<div class="iecard-err" role="alert">' + esc(error) + "</div>" : "") +
+              (f.hint ? '<div class="iecard-hint">' + esc(f.hint) + "</div>" : "") + "</dd></div>";
+          }
+          return '<div class="iecard-row' + (flash === f.key ? " saved" : "") + '" data-key="' + esc(f.key) + '"><dt>' + esc(f.label) + "</dt><dd>" +
+            '<button type="button" class="iecard-value' + (v ? "" : " is-empty") + '"' + (opts.disabled ? " disabled" : "") +
+              ' aria-label="Edit ' + esc(f.label) + (v ? ": " + esc(v) : ", not set") + '">' +
+              (v ? esc(v) : "Not set") + '<span class="iecard-pen" aria-hidden="true">Edit</span></button></dd></div>';
+        }).join("") + "</dl>" +
+        (opts.preview ? '<div class="iecard-preview">' + opts.preview(data) + "</div>" : "") + "</div>";
+      if (editing) {
+        const input = host.querySelector(".iecard-input");
+        if (input && !saving) {
+          input.focus();
+          // email and tel inputs do not support a selection range
+          try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* not supported */ }
+        }
+        if (error) { const row = host.querySelector(".iecard-row.editing"); if (row) animate({ targets: row, translateX: [0, -5, 5, -2, 2, 0], duration: 240, easing: "easeInOutSine" }); }
+      }
+      if (flash) {
+        const row = host.querySelector('.iecard-row[data-key="' + flash + '"]');
+        if (row) animate({ targets: row, opacity: [0.4, 1], duration: 220, easing: "easeOutQuad" });
+        flash = null;
+      }
+    }
+    function start(key) { if (opts.disabled || saving) return; editing = key; error = null; render(); }
+    function cancel() { const k = editing; editing = null; error = null; render(); focusValue(k); }
+    function focusValue(k) { const b = k && host.querySelector('.iecard-row[data-key="' + k + '"] .iecard-value'); if (b) b.focus(); }
+    function commit() {
+      const input = host.querySelector(".iecard-input");
+      if (!input || saving) return;
+      const key = editing, value = input.value.trim();
+      if (value === String(data[key] || "")) return cancel();
+      saving = true; error = null; render();
+      Promise.resolve(opts.onSave(key, value)).then((next) => {
+        data = Object.assign(data, next || { [key]: value });
+        saving = false; editing = null; flash = key; render(); focusValue(key);
+      }).catch((e) => { saving = false; error = (e && e.message) || "Could not save."; render(); });
+    }
+    host.addEventListener("click", (e) => {
+      const v = e.target.closest(".iecard-value"); if (v) return start(v.closest(".iecard-row").dataset.key);
+      if (e.target.closest(".iecard-save")) return commit();
+      if (e.target.closest(".iecard-cancel")) return cancel();
+    });
+    host.addEventListener("keydown", (e) => {
+      if (!e.target.classList.contains("iecard-input")) return;
+      if (e.key === "Enter") { e.preventDefault(); commit(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+    });
+    render();
+    return { data: () => Object.assign({}, data), edit: start };
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard });
 })();

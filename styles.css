@@ -501,6 +501,34 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .fdisc-chip.t-bad[aria-pressed="true"] { border-color: var(--down); background: color-mix(in oklab, var(--down) 14%, var(--ink-1)); }
 .fdisc-clear { height: 28px; padding: 0 8px; background: none; border: 0; color: var(--fg-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 
+/* ---- Inline edit card (components.js): sender identity ---------------- */
+.iecard { padding: 18px 20px; }
+.iecard-title { font-size: 15px; font-weight: 700; color: var(--fg); }
+.iecard-sub { font-size: var(--t-fine); color: var(--fg-3); margin-top: 3px; }
+.iecard-note { margin-top: 12px; font-size: var(--t-fine); color: var(--fg-3); border-left: 2px solid var(--mid); padding-left: 10px; }
+.iecard-rows { margin: 14px 0 0; display: grid; }
+.iecard-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--rule-soft); }
+.iecard-row dt { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-4); padding-top: 9px; }
+.iecard-row dd { margin: 0; min-width: 0; }
+.iecard-value { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 7px; color: var(--fg); font: inherit; font-size: 14px; cursor: text; overflow-wrap: anywhere; }
+.iecard-value.is-empty { color: var(--fg-4); font-style: italic; }
+.iecard-value:hover:not(:disabled), .iecard-value:focus-visible { border-color: var(--rule-strong); background: var(--ink-2); }
+.iecard-value:disabled { cursor: default; }
+.iecard-pen { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--gold); opacity: 0; font-style: normal; }
+.iecard-value:hover .iecard-pen, .iecard-value:focus-visible .iecard-pen { opacity: 1; }
+.iecard-row.saved .iecard-value { border-color: color-mix(in oklab, var(--up) 50%, transparent); }
+.iecard-input { width: 100%; }
+.iecard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.iecard-keys { font-size: 11px; color: var(--fg-4); }
+.iecard-err { margin-top: 8px; font-size: var(--t-fine); color: var(--down); }
+.iecard-hint { margin-top: 6px; font-size: 12px; color: var(--fg-4); }
+.iecard-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.iecard-preview-h { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
+.iecard-footer { margin: 10px 0 0; padding: 12px 14px; background: var(--ink-2); border: 1px solid var(--rule); border-radius: 8px;
+  font: 12.5px/1.6 ui-monospace, Menlo, monospace; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .iecard-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .iecard-row dt { padding-top: 4px; } }
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

@@ -504,6 +504,34 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .fdisc-chip.t-bad[aria-pressed="true"] { border-color: var(--down); background: color-mix(in oklab, var(--down) 14%, var(--ink-1)); }
 .fdisc-clear { height: 28px; padding: 0 8px; background: none; border: 0; color: var(--fg-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
 
+/* ---- Inline edit card (components.js): sender identity ---------------- */
+.iecard { padding: 18px 20px; }
+.iecard-title { font-size: 15px; font-weight: 700; color: var(--fg); }
+.iecard-sub { font-size: var(--t-fine); color: var(--fg-3); margin-top: 3px; }
+.iecard-note { margin-top: 12px; font-size: var(--t-fine); color: var(--fg-3); border-left: 2px solid var(--mid); padding-left: 10px; }
+.iecard-rows { margin: 14px 0 0; display: grid; }
+.iecard-row { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; align-items: start; padding: 8px 0; border-top: 1px solid var(--rule-soft); }
+.iecard-row dt { font-size: 12px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--fg-4); padding-top: 9px; }
+.iecard-row dd { margin: 0; min-width: 0; }
+.iecard-value { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 36px; padding: 6px 10px; text-align: left;
+  background: none; border: 1px solid transparent; border-radius: 7px; color: var(--fg); font: inherit; font-size: 14px; cursor: text; overflow-wrap: anywhere; }
+.iecard-value.is-empty { color: var(--fg-4); font-style: italic; }
+.iecard-value:hover:not(:disabled), .iecard-value:focus-visible { border-color: var(--rule-strong); background: var(--ink-2); }
+.iecard-value:disabled { cursor: default; }
+.iecard-pen { margin-left: auto; font-size: 11px; font-weight: 600; color: var(--gold); opacity: 0; font-style: normal; }
+.iecard-value:hover .iecard-pen, .iecard-value:focus-visible .iecard-pen { opacity: 1; }
+.iecard-row.saved .iecard-value { border-color: color-mix(in oklab, var(--up) 50%, transparent); }
+.iecard-input { width: 100%; }
+.iecard-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; }
+.iecard-keys { font-size: 11px; color: var(--fg-4); }
+.iecard-err { margin-top: 8px; font-size: var(--t-fine); color: var(--down); }
+.iecard-hint { margin-top: 6px; font-size: 12px; color: var(--fg-4); }
+.iecard-preview { margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--rule); }
+.iecard-preview-h { display: flex; align-items: center; gap: 10px; font-size: 12px; color: var(--fg-3); }
+.iecard-footer { margin: 10px 0 0; padding: 12px 14px; background: var(--ink-2); border: 1px solid var(--rule); border-radius: 8px;
+  font: 12.5px/1.6 ui-monospace, Menlo, monospace; color: var(--fg-2); white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 640px) { .iecard-row { grid-template-columns: minmax(0, 1fr); gap: 2px; } .iecard-row dt { padding-top: 4px; } }
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -2660,6 +2688,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
  *   DRDUI.commandPalette(opts)  "Find..." palette: press F or Cmd/Ctrl+K
  *   DRDUI.fluidTabs(el, opts)   tabs with a sliding indicator
  *   DRDUI.filterDisclosure(el, opts)  a "Filter" button that opens into chips
+ *   DRDUI.inlineEditCard(el, opts)    a details card edited one field at a time
  */
 (function () {
   "use strict";
@@ -2883,7 +2912,81 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     });
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure });
+  /* ----------------------------------------------------------- inline edit card
+   * opts: { title, subtitle?, fields: [{ key, label, placeholder?, hint?, type? }], data,
+   *         onSave(key, value) -> Promise<data>  (reject with an Error whose message is shown),
+   *         preview?(data) -> html, disabled?: "reason" }
+   * Click a value to edit it in place; Enter saves, Escape cancels. One field at
+   * a time, so each save is one small, audited change. */
+  function inlineEditCard(host, opts) {
+    let data = Object.assign({}, opts.data), editing = null, saving = false, error = null, flash = null;
+    function render() {
+      host.innerHTML = '<div class="iecard">' +
+        '<div class="iecard-head"><div><div class="iecard-title">' + esc(opts.title) + "</div>" +
+          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div></div>" +
+        (opts.disabled ? '<div class="iecard-note">' + esc(opts.disabled) + "</div>" : "") +
+        '<dl class="iecard-rows">' + opts.fields.map((f) => {
+          const v = data[f.key];
+          if (editing === f.key) {
+            return '<div class="iecard-row editing" data-key="' + esc(f.key) + '"><dt><label for="ie-' + esc(f.key) + '">' + esc(f.label) + "</label></dt><dd>" +
+              '<input class="input iecard-input" id="ie-' + esc(f.key) + '" type="' + esc(f.type || "text") + '" value="' + esc(v || "") +
+                '" placeholder="' + esc(f.placeholder || "") + '"' + (saving ? " disabled" : "") + ' autocomplete="off">' +
+              '<div class="iecard-actions"><button type="button" class="btn sm iecard-save"' + (saving ? " disabled" : "") + ">" + (saving ? "Saving\u2026" : "Save") + "</button>" +
+              '<button type="button" class="btn ghost sm iecard-cancel"' + (saving ? " disabled" : "") + ">Cancel</button>" +
+              '<span class="iecard-keys">Enter to save \u00b7 Esc to cancel</span></div>' +
+              (error ? '<div class="iecard-err" role="alert">' + esc(error) + "</div>" : "") +
+              (f.hint ? '<div class="iecard-hint">' + esc(f.hint) + "</div>" : "") + "</dd></div>";
+          }
+          return '<div class="iecard-row' + (flash === f.key ? " saved" : "") + '" data-key="' + esc(f.key) + '"><dt>' + esc(f.label) + "</dt><dd>" +
+            '<button type="button" class="iecard-value' + (v ? "" : " is-empty") + '"' + (opts.disabled ? " disabled" : "") +
+              ' aria-label="Edit ' + esc(f.label) + (v ? ": " + esc(v) : ", not set") + '">' +
+              (v ? esc(v) : "Not set") + '<span class="iecard-pen" aria-hidden="true">Edit</span></button></dd></div>';
+        }).join("") + "</dl>" +
+        (opts.preview ? '<div class="iecard-preview">' + opts.preview(data) + "</div>" : "") + "</div>";
+      if (editing) {
+        const input = host.querySelector(".iecard-input");
+        if (input && !saving) {
+          input.focus();
+          // email and tel inputs do not support a selection range
+          try { input.setSelectionRange(input.value.length, input.value.length); } catch (e) { /* not supported */ }
+        }
+        if (error) { const row = host.querySelector(".iecard-row.editing"); if (row) animate({ targets: row, translateX: [0, -5, 5, -2, 2, 0], duration: 240, easing: "easeInOutSine" }); }
+      }
+      if (flash) {
+        const row = host.querySelector('.iecard-row[data-key="' + flash + '"]');
+        if (row) animate({ targets: row, opacity: [0.4, 1], duration: 220, easing: "easeOutQuad" });
+        flash = null;
+      }
+    }
+    function start(key) { if (opts.disabled || saving) return; editing = key; error = null; render(); }
+    function cancel() { const k = editing; editing = null; error = null; render(); focusValue(k); }
+    function focusValue(k) { const b = k && host.querySelector('.iecard-row[data-key="' + k + '"] .iecard-value'); if (b) b.focus(); }
+    function commit() {
+      const input = host.querySelector(".iecard-input");
+      if (!input || saving) return;
+      const key = editing, value = input.value.trim();
+      if (value === String(data[key] || "")) return cancel();
+      saving = true; error = null; render();
+      Promise.resolve(opts.onSave(key, value)).then((next) => {
+        data = Object.assign(data, next || { [key]: value });
+        saving = false; editing = null; flash = key; render(); focusValue(key);
+      }).catch((e) => { saving = false; error = (e && e.message) || "Could not save."; render(); });
+    }
+    host.addEventListener("click", (e) => {
+      const v = e.target.closest(".iecard-value"); if (v) return start(v.closest(".iecard-row").dataset.key);
+      if (e.target.closest(".iecard-save")) return commit();
+      if (e.target.closest(".iecard-cancel")) return cancel();
+    });
+    host.addEventListener("keydown", (e) => {
+      if (!e.target.classList.contains("iecard-input")) return;
+      if (e.key === "Enter") { e.preventDefault(); commit(); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); cancel(); }
+    });
+    render();
+    return { data: () => Object.assign({}, data), edit: start };
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard });
 })();
 </script>
 <script>
@@ -3593,6 +3696,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       consent_expiring: "gl-import", no_critical_alerts: "gl-alerts" };
     const fixLink = (c) => {
       if (c.status === "pass") return "";
+      if (c.key === "sender_identification")
+        return '<div style="margin-top:8px"><button class="btn ghost sm" data-fixnav="settings" data-fixfocus="identity">Fix in Settings</button></div>';
       const target = FIX_HERE[c.key];
       return target
         ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
@@ -3747,6 +3852,11 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     if (!ws.golive && WS.hasApi()) refresh();
     if (ws.impFeedback) { formFeedback($("#imp-out"), ws.impFeedback === "ok"); ws.impFeedback = null; }
 
+    $$("[data-fixnav]").forEach((b) => b.addEventListener("click", () => {
+      const focusId = b.dataset.fixfocus;
+      go(b.dataset.fixnav);
+      setTimeout(() => { const el = focusId && document.getElementById(focusId); if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); } }, 60);
+    }));
     $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
       const el = document.getElementById(b.dataset.fix);
       if (!el) return;
@@ -5058,6 +5168,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   // ---------------------------------------------------------- SETTINGS
   VIEWS.settings = function () {
     return '<div class="page-head"><div><h2>Settings</h2><p>Sending posture, defaults and workspace controls.</p></div></div>' +
+      '<div class="card pad" id="identity" tabindex="-1" style="margin-bottom:16px"><div class="loading"><div class="spin"></div>Loading sender identity</div></div>' +
       '<div class="split"><div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:12px">Business profile</div>' +
           '<label class="field"><span>Website</span><input class="input" id="s_site" value="' + esc(brand().profile.website) + '"></label>' +
@@ -5080,7 +5191,45 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
       "</div></div>";
   };
+  /* Sender identity (CASL) as an inline-edit card (components.js), on the
+   * existing GET/PATCH /v1/org. Each field saves on its own, validated and
+   * audited by the server; the preview is the identity block every message's
+   * footer carries. */
+  async function mountIdentity() {
+    const host = $("#identity");
+    if (!host || !window.DRDUI) return;
+    const fields = [
+      { key: "legal_name", label: "Legal name", placeholder: "Dr. D Learning Inc.", hint: "The registered name of the business that sends." },
+      { key: "mailing_address", label: "Mailing address", placeholder: "Street, city, province, postal code", hint: "A real address where mail is received." },
+      { key: "contact_email", label: "Contact email", type: "email", placeholder: "hello@example.com", hint: "An email or a phone number is required." },
+      { key: "contact_phone", label: "Contact phone", type: "tel", placeholder: "+1 416 555 0100" },
+    ];
+    const preview = (d) => {
+      const lines = [d.legal_name, d.mailing_address, d.contact_email, d.contact_phone].filter(Boolean);
+      const ok = d.legal_name && d.mailing_address && (d.contact_email || d.contact_phone);
+      return '<div class="iecard-preview-h">' + (ok ? '<span class="pill good">COMPLETE</span>' : '<span class="pill bad">INCOMPLETE</span>') +
+        "<span>How it appears in every email footer</span></div>" +
+        '<pre class="iecard-footer">' + (lines.length ? esc(lines.join("\n")) : "Nothing set yet: sending stays blocked until it is.") + "</pre>";
+    };
+    const card = (data, disabled) => window.DRDUI.inlineEditCard(host, {
+      title: "Sender identity", subtitle: "Required in every commercial message (CASL). Click a value to edit it.",
+      fields, data, preview, disabled,
+      onSave: async (key, value) => {
+        try { return await WS.api("PATCH", "/v1/org", { [key]: value }); }
+        catch (e) {
+          const code = e.body && e.body.error;
+          const plain = { contact_email_invalid: "That isn't a valid email address.", contact_phone_invalid: "A phone number needs digits." }[code];
+          throw new Error(plain || (e.body && e.body.detail) || e.message);
+        }
+      },
+    });
+    host.classList.remove("pad");
+    if (!WS.hasApi()) return card({}, "This browser-only demo has no server to save to. Run the app with npm run demo to edit the sender identity.");
+    try { card(await WS.api("GET", "/v1/org")); }
+    catch (e) { host.innerHTML = '<div class="login-err" role="alert" style="margin:16px">Could not load the sender identity: ' + esc(e.message) + "</div>"; }
+  }
   WIRE.settings = function () {
+    mountIdentity();
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
       save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");

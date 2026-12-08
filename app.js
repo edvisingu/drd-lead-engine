@@ -704,6 +704,8 @@
       consent_expiring: "gl-import", no_critical_alerts: "gl-alerts" };
     const fixLink = (c) => {
       if (c.status === "pass") return "";
+      if (c.key === "sender_identification")
+        return '<div style="margin-top:8px"><button class="btn ghost sm" data-fixnav="settings" data-fixfocus="identity">Fix in Settings</button></div>';
       const target = FIX_HERE[c.key];
       return target
         ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
@@ -858,6 +860,11 @@
     if (!ws.golive && WS.hasApi()) refresh();
     if (ws.impFeedback) { formFeedback($("#imp-out"), ws.impFeedback === "ok"); ws.impFeedback = null; }
 
+    $$("[data-fixnav]").forEach((b) => b.addEventListener("click", () => {
+      const focusId = b.dataset.fixfocus;
+      go(b.dataset.fixnav);
+      setTimeout(() => { const el = focusId && document.getElementById(focusId); if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); } }, 60);
+    }));
     $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
       const el = document.getElementById(b.dataset.fix);
       if (!el) return;
@@ -2169,6 +2176,7 @@
   // ---------------------------------------------------------- SETTINGS
   VIEWS.settings = function () {
     return '<div class="page-head"><div><h2>Settings</h2><p>Sending posture, defaults and workspace controls.</p></div></div>' +
+      '<div class="card pad" id="identity" tabindex="-1" style="margin-bottom:16px"><div class="loading"><div class="spin"></div>Loading sender identity</div></div>' +
       '<div class="split"><div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:12px">Business profile</div>' +
           '<label class="field"><span>Website</span><input class="input" id="s_site" value="' + esc(brand().profile.website) + '"></label>' +
@@ -2191,7 +2199,45 @@
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
       "</div></div>";
   };
+  /* Sender identity (CASL) as an inline-edit card (components.js), on the
+   * existing GET/PATCH /v1/org. Each field saves on its own, validated and
+   * audited by the server; the preview is the identity block every message's
+   * footer carries. */
+  async function mountIdentity() {
+    const host = $("#identity");
+    if (!host || !window.DRDUI) return;
+    const fields = [
+      { key: "legal_name", label: "Legal name", placeholder: "Dr. D Learning Inc.", hint: "The registered name of the business that sends." },
+      { key: "mailing_address", label: "Mailing address", placeholder: "Street, city, province, postal code", hint: "A real address where mail is received." },
+      { key: "contact_email", label: "Contact email", type: "email", placeholder: "hello@example.com", hint: "An email or a phone number is required." },
+      { key: "contact_phone", label: "Contact phone", type: "tel", placeholder: "+1 416 555 0100" },
+    ];
+    const preview = (d) => {
+      const lines = [d.legal_name, d.mailing_address, d.contact_email, d.contact_phone].filter(Boolean);
+      const ok = d.legal_name && d.mailing_address && (d.contact_email || d.contact_phone);
+      return '<div class="iecard-preview-h">' + (ok ? '<span class="pill good">COMPLETE</span>' : '<span class="pill bad">INCOMPLETE</span>') +
+        "<span>How it appears in every email footer</span></div>" +
+        '<pre class="iecard-footer">' + (lines.length ? esc(lines.join("\n")) : "Nothing set yet: sending stays blocked until it is.") + "</pre>";
+    };
+    const card = (data, disabled) => window.DRDUI.inlineEditCard(host, {
+      title: "Sender identity", subtitle: "Required in every commercial message (CASL). Click a value to edit it.",
+      fields, data, preview, disabled,
+      onSave: async (key, value) => {
+        try { return await WS.api("PATCH", "/v1/org", { [key]: value }); }
+        catch (e) {
+          const code = e.body && e.body.error;
+          const plain = { contact_email_invalid: "That isn't a valid email address.", contact_phone_invalid: "A phone number needs digits." }[code];
+          throw new Error(plain || (e.body && e.body.detail) || e.message);
+        }
+      },
+    });
+    host.classList.remove("pad");
+    if (!WS.hasApi()) return card({}, "This browser-only demo has no server to save to. Run the app with npm run demo to edit the sender identity.");
+    try { card(await WS.api("GET", "/v1/org")); }
+    catch (e) { host.innerHTML = '<div class="login-err" role="alert" style="margin:16px">Could not load the sender identity: ' + esc(e.message) + "</div>"; }
+  }
   WIRE.settings = function () {
+    mountIdentity();
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
       save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
