@@ -473,6 +473,34 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
   .cmdk-trigger-text, .cmdk-trigger kbd { display: none; }
 }
 
+/* ---- Fluid tabs and filter disclosure (components.js) ------------------ */
+.ftabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; background: var(--ink-1); border: 1px solid var(--rule); border-radius: 10px; }
+.ftabs-ind { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 7px; background: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--rule-strong); transition: transform 220ms var(--ease-out), width 220ms var(--ease-out); }
+.ftabs-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px;
+  background: none; border: 0; border-radius: 7px; color: var(--fg-3); font: inherit; font-size: var(--t-fine); font-weight: 600; cursor: pointer; }
+.ftabs-tab[aria-selected="true"] { color: var(--fg); }
+.ftabs-count { font-size: 11px; font-weight: 600; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.ftabs-tab[aria-selected="true"] .ftabs-count { color: var(--gold); }
+.inbox-filters { margin: -6px 0 14px; }
+.fdisc-btn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; background: none;
+  border: 1px dashed var(--rule-strong); border-radius: 999px; color: var(--fg-3); font: inherit; font-size: var(--t-fine); font-weight: 600; cursor: pointer; }
+.fdisc-btn:hover, .fdisc.open .fdisc-btn { color: var(--fg); border-style: solid; }
+.fdisc-caret { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 180ms var(--ease-out); }
+.fdisc.open .fdisc-caret { transform: rotate(45deg); }
+.fdisc-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--gold); color: var(--ink); font-size: 11px; display: inline-grid; place-items: center; }
+.fdisc-panel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fdisc-panel[hidden] { display: none; }
+.fdisc-chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 999px; font: inherit;
+  font-size: 12px; font-weight: 600; background: var(--ink-1); color: var(--fg-3); border: 1px solid var(--rule); cursor: pointer; }
+.fdisc-chip:disabled { opacity: .4; cursor: default; }
+.fdisc-chip .fdisc-count { color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.fdisc-chip[aria-pressed="true"] { color: var(--fg); border-color: var(--gold); background: color-mix(in oklab, var(--gold) 14%, var(--ink-1)); }
+.fdisc-chip.t-good[aria-pressed="true"] { border-color: var(--up); background: color-mix(in oklab, var(--up) 14%, var(--ink-1)); }
+.fdisc-chip.t-warn[aria-pressed="true"] { border-color: var(--mid); background: color-mix(in oklab, var(--mid) 14%, var(--ink-1)); }
+.fdisc-chip.t-bad[aria-pressed="true"] { border-color: var(--down); background: color-mix(in oklab, var(--down) 14%, var(--ink-1)); }
+.fdisc-clear { height: 28px; padding: 0 8px; background: none; border: 0; color: var(--fg-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

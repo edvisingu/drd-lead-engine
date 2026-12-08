@@ -7,6 +7,8 @@
  * (vendor/anime.min.js) only when it is loaded.
  *
  *   DRDUI.commandPalette(opts)  "Find..." palette: press F or Cmd/Ctrl+K
+ *   DRDUI.fluidTabs(el, opts)   tabs with a sliding indicator
+ *   DRDUI.filterDisclosure(el, opts)  a "Filter" button that opens into chips
  */
 (function () {
   "use strict";
@@ -143,5 +145,92 @@
       destroy() { close(true); window.removeEventListener("keydown", onKey, true); host.innerHTML = ""; } };
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette });
+  /* ----------------------------------------------------------- fluid tabs
+   * opts: { key, label, tabs: [{ id, label, count? }], active, onChange(id) }
+   * The app re-renders the page on every change, so the indicator remembers
+   * where it was (per key) and slides from there to the new tab. */
+  const lastTab = {};
+  function fluidTabs(host, opts) {
+    host.innerHTML = '<div class="ftabs" role="tablist" aria-label="' + esc(opts.label || "Tabs") + '">' +
+      '<span class="ftabs-ind" aria-hidden="true"></span>' +
+      opts.tabs.map((t) => '<button type="button" role="tab" class="ftabs-tab" data-id="' + esc(t.id) + '" aria-selected="' +
+        (t.id === opts.active) + '" tabindex="' + (t.id === opts.active ? "0" : "-1") + '">' + esc(t.label) +
+        (t.count != null ? '<span class="ftabs-count">' + esc(t.count) + "</span>" : "") + "</button>").join("") + "</div>";
+    const bar = host.querySelector(".ftabs"), ind = host.querySelector(".ftabs-ind");
+    const place = (btn, animated) => {
+      ind.style.transition = animated && !REDUCED ? "" : "none";
+      ind.style.width = btn.offsetWidth + "px";
+      ind.style.transform = "translateX(" + btn.offsetLeft + "px)";
+    };
+    const cur = bar.querySelector('[aria-selected="true"]') || bar.querySelector(".ftabs-tab");
+    const prev = lastTab[opts.key];
+    if (prev && prev.id !== opts.active) {
+      ind.style.transition = "none"; ind.style.width = prev.w + "px"; ind.style.transform = "translateX(" + prev.x + "px)";
+      requestAnimationFrame(() => requestAnimationFrame(() => place(cur, true)));
+    } else place(cur, false);
+    lastTab[opts.key] = { id: opts.active, x: cur.offsetLeft, w: cur.offsetWidth };
+    const pick = (btn) => {
+      if (!btn || btn.dataset.id === opts.active) return;
+      lastTab[opts.key] = { id: opts.active, x: cur.offsetLeft, w: cur.offsetWidth };
+      opts.onChange(btn.dataset.id);
+    };
+    bar.addEventListener("click", (e) => pick(e.target.closest(".ftabs-tab")));
+    bar.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const all = Array.from(bar.querySelectorAll(".ftabs-tab"));
+      const i = all.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const next = all[(i + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+      pick(next);
+      // The page re-renders on change, so find the new tab in the live DOM,
+      // not in this (now detached) host.
+      const hostId = host.id;
+      setTimeout(() => {
+        const live = (hostId && document.getElementById(hostId)) || host;
+        const n = live.querySelector('.ftabs-tab[data-id="' + next.dataset.id + '"]');
+        if (n) n.focus();
+      }, 0);
+    });
+    return { el: bar };
+  }
+
+  /* ----------------------------------------------------------- filter disclosure
+   * opts: { key, label, items: [{ id, label, count, tone? }], selected: [ids], onChange(ids) }
+   * A button that opens into toggle chips; stays open across re-renders. */
+  const openState = {};
+  function filterDisclosure(host, opts) {
+    const sel = new Set(opts.selected || []);
+    const open = !!openState[opts.key] || sel.size > 0;
+    const pid = "fd" + (++uid);
+    host.innerHTML = '<div class="fdisc' + (open ? " open" : "") + '">' +
+      '<button type="button" class="fdisc-btn" aria-expanded="' + open + '" aria-controls="' + pid + '">' +
+        '<span class="fdisc-caret" aria-hidden="true"></span>' + esc(opts.label) +
+        (sel.size ? '<span class="fdisc-n">' + sel.size + "</span>" : "") + "</button>" +
+      '<div class="fdisc-panel" id="' + pid + '" role="group" aria-label="' + esc(opts.label) + '"' + (open ? "" : " hidden") + ">" +
+        opts.items.map((it) => '<button type="button" class="fdisc-chip' + (it.tone ? " t-" + esc(it.tone) : "") + '" data-id="' + esc(it.id) +
+          '" aria-pressed="' + sel.has(it.id) + '"' + (it.count === 0 && !sel.has(it.id) ? " disabled" : "") + ">" +
+          esc(it.label) + '<span class="fdisc-count">' + esc(it.count) + "</span></button>").join("") +
+        (sel.size ? '<button type="button" class="fdisc-clear">Clear</button>' : "") +
+      "</div></div>";
+    const btn = host.querySelector(".fdisc-btn"), panel = host.querySelector(".fdisc-panel");
+    btn.addEventListener("click", () => {
+      openState[opts.key] = panel.hidden;
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", String(!panel.hidden));
+      host.querySelector(".fdisc").classList.toggle("open", !panel.hidden);
+      if (!panel.hidden) animate({ targets: panel.querySelectorAll(".fdisc-chip, .fdisc-clear"), opacity: [0, 1], translateY: [-4, 0],
+        delay: window.anime ? window.anime.stagger(18) : 0, duration: 180, easing: "easeOutQuad" });
+    });
+    panel.addEventListener("click", (e) => {
+      if (e.target.closest(".fdisc-clear")) { openState[opts.key] = true; opts.onChange([]); return; }
+      const c = e.target.closest(".fdisc-chip");
+      if (!c || c.disabled) return;
+      sel.has(c.dataset.id) ? sel.delete(c.dataset.id) : sel.add(c.dataset.id);
+      openState[opts.key] = true;
+      opts.onChange(Array.from(sel));
+    });
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure });
 })();

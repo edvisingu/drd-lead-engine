@@ -218,6 +218,19 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("typing filters and Enter opens the screen", palNav === "Data & Compliance", palNav);
   ok("Escape closes it and returns focus to the trigger", !palEsc.open && /cmdk-trigger/.test(palEsc.focus), JSON.stringify(palEsc));
 
+  console.log("\n7c. Inbox: sliding status tabs and an intent filter");
+  await pg.evaluate(() => window.__drd.go("inbox")); await pg.waitForTimeout(600);
+  const tabs0 = await pg.evaluate(() => ({ n: document.querySelectorAll('#inbox-tabs [role="tab"]').length,
+    selected: (document.querySelector('#inbox-tabs [aria-selected="true"]') || {}).textContent || "" }));
+  await pg.click('#inbox-tabs [data-id="All"]'); await pg.waitForTimeout(500);
+  const tabs1 = await pg.evaluate(() => (document.querySelector('#inbox-tabs [aria-selected="true"]') || {}).dataset.id);
+  await pg.click("#inbox-intents .fdisc-btn"); await pg.waitForTimeout(250);
+  const fd = await pg.evaluate(() => ({ expanded: document.querySelector("#inbox-intents .fdisc-btn").getAttribute("aria-expanded"),
+    chips: document.querySelectorAll("#inbox-intents .fdisc-chip").length }));
+  ok("Inbox shows three status tabs with counts", tabs0.n === 3 && /Need Reply\s*\d+/.test(tabs0.selected), JSON.stringify(tabs0));
+  ok("choosing a tab selects it after the re-render", tabs1 === "All", tabs1);
+  ok("the intent filter opens into one chip per classifier intent", fd.expanded === "true" && fd.chips >= 11, JSON.stringify(fd));
+
   console.log("\n7b. Charts (Apache ECharts) and motion (Anime.js) load from this server");
   const libs0 = await pg.evaluate(() => ({ anime: typeof window.anime, echarts: typeof window.echarts }));
   await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(2500);

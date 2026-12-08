@@ -476,6 +476,34 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
   .cmdk-trigger-text, .cmdk-trigger kbd { display: none; }
 }
 
+/* ---- Fluid tabs and filter disclosure (components.js) ------------------ */
+.ftabs { position: relative; display: inline-flex; gap: 2px; padding: 3px; background: var(--ink-1); border: 1px solid var(--rule); border-radius: 10px; }
+.ftabs-ind { position: absolute; top: 3px; bottom: 3px; left: 0; border-radius: 7px; background: var(--ink-3);
+  box-shadow: inset 0 0 0 1px var(--rule-strong); transition: transform 220ms var(--ease-out), width 220ms var(--ease-out); }
+.ftabs-tab { position: relative; z-index: 1; display: inline-flex; align-items: center; gap: 7px; height: 30px; padding: 0 12px;
+  background: none; border: 0; border-radius: 7px; color: var(--fg-3); font: inherit; font-size: var(--t-fine); font-weight: 600; cursor: pointer; }
+.ftabs-tab[aria-selected="true"] { color: var(--fg); }
+.ftabs-count { font-size: 11px; font-weight: 600; color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.ftabs-tab[aria-selected="true"] .ftabs-count { color: var(--gold); }
+.inbox-filters { margin: -6px 0 14px; }
+.fdisc-btn { display: inline-flex; align-items: center; gap: 8px; height: 30px; padding: 0 12px; background: none;
+  border: 1px dashed var(--rule-strong); border-radius: 999px; color: var(--fg-3); font: inherit; font-size: var(--t-fine); font-weight: 600; cursor: pointer; }
+.fdisc-btn:hover, .fdisc.open .fdisc-btn { color: var(--fg); border-style: solid; }
+.fdisc-caret { width: 7px; height: 7px; border-right: 1.5px solid currentColor; border-bottom: 1.5px solid currentColor; transform: rotate(-45deg); transition: transform 180ms var(--ease-out); }
+.fdisc.open .fdisc-caret { transform: rotate(45deg); }
+.fdisc-n { min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--gold); color: var(--ink); font-size: 11px; display: inline-grid; place-items: center; }
+.fdisc-panel { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.fdisc-panel[hidden] { display: none; }
+.fdisc-chip { display: inline-flex; align-items: center; gap: 7px; height: 28px; padding: 0 10px; border-radius: 999px; font: inherit;
+  font-size: 12px; font-weight: 600; background: var(--ink-1); color: var(--fg-3); border: 1px solid var(--rule); cursor: pointer; }
+.fdisc-chip:disabled { opacity: .4; cursor: default; }
+.fdisc-chip .fdisc-count { color: var(--fg-4); font-variant-numeric: tabular-nums; }
+.fdisc-chip[aria-pressed="true"] { color: var(--fg); border-color: var(--gold); background: color-mix(in oklab, var(--gold) 14%, var(--ink-1)); }
+.fdisc-chip.t-good[aria-pressed="true"] { border-color: var(--up); background: color-mix(in oklab, var(--up) 14%, var(--ink-1)); }
+.fdisc-chip.t-warn[aria-pressed="true"] { border-color: var(--mid); background: color-mix(in oklab, var(--mid) 14%, var(--ink-1)); }
+.fdisc-chip.t-bad[aria-pressed="true"] { border-color: var(--down); background: color-mix(in oklab, var(--down) 14%, var(--ink-1)); }
+.fdisc-clear { height: 28px; padding: 0 8px; background: none; border: 0; color: var(--fg-3); font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -2630,6 +2658,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
  * (vendor/anime.min.js) only when it is loaded.
  *
  *   DRDUI.commandPalette(opts)  "Find..." palette: press F or Cmd/Ctrl+K
+ *   DRDUI.fluidTabs(el, opts)   tabs with a sliding indicator
+ *   DRDUI.filterDisclosure(el, opts)  a "Filter" button that opens into chips
  */
 (function () {
   "use strict";
@@ -2766,7 +2796,94 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       destroy() { close(true); window.removeEventListener("keydown", onKey, true); host.innerHTML = ""; } };
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette });
+  /* ----------------------------------------------------------- fluid tabs
+   * opts: { key, label, tabs: [{ id, label, count? }], active, onChange(id) }
+   * The app re-renders the page on every change, so the indicator remembers
+   * where it was (per key) and slides from there to the new tab. */
+  const lastTab = {};
+  function fluidTabs(host, opts) {
+    host.innerHTML = '<div class="ftabs" role="tablist" aria-label="' + esc(opts.label || "Tabs") + '">' +
+      '<span class="ftabs-ind" aria-hidden="true"></span>' +
+      opts.tabs.map((t) => '<button type="button" role="tab" class="ftabs-tab" data-id="' + esc(t.id) + '" aria-selected="' +
+        (t.id === opts.active) + '" tabindex="' + (t.id === opts.active ? "0" : "-1") + '">' + esc(t.label) +
+        (t.count != null ? '<span class="ftabs-count">' + esc(t.count) + "</span>" : "") + "</button>").join("") + "</div>";
+    const bar = host.querySelector(".ftabs"), ind = host.querySelector(".ftabs-ind");
+    const place = (btn, animated) => {
+      ind.style.transition = animated && !REDUCED ? "" : "none";
+      ind.style.width = btn.offsetWidth + "px";
+      ind.style.transform = "translateX(" + btn.offsetLeft + "px)";
+    };
+    const cur = bar.querySelector('[aria-selected="true"]') || bar.querySelector(".ftabs-tab");
+    const prev = lastTab[opts.key];
+    if (prev && prev.id !== opts.active) {
+      ind.style.transition = "none"; ind.style.width = prev.w + "px"; ind.style.transform = "translateX(" + prev.x + "px)";
+      requestAnimationFrame(() => requestAnimationFrame(() => place(cur, true)));
+    } else place(cur, false);
+    lastTab[opts.key] = { id: opts.active, x: cur.offsetLeft, w: cur.offsetWidth };
+    const pick = (btn) => {
+      if (!btn || btn.dataset.id === opts.active) return;
+      lastTab[opts.key] = { id: opts.active, x: cur.offsetLeft, w: cur.offsetWidth };
+      opts.onChange(btn.dataset.id);
+    };
+    bar.addEventListener("click", (e) => pick(e.target.closest(".ftabs-tab")));
+    bar.addEventListener("keydown", (e) => {
+      if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return;
+      const all = Array.from(bar.querySelectorAll(".ftabs-tab"));
+      const i = all.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const next = all[(i + (e.key === "ArrowRight" ? 1 : all.length - 1)) % all.length];
+      pick(next);
+      // The page re-renders on change, so find the new tab in the live DOM,
+      // not in this (now detached) host.
+      const hostId = host.id;
+      setTimeout(() => {
+        const live = (hostId && document.getElementById(hostId)) || host;
+        const n = live.querySelector('.ftabs-tab[data-id="' + next.dataset.id + '"]');
+        if (n) n.focus();
+      }, 0);
+    });
+    return { el: bar };
+  }
+
+  /* ----------------------------------------------------------- filter disclosure
+   * opts: { key, label, items: [{ id, label, count, tone? }], selected: [ids], onChange(ids) }
+   * A button that opens into toggle chips; stays open across re-renders. */
+  const openState = {};
+  function filterDisclosure(host, opts) {
+    const sel = new Set(opts.selected || []);
+    const open = !!openState[opts.key] || sel.size > 0;
+    const pid = "fd" + (++uid);
+    host.innerHTML = '<div class="fdisc' + (open ? " open" : "") + '">' +
+      '<button type="button" class="fdisc-btn" aria-expanded="' + open + '" aria-controls="' + pid + '">' +
+        '<span class="fdisc-caret" aria-hidden="true"></span>' + esc(opts.label) +
+        (sel.size ? '<span class="fdisc-n">' + sel.size + "</span>" : "") + "</button>" +
+      '<div class="fdisc-panel" id="' + pid + '" role="group" aria-label="' + esc(opts.label) + '"' + (open ? "" : " hidden") + ">" +
+        opts.items.map((it) => '<button type="button" class="fdisc-chip' + (it.tone ? " t-" + esc(it.tone) : "") + '" data-id="' + esc(it.id) +
+          '" aria-pressed="' + sel.has(it.id) + '"' + (it.count === 0 && !sel.has(it.id) ? " disabled" : "") + ">" +
+          esc(it.label) + '<span class="fdisc-count">' + esc(it.count) + "</span></button>").join("") +
+        (sel.size ? '<button type="button" class="fdisc-clear">Clear</button>' : "") +
+      "</div></div>";
+    const btn = host.querySelector(".fdisc-btn"), panel = host.querySelector(".fdisc-panel");
+    btn.addEventListener("click", () => {
+      openState[opts.key] = panel.hidden;
+      panel.hidden = !panel.hidden;
+      btn.setAttribute("aria-expanded", String(!panel.hidden));
+      host.querySelector(".fdisc").classList.toggle("open", !panel.hidden);
+      if (!panel.hidden) animate({ targets: panel.querySelectorAll(".fdisc-chip, .fdisc-clear"), opacity: [0, 1], translateY: [-4, 0],
+        delay: window.anime ? window.anime.stagger(18) : 0, duration: 180, easing: "easeOutQuad" });
+    });
+    panel.addEventListener("click", (e) => {
+      if (e.target.closest(".fdisc-clear")) { openState[opts.key] = true; opts.onChange([]); return; }
+      const c = e.target.closest(".fdisc-chip");
+      if (!c || c.disabled) return;
+      sel.has(c.dataset.id) ? sel.delete(c.dataset.id) : sel.add(c.dataset.id);
+      openState[opts.key] = true;
+      opts.onChange(Array.from(sel));
+    });
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure });
 })();
 </script>
 <script>
@@ -2784,7 +2901,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     view: "overview",
     company: { query: "", results: null, criteria: null, sel: new Set(), sort: "score" },
     person: { query: "", results: null, criteria: null, sel: new Set() },
-    inbox: { filter: "Need Reply", active: null },
+    inbox: { filter: "Need Reply", active: null, intents: [] },
     campaign: null,
     agentBusy: false,
   };
@@ -4444,14 +4561,13 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
 
   // ------------------------------------------------------------- INBOX
   VIEWS.inbox = function () {
-    const filters = ["Need Reply", "Replied", "All"];
     const list = inboxList();
     if (!state.inbox.active && list.length) state.inbox.active = list[0].id;
     const act = ws.conversations.find((c) => c.id === state.inbox.active) || list[0];
     return '<div class="page-head"><div><h2>Inbox</h2>' +
       "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically.</p></div>" +
-      '<div class="head-actions">' + filters.map((f) =>
-        '<button class="btn ' + (state.inbox.filter === f ? "" : "ghost") + ' sm" data-fil="' + f + '">' + f + "</button>").join("") + "</div></div>" +
+      '<div class="head-actions" id="inbox-tabs"></div></div>' +
+      '<div class="inbox-filters" id="inbox-intents"></div>' +
       '<div class="inbox"><div class="thread-list">' +
         (list.length ? list.map((c) => {
           const p = E.personById(c.personId), co = E.companyById(c.companyId);
@@ -4472,11 +4588,15 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     return c.preview || "";
   }
 
-  function inboxList() {
+  function inboxByStatus(filter) {
     let l = convos().slice().sort((a, b) => b.at - a.at);
-    if (state.inbox.filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
-    if (state.inbox.filter === "Replied") l = l.filter((c) => c.status === "Replied");
+    if (filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
+    if (filter === "Replied") l = l.filter((c) => c.status === "Replied");
     return l;
+  }
+  function inboxList() {
+    const l = inboxByStatus(state.inbox.filter), want = state.inbox.intents || [];
+    return want.length ? l.filter((c) => want.indexOf(c.intent) > -1) : l;
   }
   function threadView(c) {
     if (c.messages === null) return '<div class="loading"><div class="spin"></div>Loading conversation\u2026</div>';
@@ -4536,7 +4656,26 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     }
   }
   WIRE.inbox = function () {
-    $$("[data-fil]").forEach((b) => (b.onclick = () => { state.inbox.filter = b.dataset.fil; state.inbox.active = null; go("inbox"); }));
+    // Status tabs (FluidTabs) and the intent filter (FilterDisclosure), components.js.
+    if (window.DRDUI && $("#inbox-tabs")) {
+      window.DRDUI.fluidTabs($("#inbox-tabs"), {
+        key: "inbox-status", label: "Conversations", active: state.inbox.filter,
+        tabs: ["Need Reply", "Replied", "All"].map((f) => ({ id: f, label: f, count: inboxByStatus(f).length })),
+        onChange: (id) => { state.inbox.filter = id; state.inbox.active = null; go("inbox"); },
+      });
+      const base = inboxByStatus(state.inbox.filter);
+      window.DRDUI.filterDisclosure($("#inbox-intents"), {
+        key: "inbox-intents", label: "Filter by intent", selected: state.inbox.intents,
+        // The classifier's intents, plus any label on a conversation that is not
+        // one of them ("Neutral" for replies it could not place), so every
+        // conversation can be reached by a chip.
+        items: E.INTENTS.map((i) => ({ id: i.key, label: i.key, tone: i.color }))
+          .concat([...new Set(base.map((c) => c.intent))].filter((k) => k && !E.INTENTS.some((i) => i.key === k))
+            .map((k) => ({ id: k, label: k, tone: "muted" })))
+          .map((it) => Object.assign(it, { count: base.filter((c) => c.intent === it.id).length })),
+        onChange: (ids) => { state.inbox.intents = ids; state.inbox.active = null; go("inbox"); },
+      });
+    }
     $$("[data-th]").forEach(function (d) {
       d.onclick = async function () {
         state.inbox.active = d.dataset.th;

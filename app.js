@@ -12,7 +12,7 @@
     view: "overview",
     company: { query: "", results: null, criteria: null, sel: new Set(), sort: "score" },
     person: { query: "", results: null, criteria: null, sel: new Set() },
-    inbox: { filter: "Need Reply", active: null },
+    inbox: { filter: "Need Reply", active: null, intents: [] },
     campaign: null,
     agentBusy: false,
   };
@@ -1672,14 +1672,13 @@
 
   // ------------------------------------------------------------- INBOX
   VIEWS.inbox = function () {
-    const filters = ["Need Reply", "Replied", "All"];
     const list = inboxList();
     if (!state.inbox.active && list.length) state.inbox.active = list[0].id;
     const act = ws.conversations.find((c) => c.id === state.inbox.active) || list[0];
     return '<div class="page-head"><div><h2>Inbox</h2>' +
       "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically.</p></div>" +
-      '<div class="head-actions">' + filters.map((f) =>
-        '<button class="btn ' + (state.inbox.filter === f ? "" : "ghost") + ' sm" data-fil="' + f + '">' + f + "</button>").join("") + "</div></div>" +
+      '<div class="head-actions" id="inbox-tabs"></div></div>' +
+      '<div class="inbox-filters" id="inbox-intents"></div>' +
       '<div class="inbox"><div class="thread-list">' +
         (list.length ? list.map((c) => {
           const p = E.personById(c.personId), co = E.companyById(c.companyId);
@@ -1700,11 +1699,15 @@
     return c.preview || "";
   }
 
-  function inboxList() {
+  function inboxByStatus(filter) {
     let l = convos().slice().sort((a, b) => b.at - a.at);
-    if (state.inbox.filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
-    if (state.inbox.filter === "Replied") l = l.filter((c) => c.status === "Replied");
+    if (filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
+    if (filter === "Replied") l = l.filter((c) => c.status === "Replied");
     return l;
+  }
+  function inboxList() {
+    const l = inboxByStatus(state.inbox.filter), want = state.inbox.intents || [];
+    return want.length ? l.filter((c) => want.indexOf(c.intent) > -1) : l;
   }
   function threadView(c) {
     if (c.messages === null) return '<div class="loading"><div class="spin"></div>Loading conversation\u2026</div>';
@@ -1764,7 +1767,26 @@
     }
   }
   WIRE.inbox = function () {
-    $$("[data-fil]").forEach((b) => (b.onclick = () => { state.inbox.filter = b.dataset.fil; state.inbox.active = null; go("inbox"); }));
+    // Status tabs (FluidTabs) and the intent filter (FilterDisclosure), components.js.
+    if (window.DRDUI && $("#inbox-tabs")) {
+      window.DRDUI.fluidTabs($("#inbox-tabs"), {
+        key: "inbox-status", label: "Conversations", active: state.inbox.filter,
+        tabs: ["Need Reply", "Replied", "All"].map((f) => ({ id: f, label: f, count: inboxByStatus(f).length })),
+        onChange: (id) => { state.inbox.filter = id; state.inbox.active = null; go("inbox"); },
+      });
+      const base = inboxByStatus(state.inbox.filter);
+      window.DRDUI.filterDisclosure($("#inbox-intents"), {
+        key: "inbox-intents", label: "Filter by intent", selected: state.inbox.intents,
+        // The classifier's intents, plus any label on a conversation that is not
+        // one of them ("Neutral" for replies it could not place), so every
+        // conversation can be reached by a chip.
+        items: E.INTENTS.map((i) => ({ id: i.key, label: i.key, tone: i.color }))
+          .concat([...new Set(base.map((c) => c.intent))].filter((k) => k && !E.INTENTS.some((i) => i.key === k))
+            .map((k) => ({ id: k, label: k, tone: "muted" })))
+          .map((it) => Object.assign(it, { count: base.filter((c) => c.intent === it.id).length })),
+        onChange: (ids) => { state.inbox.intents = ids; state.inbox.active = null; go("inbox"); },
+      });
+    }
     $$("[data-th]").forEach(function (d) {
       d.onclick = async function () {
         state.inbox.active = d.dataset.th;
