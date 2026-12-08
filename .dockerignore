@@ -1,4 +1,6 @@
 .git
+.github
+.coderabbit.yaml
 node_modules
 server/drd.db
 server/drd.db-wal

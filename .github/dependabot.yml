@@ -1,0 +1,60 @@
+# Dependabot version updates.
+#
+# Dependabot reads this file from the DEFAULT branch (main) only, so it starts
+# working once this file is merged to main. Its pull requests target main too.
+#
+# What it watches:
+#   npm             package.json / package-lock.json (the optional Anthropic SDK;
+#                   the app has no runtime dependencies)
+#   github-actions  the actions used in .github/workflows/
+#   docker          the base image in the Dockerfile
+#
+# What it cannot watch: the libraries vendored by hand in vendor/ (ECharts,
+# Anime.js). vendor/README.md has the manual update procedure for those.
+#
+# Every update still goes through CI and human review. Nothing merges itself.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Toronto
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "deps"
+    groups:
+      npm-minor-and-patch:
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Toronto
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: "ci"
+    groups:
+      actions:
+        patterns: ["*"]
+
+  - package-ecosystem: docker
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: "09:00"
+      timezone: America/Toronto
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: "docker"
+    ignore:
+      # Stay on the Node 22 LTS line. node:sqlite needs 22.5+, and a Node major
+      # change is a deliberate decision, not a weekly bump.
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]

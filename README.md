@@ -79,6 +79,22 @@ repaint function that did not exist, an import report destroyed by its own
 success, an unsubscribe link that 404'd in every outgoing message, and a
 stored XSS. None of those were visible below the HTTP layer.
 
+### Automated review and dependency updates
+
+- **CodeRabbit** reviews every pull request into `main` or a `student-build/*`
+  branch, configured in `.coderabbit.yaml`. It is told the four frozen files
+  (`server/consent.js`, `sending.js`, `readiness.js`, `db.js`) need owner
+  approval and must only ever refuse more, and it runs shellcheck, hadolint,
+  actionlint, gitleaks, markdownlint and yamllint. It comments only. It
+  cannot merge, and a human review is still required. It needs the CodeRabbit
+  GitHub App installed on the repository.
+- **Dependabot** (`.github/dependabot.yml`) opens weekly pull requests for npm,
+  GitHub Actions and the Docker base image. It stays on the Node 22 line.
+  Dependabot reads its config from `main` only, so it starts once this file is
+  merged there. Anything vendored by hand is outside its reach and has to be
+  updated manually. Every update goes through CI and review, and nothing
+  merges itself.
+
 ---
 
 ## The three invariants
@@ -106,6 +122,7 @@ in the research.
 ```
 app.js  engine.js  data.js  workspace.js  styles.css   the browser client
 build.js                                               bundles the single-file artifact
+.coderabbit.yaml   .github/dependabot.yml              automated PR review and dependency updates
 campaigns/drdsports.json                               sequence copy, two audiences
 server/
   server.js        HTTP, routing, session auth, static
