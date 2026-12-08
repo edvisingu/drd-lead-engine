@@ -243,6 +243,19 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("an inline edit saves the legal name to the database", savedName === "UI Flow Test Org Inc.", String(savedName));
   ok("an invalid email is refused with a plain message", /valid email/.test(emailErr), emailErr);
 
+  console.log("\n7e. The engine tour opens on request, steps with the keyboard, and closes");
+  await pg.evaluate(() => window.__drd.go("overview")); await pg.waitForTimeout(600);
+  const tourAuto = await pg.evaluate(() => !!document.querySelector(".tour-backdrop"));
+  await pg.click("[data-act='tour']"); await pg.waitForTimeout(300);
+  const tour1 = await pg.evaluate(() => (document.querySelector(".tour-count") || {}).textContent || "");
+  await pg.keyboard.press("ArrowRight"); await pg.waitForTimeout(250);
+  const tour2 = await pg.evaluate(() => (document.querySelector(".tour-count") || {}).textContent || "");
+  await pg.keyboard.press("Escape"); await pg.waitForTimeout(200);
+  const tourGone = await pg.evaluate(() => !document.querySelector(".tour-backdrop") && document.activeElement.dataset.act === "tour");
+  ok("the tour never opens by itself", tourAuto === false);
+  ok("Take the tour opens step 1 and the right arrow moves to step 2", tour1 === "Step 1 of 5" && tour2 === "Step 2 of 5", tour1 + " / " + tour2);
+  ok("Escape closes the tour and returns focus to its button", tourGone);
+
   console.log("\n7b. Charts (Apache ECharts) and motion (Anime.js) load from this server");
   const libs0 = await pg.evaluate(() => ({ anime: typeof window.anime, echarts: typeof window.echarts }));
   await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(2500);

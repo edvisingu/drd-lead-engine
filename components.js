@@ -10,6 +10,7 @@
  *   DRDUI.fluidTabs(el, opts)   tabs with a sliding indicator
  *   DRDUI.filterDisclosure(el, opts)  a "Filter" button that opens into chips
  *   DRDUI.inlineEditCard(el, opts)    a details card edited one field at a time
+ *   DRDUI.featureTour(opts)           a step-by-step tour in a dialog
  */
 (function () {
   "use strict";
@@ -307,5 +308,74 @@
     return { data: () => Object.assign({}, data), edit: start };
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard });
+  /* ----------------------------------------------------------- feature tour
+   * opts: { steps: [{ id, title, description, icon (html), badge? (html), learnMore?: { label, action() } }],
+   *         onClose?() }
+   * A modal dialog: arrows move between steps, Escape closes, Tab stays inside,
+   * and focus returns to where it was. Never opens by itself. */
+  function featureTour(opts) {
+    const steps = opts.steps || [];
+    if (!steps.length || document.querySelector(".tour-backdrop")) return null;
+    const returnTo = document.activeElement;
+    const tid = "tour" + (++uid);
+    let i = 0;
+    const backdrop = document.createElement("div");
+    backdrop.className = "tour-backdrop";
+    backdrop.innerHTML = '<div class="tour-card" role="dialog" aria-modal="true" aria-labelledby="' + tid + '-t" aria-describedby="' + tid + '-d">' +
+      '<button type="button" class="tour-x" aria-label="Close the tour">\u00d7</button>' +
+      '<div class="tour-body"></div>' +
+      '<div class="tour-foot"><div class="tour-dots" aria-hidden="true">' + steps.map(() => "<i></i>").join("") + "</div>" +
+        '<div class="tour-btns"><button type="button" class="btn ghost sm tour-back">Back</button>' +
+        '<button type="button" class="btn sm tour-next">Next</button></div></div></div>';
+    const card = backdrop.querySelector(".tour-card"), body = backdrop.querySelector(".tour-body");
+    function paint(dir) {
+      const s = steps[i];
+      body.innerHTML =
+        '<div class="tour-art" aria-hidden="true"><div class="tour-tile">' + (s.icon || "") + "</div>" +
+          (s.badge ? '<div class="tour-badge">' + s.badge + "</div>" : "") + "</div>" +
+        '<div class="tour-count">Step ' + (i + 1) + " of " + steps.length + "</div>" +
+        '<h2 class="tour-title" id="' + tid + '-t">' + esc(s.title) + "</h2>" +
+        '<p class="tour-desc" id="' + tid + '-d">' + esc(s.description) + "</p>" +
+        (s.learnMore ? '<button type="button" class="tour-more">' + esc(s.learnMore.label) + " \u2192</button>" : "");
+      backdrop.querySelectorAll(".tour-dots i").forEach((d, k) => d.classList.toggle("on", k === i));
+      backdrop.querySelector(".tour-back").disabled = i === 0;
+      backdrop.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Done" : "Next";
+      if (dir) animate({ targets: body, opacity: [0, 1], translateX: [dir * 14, 0], duration: 220, easing: "easeOutQuad" });
+    }
+    function go(d) { const n = i + d; if (n < 0) return; if (n >= steps.length) return close(); i = n; paint(d); }
+    function close(then) {
+      document.removeEventListener("keydown", onKey, true);
+      backdrop.remove();
+      if (opts.onClose) opts.onClose();
+      if (typeof then === "function") then();
+      else if (returnTo && returnTo.focus) returnTo.focus();
+    }
+    function onKey(e) {
+      if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+      else if (e.key === "ArrowRight") { e.preventDefault(); go(1); }
+      else if (e.key === "ArrowLeft") { e.preventDefault(); go(-1); }
+      else if (e.key === "Tab") {
+        const f = Array.from(card.querySelectorAll("button:not([disabled])"));
+        if (!f.length) return;
+        const first = f[0], last = f[f.length - 1];
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+      }
+    }
+    backdrop.addEventListener("click", (e) => {
+      if (e.target === backdrop || e.target.closest(".tour-x")) return close();
+      if (e.target.closest(".tour-next")) return go(1);
+      if (e.target.closest(".tour-back")) return go(-1);
+      if (e.target.closest(".tour-more")) { const s = steps[i]; return close(() => s.learnMore.action()); }
+    });
+    document.addEventListener("keydown", onKey, true);
+    document.body.appendChild(backdrop);
+    paint(0);
+    animate({ targets: backdrop, opacity: [0, 1], duration: 160, easing: "easeOutQuad" });
+    animate({ targets: card, opacity: [0, 1], translateY: [8, 0], duration: 200, easing: "easeOutQuad" });
+    backdrop.querySelector(".tour-next").focus();
+    return { close, step: () => i };
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour });
 })();

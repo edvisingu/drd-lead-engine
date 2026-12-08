@@ -1189,6 +1189,7 @@
       "<h2>" + (isRollup() ? "Every brand, at a glance" : esc(brand().name) + " \u00b7 at a glance") + "</h2>" +
       "<p>What the agent did, who replied, who is hot, and what it is learning.</p>" +
       '</div><div class="head-actions">' +
+      '<button class="btn ghost" data-act="tour">' + ico("star") + "Take the tour</button>" +
       '<button class="btn ghost" data-act="run-agent">' + ico("agent") + 'Run agent cycle</button>' +
       '<button class="btn" data-nav2="campaigns">View campaigns</button></div></div>' +
 
@@ -1264,6 +1265,7 @@
       save(); renderBrandSwitch(); toast("Switched to " + brand().name); go("overview");
     }));
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
+    const tb = $("[data-act='tour']"); if (tb) tb.onclick = startTour;
   };
 
   // Simulate one autonomous agent cycle: find → research → write → send.
@@ -2548,6 +2550,32 @@
   // "Find..." command palette (components.js), mounted once. Its items are the
   // sidebar's own groups and screens, plus words people search by.
   let palette = null;
+  // The engine tour (components.js featureTour). Opened from Overview or Find;
+  // it never opens by itself.
+  function startTour() {
+    if (!window.DRDUI) return;
+    const focusAfter = (view, id) => () => {
+      go(view);
+      if (id) setTimeout(() => { const el = document.getElementById(id); if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); } }, 60);
+    };
+    window.DRDUI.featureTour({ steps: [
+      { id: "gate", title: "Nothing sends until you arm it", icon: ico("shield", 44), badge: ico("check", 20),
+        description: "Every message passes one gate: consent, suppression, daily caps and sender identity. Sending stays off until the Go live checks pass and you arm it.",
+        learnMore: { label: "Show me Go live", action: focusAfter("golive") } },
+      { id: "import", title: "Import contacts with consent", icon: ico("up", 44), badge: ico("list", 20),
+        description: "Each contact needs a consent record: where the address was published, when, and why it fits. Rows without one are refused, each with its reason.",
+        learnMore: { label: "Show me the import", action: focusAfter("golive", "gl-import") } },
+      { id: "campaigns", title: "Campaigns run sequences", icon: ico("campaigns", 44), badge: ico("clock", 20),
+        description: "Enrol contacts and each step goes through the gate on schedule, as a Gmail draft a person reviews before anything is sent.",
+        learnMore: { label: "Show me campaigns", action: focusAfter("campaigns") } },
+      { id: "inbox", title: "Replies sort themselves", icon: ico("inbox", 44), badge: ico("hot", 20),
+        description: "Replies are classified by intent. Opt-outs suppress the address everywhere at once; interested replies are flagged as hot.",
+        learnMore: { label: "Show me the inbox", action: focusAfter("inbox") } },
+      { id: "find", title: "Find anything", icon: ico("search", 44), badge: "F",
+        description: "Press F, or Ctrl+K, to jump to any screen by typing its name or what it does.",
+        learnMore: { label: "Open Find", action: () => palette && palette.open() } },
+    ] });
+  }
   const FIND_WORDS = {
     golive: "readiness arm disarm gate clearance checks", data: "suppression unsubscribe opt-out import consent compliance",
     queue: "jobs runner retries dead", pages: "personal page asset brief", inbox: "replies conversations",
@@ -2562,7 +2590,9 @@
         return NAV.map((n) => {
           if (n.g) { group = n.g; return null; }
           return { id: n.id, title: n.t, section: group, icon: ico(n.ic, 16), keywords: FIND_WORDS[n.id] || "", action: () => go(n.id) };
-        }).filter(Boolean);
+        }).filter(Boolean).concat([
+          { id: "tour", title: "Take the tour", section: "Help", icon: ico("star", 16), keywords: "help guide onboarding how", action: startTour },
+        ]);
       },
     });
   }
