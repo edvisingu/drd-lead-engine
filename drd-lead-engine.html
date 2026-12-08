@@ -436,6 +436,46 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .bars-empty { font-size: var(--t-fine); color: var(--fg-3); line-height: 1.5; }
 /* ECharts containers (vendor/README.md). Height is set per chart inline. */
 .chart { width: 100%; min-width: 0; }
+/* ---- "Find..." command palette (components.js) ---------------------- */
+.cmdk-host { position: relative; }
+.cmdk-trigger {
+  display: inline-flex; align-items: center; gap: 9px; height: 32px; width: 220px; padding: 0 8px 0 11px;
+  background: var(--ink-1); border: 1px solid var(--rule); border-radius: 8px; color: var(--fg-3);
+  font: inherit; font-size: var(--t-fine); cursor: pointer; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.cmdk-trigger:hover { color: var(--fg); border-color: var(--rule-strong); }
+.cmdk-trigger .ic { opacity: .7; flex: none; }
+.cmdk-trigger-text { flex: 1; text-align: left; }
+.cmdk-trigger kbd, .cmdk-esc, .cmdk-kbd {
+  font: 600 11px/1 ui-monospace, Menlo, monospace; color: var(--fg-4); background: var(--ink-2);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px;
+}
+.cmdk-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(4, 5, 10, .45); backdrop-filter: blur(2px); }
+.cmdk-panel {
+  position: fixed; z-index: 81; display: flex; flex-direction: column; max-height: min(420px, 80vh);
+  background: var(--ink-1); border: 1px solid var(--rule-strong); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 32px 64px -16px rgba(0, 0, 0, .6); transform-origin: top left;
+}
+.cmdk-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--rule); color: var(--fg-4); }
+.cmdk-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; }
+.cmdk-input::placeholder { color: var(--fg-4); }
+/* The panel is the focus context; the global ring inside it read as a second box. */
+.cmdk-input:focus-visible { outline: none; }
+.cmdk-head:focus-within { border-bottom-color: var(--gold); }
+.cmdk-list { overflow-y: auto; padding: 6px; }
+.cmdk-section + .cmdk-section { margin-top: 8px; }
+.cmdk-section-title { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-4); }
+.cmdk-option { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 7px; color: var(--fg-3); cursor: pointer; font-size: 14px; font-weight: 500; }
+.cmdk-option .cmdk-icon { display: inline-flex; color: var(--fg-4); }
+.cmdk-option .cmdk-title { flex: 1; }
+.cmdk-option.on { background: var(--ink-3); color: var(--fg); }
+.cmdk-option.on .cmdk-icon { color: var(--gold); }
+.cmdk-empty { padding: 40px 12px; text-align: center; font-size: var(--t-fine); color: var(--fg-3); }
+@media (max-width: 760px) {
+  .cmdk-trigger { width: 34px; padding: 0; justify-content: center; }
+  .cmdk-trigger-text, .cmdk-trigger kbd { display: none; }
+}
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }
@@ -1020,6 +1060,7 @@ p, .note { text-wrap: pretty; }
       <header class="topbar">
         <h1 id="ptitle">Overview</h1>
         <span class="grow"></span>
+        <div id="cmdk"></div>
         <span class="pill muted" id="modepill">Local demo</span>
         <div class="agent-pill" id="agentstatus"><span class="dot"></span>Agent active</div>
         <div class="who">AN</div>
@@ -2577,6 +2618,155 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   }
 
   window.TechText = TechText;
+})();
+</script>
+<script>
+/* UI components for the vanilla client, after React designs the owner supplied.
+ *
+ * The originals are React + Tailwind + Motion; this client has no build step
+ * and no React, so each is re-implemented here with the same behaviour and the
+ * app's own tokens. Each is a function that mounts into a container and
+ * returns a small handle. All honour prefers-reduced-motion, and use Anime.js
+ * (vendor/anime.min.js) only when it is loaded.
+ *
+ *   DRDUI.commandPalette(opts)  "Find..." palette: press F or Cmd/Ctrl+K
+ */
+(function () {
+  "use strict";
+  const REDUCED = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const animate = (opts) => { if (!REDUCED && window.anime) return window.anime(opts); if (opts.complete) opts.complete(); return null; };
+  const typing = (el) => !!el && (el.tagName === "INPUT" || el.tagName === "TEXTAREA" || el.tagName === "SELECT" || el.isContentEditable);
+  let uid = 0;
+
+  /* ----------------------------------------------------------- command palette
+   * opts.mount   element that holds the trigger button
+   * opts.items() -> [{ id, title, section, icon (html), shortcut?, action() }]
+   * opts.icon    html for the search glyph
+   * Sections render in the order their first item appears. */
+  function commandPalette(opts) {
+    const id = "cmdk" + (++uid);
+    let open = false, query = "", active = 0, items = [], filtered = [];
+    const host = opts.mount;
+    host.classList.add("cmdk-host");
+    host.innerHTML =
+      '<button type="button" class="cmdk-trigger" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="F Control+K Meta+K">' +
+        opts.icon + '<span class="cmdk-trigger-text">Find…</span><kbd>F</kbd></button>';
+    const trigger = host.querySelector(".cmdk-trigger");
+    let backdrop = null, panel = null, input = null, list = null;
+
+    function build() {
+      backdrop = document.createElement("div");
+      backdrop.className = "cmdk-backdrop";
+      backdrop.addEventListener("click", close);
+      panel = document.createElement("div");
+      panel.className = "cmdk-panel";
+      panel.setAttribute("role", "dialog");
+      panel.setAttribute("aria-modal", "true");
+      panel.setAttribute("aria-label", "Find a screen or action");
+      panel.innerHTML =
+        '<div class="cmdk-head">' + opts.icon +
+          '<input class="cmdk-input" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" ' +
+          'aria-controls="' + id + '-list" placeholder="Find…" autocomplete="off" spellcheck="false">' +
+          '<kbd class="cmdk-esc">Esc</kbd></div>' +
+        '<div class="cmdk-list" id="' + id + '-list" role="listbox" aria-label="Results"></div>';
+      panel.addEventListener("click", (e) => e.stopPropagation());
+      input = panel.querySelector(".cmdk-input");
+      list = panel.querySelector(".cmdk-list");
+      input.addEventListener("input", () => { query = input.value; active = 0; render(); });
+      input.addEventListener("keydown", onInputKey);
+      list.addEventListener("mousemove", (e) => {
+        const o = e.target.closest("[data-i]");
+        if (o && +o.dataset.i !== active) { active = +o.dataset.i; mark(); }
+      });
+      list.addEventListener("click", (e) => { const o = e.target.closest("[data-i]"); if (o) run(+o.dataset.i); });
+    }
+
+    function render() {
+      const q = query.trim().toLowerCase();
+      filtered = items.filter((it) => !q || it.title.toLowerCase().includes(q) || (it.keywords || "").toLowerCase().includes(q));
+      if (!filtered.length) {
+        list.innerHTML = '<div class="cmdk-empty">No results for “' + esc(query) + "”</div>";
+        input.removeAttribute("aria-activedescendant");
+        return;
+      }
+      const order = [], groups = {};
+      filtered.forEach((it, i) => { if (!groups[it.section]) { groups[it.section] = []; order.push(it.section); } groups[it.section].push([it, i]); });
+      list.innerHTML = order.map((s) =>
+        '<div class="cmdk-section" role="group" aria-label="' + esc(s) + '"><div class="cmdk-section-title" aria-hidden="true">' + esc(s) + "</div>" +
+        groups[s].map(([it, i]) =>
+          '<div class="cmdk-option" role="option" id="' + id + "-o" + i + '" data-i="' + i + '" aria-selected="false">' +
+            '<span class="cmdk-icon">' + (it.icon || "") + "</span>" +
+            '<span class="cmdk-title">' + esc(it.title) + "</span>" +
+            (it.shortcut ? '<kbd class="cmdk-kbd">' + esc(it.shortcut) + "</kbd>" : "") +
+          "</div>").join("") + "</div>").join("");
+      mark();
+    }
+    function mark() {
+      list.querySelectorAll(".cmdk-option").forEach((o) => {
+        const on = +o.dataset.i === active;
+        o.classList.toggle("on", on);
+        o.setAttribute("aria-selected", on ? "true" : "false");
+        if (on) { input.setAttribute("aria-activedescendant", o.id); o.scrollIntoView({ block: "nearest" }); }
+      });
+    }
+    function onInputKey(e) {
+      if (!filtered.length) return;
+      if (e.key === "ArrowDown") { e.preventDefault(); active = (active + 1) % filtered.length; mark(); }
+      else if (e.key === "ArrowUp") { e.preventDefault(); active = (active - 1 + filtered.length) % filtered.length; mark(); }
+      else if (e.key === "Enter") { e.preventDefault(); run(active); }
+    }
+    function run(i) {
+      const it = filtered[i];
+      if (!it) return;
+      close(true);
+      it.action();
+    }
+
+    function show() {
+      if (open) return;
+      if (!panel) build();
+      open = true; query = ""; active = 0;
+      items = (opts.items() || []).filter(Boolean);
+      input.value = "";
+      render();
+      document.body.append(backdrop, panel);
+      const r = trigger.getBoundingClientRect();
+      // Grow out of the trigger: same top-left, as the original's shared
+      // layout animation does; kept on screen on narrow viewports.
+      const w = Math.min(400, window.innerWidth - 24);
+      panel.style.width = w + "px";
+      panel.style.top = Math.max(12, r.top - 8) + "px";
+      panel.style.left = Math.max(12, Math.min(r.left - 8, window.innerWidth - w - 12)) + "px";
+      trigger.setAttribute("aria-expanded", "true");
+      animate({ targets: backdrop, opacity: [0, 1], duration: 150, easing: "easeOutQuad" });
+      animate({ targets: panel, opacity: [0, 1], scale: [0.96, 1], translateY: [-4, 0], duration: 150, easing: "easeOutQuad" });
+      setTimeout(() => input.focus(), 0);
+    }
+    function close(skipFocus) {
+      if (!open) return;
+      open = false;
+      trigger.setAttribute("aria-expanded", "false");
+      backdrop.remove(); panel.remove();
+      if (skipFocus !== true) trigger.focus();
+    }
+
+    trigger.addEventListener("click", show);
+    // Capture phase, as the original: Escape closes before anything else sees it.
+    const onKey = (e) => {
+      const k = (e.key || "").toLowerCase();
+      if (!open && ((k === "f" && !e.metaKey && !e.ctrlKey && !e.altKey && !typing(document.activeElement)) ||
+          (k === "k" && (e.metaKey || e.ctrlKey)))) {
+        if (document.querySelector(".tour-backdrop, #drawer.open")) return;
+        e.preventDefault(); show();
+      } else if (open && e.key === "Escape") { e.preventDefault(); e.stopPropagation(); close(); }
+    };
+    window.addEventListener("keydown", onKey, true);
+    return { open: show, close, isOpen: () => open,
+      destroy() { close(true); window.removeEventListener("keydown", onKey, true); host.innerHTML = ""; } };
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette });
 })();
 </script>
 <script>
@@ -5059,6 +5249,27 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   }
 
+  // "Find..." command palette (components.js), mounted once. Its items are the
+  // sidebar's own groups and screens, plus words people search by.
+  let palette = null;
+  const FIND_WORDS = {
+    golive: "readiness arm disarm gate clearance checks", data: "suppression unsubscribe opt-out import consent compliance",
+    queue: "jobs runner retries dead", pages: "personal page asset brief", inbox: "replies conversations",
+    hot: "interested leads", analytics: "charts funnel reply rate", campaigns: "sequence enrol leads",
+  };
+  function mountPalette() {
+    if (palette || !window.DRDUI || !$("#cmdk")) return;
+    palette = window.DRDUI.commandPalette({
+      mount: $("#cmdk"), icon: ico("search", 16),
+      items: () => {
+        let group = "";
+        return NAV.map((n) => {
+          if (n.g) { group = n.g; return null; }
+          return { id: n.id, title: n.t, section: group, icon: ico(n.ic, 16), keywords: FIND_WORDS[n.id] || "", action: () => go(n.id) };
+        }).filter(Boolean);
+      },
+    });
+  }
   async function boot() {
     try {
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
@@ -5070,6 +5281,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     }
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
@@ -5095,6 +5307,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
 
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }

@@ -2477,6 +2477,27 @@
     };
   }
 
+  // "Find..." command palette (components.js), mounted once. Its items are the
+  // sidebar's own groups and screens, plus words people search by.
+  let palette = null;
+  const FIND_WORDS = {
+    golive: "readiness arm disarm gate clearance checks", data: "suppression unsubscribe opt-out import consent compliance",
+    queue: "jobs runner retries dead", pages: "personal page asset brief", inbox: "replies conversations",
+    hot: "interested leads", analytics: "charts funnel reply rate", campaigns: "sequence enrol leads",
+  };
+  function mountPalette() {
+    if (palette || !window.DRDUI || !$("#cmdk")) return;
+    palette = window.DRDUI.commandPalette({
+      mount: $("#cmdk"), icon: ico("search", 16),
+      items: () => {
+        let group = "";
+        return NAV.map((n) => {
+          if (n.g) { group = n.g; return null; }
+          return { id: n.id, title: n.t, section: group, icon: ico(n.ic, 16), keywords: FIND_WORDS[n.id] || "", action: () => go(n.id) };
+        }).filter(Boolean);
+      },
+    });
+  }
   async function boot() {
     try {
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
@@ -2488,6 +2509,7 @@
     }
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
@@ -2513,6 +2535,7 @@
 
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }

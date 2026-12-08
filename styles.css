@@ -433,6 +433,46 @@ table.tbl th.right { text-align: right; padding-right: calc(14px - 0.12em); }
 .bars-empty { font-size: var(--t-fine); color: var(--fg-3); line-height: 1.5; }
 /* ECharts containers (vendor/README.md). Height is set per chart inline. */
 .chart { width: 100%; min-width: 0; }
+/* ---- "Find..." command palette (components.js) ---------------------- */
+.cmdk-host { position: relative; }
+.cmdk-trigger {
+  display: inline-flex; align-items: center; gap: 9px; height: 32px; width: 220px; padding: 0 8px 0 11px;
+  background: var(--ink-1); border: 1px solid var(--rule); border-radius: 8px; color: var(--fg-3);
+  font: inherit; font-size: var(--t-fine); cursor: pointer; transition: border-color var(--fast) var(--ease), color var(--fast) var(--ease);
+}
+.cmdk-trigger:hover { color: var(--fg); border-color: var(--rule-strong); }
+.cmdk-trigger .ic { opacity: .7; flex: none; }
+.cmdk-trigger-text { flex: 1; text-align: left; }
+.cmdk-trigger kbd, .cmdk-esc, .cmdk-kbd {
+  font: 600 11px/1 ui-monospace, Menlo, monospace; color: var(--fg-4); background: var(--ink-2);
+  border: 1px solid var(--rule); border-radius: 4px; padding: 3px 6px;
+}
+.cmdk-backdrop { position: fixed; inset: 0; z-index: 80; background: rgba(4, 5, 10, .45); backdrop-filter: blur(2px); }
+.cmdk-panel {
+  position: fixed; z-index: 81; display: flex; flex-direction: column; max-height: min(420px, 80vh);
+  background: var(--ink-1); border: 1px solid var(--rule-strong); border-radius: 14px; overflow: hidden;
+  box-shadow: 0 32px 64px -16px rgba(0, 0, 0, .6); transform-origin: top left;
+}
+.cmdk-head { display: flex; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--rule); color: var(--fg-4); }
+.cmdk-input { flex: 1; min-width: 0; background: transparent; border: 0; outline: 0; color: var(--fg); font: inherit; font-size: 15px; font-weight: 500; }
+.cmdk-input::placeholder { color: var(--fg-4); }
+/* The panel is the focus context; the global ring inside it read as a second box. */
+.cmdk-input:focus-visible { outline: none; }
+.cmdk-head:focus-within { border-bottom-color: var(--gold); }
+.cmdk-list { overflow-y: auto; padding: 6px; }
+.cmdk-section + .cmdk-section { margin-top: 8px; }
+.cmdk-section-title { padding: 6px 10px 4px; font-size: 11px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: var(--fg-4); }
+.cmdk-option { display: flex; align-items: center; gap: 11px; padding: 9px 10px; border-radius: 7px; color: var(--fg-3); cursor: pointer; font-size: 14px; font-weight: 500; }
+.cmdk-option .cmdk-icon { display: inline-flex; color: var(--fg-4); }
+.cmdk-option .cmdk-title { flex: 1; }
+.cmdk-option.on { background: var(--ink-3); color: var(--fg); }
+.cmdk-option.on .cmdk-icon { color: var(--gold); }
+.cmdk-empty { padding: 40px 12px; text-align: center; font-size: var(--t-fine); color: var(--fg-3); }
+@media (max-width: 760px) {
+  .cmdk-trigger { width: 34px; padding: 0; justify-content: center; }
+  .cmdk-trigger-text, .cmdk-trigger kbd { display: none; }
+}
+
 .chart-key { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-bottom: 10px; font-size: var(--t-fine); color: var(--fg-3); }
 .chart-key span { display: inline-flex; align-items: center; gap: 7px; }
 .chart-key i { width: 10px; height: 10px; border-radius: 3px; display: inline-block; }

@@ -204,6 +204,20 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("formula-leading values are neutralised", cells.slice(0, 5).every((c) => /^"?'/.test(c)), JSON.stringify(cells));
   ok("ordinary values are unchanged", cells[5] === "Normal FC" && cells[6] === '"a,b"', JSON.stringify(cells.slice(5)));
 
+  console.log("\n7a. The Find palette (F) navigates by keyboard");
+  await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+  await pg.keyboard.press("f"); await pg.waitForTimeout(300);
+  const palOpen = await pg.evaluate(() => !!document.querySelector(".cmdk-panel") && document.activeElement.classList.contains("cmdk-input"));
+  await pg.keyboard.type("supp"); await pg.waitForTimeout(150);
+  await pg.keyboard.press("Enter"); await pg.waitForTimeout(700);
+  const palNav = await pg.evaluate(() => document.getElementById("ptitle").textContent);
+  await pg.keyboard.press("Control+k"); await pg.waitForTimeout(250);
+  await pg.keyboard.press("Escape"); await pg.waitForTimeout(150);
+  const palEsc = await pg.evaluate(() => ({ open: !!document.querySelector(".cmdk-panel"), focus: document.activeElement.className }));
+  ok("pressing F opens Find with focus in its search box", palOpen);
+  ok("typing filters and Enter opens the screen", palNav === "Data & Compliance", palNav);
+  ok("Escape closes it and returns focus to the trigger", !palEsc.open && /cmdk-trigger/.test(palEsc.focus), JSON.stringify(palEsc));
+
   console.log("\n7b. Charts (Apache ECharts) and motion (Anime.js) load from this server");
   const libs0 = await pg.evaluate(() => ({ anime: typeof window.anime, echarts: typeof window.echarts }));
   await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(2500);

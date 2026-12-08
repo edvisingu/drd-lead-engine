@@ -24,7 +24,7 @@ const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;7
 // The vendored libraries are inlined too (vendor/README.md). ECharts is loaded
 // on demand by the served app; here it is present up front, which the loader
 // detects, because the single file has no server to fetch it from.
-const MODULES = ["data.js", "engine.js", "workspace.js", "vendor/anime.min.js", "vendor/echarts.common.min.js", "techtext.js", "app.js"];
+const MODULES = ["data.js", "engine.js", "workspace.js", "vendor/anime.min.js", "vendor/echarts.common.min.js", "techtext.js", "components.js", "app.js"];
 
 // Body markup: everything between <body> and the first <script>.
 const index = read("index.html");
