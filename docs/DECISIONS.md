@@ -231,3 +231,17 @@ The brief's `npm install` lines were met by vendoring the same packages from the
 
 **Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
 
+**Follow-up, 8 December: React component designs.** The owner supplied six React components and a recharts analytics page. Each was rebuilt in vanilla JS in `components.js` and placed where it does a real job:
+
+| Supplied | Became |
+|---|---|
+| CommandSearch | The **Find** palette in the top bar. Press F or Cmd/Ctrl+K to reach every screen and the tour. |
+| FluidTabs | The Inbox status tabs, with a sliding indicator. |
+| FilterDisclosure | The Inbox **Filter by intent** chips. |
+| InlineEditCard | **Sender identity** on Settings, on the existing `PATCH /v1/org`. Go live's check now links to it. |
+| FeatureTour | A five-step engine tour. It opens only on request. |
+| recharts AnalyticsPage | Its layout only: metric cards with sparklines and an area chart, drawn with the existing ECharts. |
+| ContextualAIBar | **Not used.** It is a music-editing toolbar (cut, timer, vocals, audio), and a "Refine with AI" bar would imply AI features that are not switched on. |
+
+No backend change.
+
