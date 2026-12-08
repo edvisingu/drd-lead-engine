@@ -774,7 +774,12 @@ table.tbl tbody tr:nth-child(n+5) { animation-delay: 100ms; }
 .mobilebar, .sheet, .sheet-veil { display: none; }
 
 /* ======================================================== LOGIN */
-.login-wrap { min-height: 100%; display: grid; place-items: center; padding: 24px; background: var(--ink); }
+.login-wrap { min-height: 100%; display: grid; place-items: center; align-content: center; gap: 8px; padding: 24px; background: var(--ink); }
+/* Sign-in hero (techtext.js): decorative, aria-hidden; the card's h1 carries the name. */
+.login-hero { width: min(760px, 100%); height: clamp(104px, 24vw, 220px); color: var(--fg-3); touch-action: none; user-select: none; }
+.login-hero .tt-svg { display: block; overflow: visible; cursor: grab; }
+.login-hero .tt-svg.tt-dragging { cursor: grabbing; }
+@media (max-height: 640px) { .login-hero { height: 96px; } }
 .login-card { width: 100%; max-width: 368px; background: var(--ink-1); border: 1px solid var(--rule); border-radius: var(--r-lg); padding: 30px 26px; }
 .login-brand { display: flex; justify-content: center; margin-bottom: 18px; }
 .login-brand .mono {

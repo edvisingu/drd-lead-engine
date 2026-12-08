@@ -229,3 +229,5 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 
 The brief's `npm install` lines were met by vendoring the same packages from the npm registry, integrity checked. A browser cannot load `node_modules` without a bundler, which this app deliberately lacks. GetLayers, UberDesigner, MotionSites, Puncta and vgpu were not used, as the brief says.
 
+**Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
+

@@ -2428,8 +2428,14 @@
     }
   }
 
+  // The sign-in hero (techtext.js). One instance at a time: destroyed before
+  // the screen is redrawn (a wrong password redraws it) and after sign-in, so
+  // its animation loop never runs behind the app.
+  let loginHero = null;
+  function stopLoginHero() { if (loginHero) { loginHero.destroy(); loginHero = null; } }
   function renderLogin(message) {
     document.querySelector(".app").style.display = "none";
+    stopLoginHero();
     let el = $("#loginscreen");
     if (!el) {
       el = document.createElement("div");
@@ -2437,7 +2443,8 @@
       document.body.appendChild(el);
     }
     el.innerHTML =
-      '<div class="login-wrap"><form class="login-card" id="loginform">' +
+      '<div class="login-wrap"><div class="login-hero" id="loginhero" aria-hidden="true"></div>' +
+      '<form class="login-card" id="loginform">' +
         '<div class="login-brand"><span class="mono">DD</span></div>' +
         "<h1>Dr.&nbsp;D Lead Engineering System</h1>" +
         "<p>Sign in to reach the engine.</p>" +
@@ -2447,11 +2454,20 @@
         '<button class="btn" type="submit" style="width:100%;justify-content:center">Sign in</button>' +
       "</form></div>";
     if (message) formFeedback(el.querySelector(".login-err"), false);
+    if (window.TechText) {
+      loginHero = window.TechText($("#loginhero"), {
+        text: "Lead Engine", fontWeight: 600, fontSize: 150, reveal: "letter", dashLength: 4, dashGap: 2,
+        specks: 15, clickKick: true, letterSpacing: -0.05, reach: 200, softness: 0.7, lineStyle: "dashed",
+        strokeWidth: 1.5, speed: 1, bounce: 0.4, selection: true, labels: true, align: "center",
+        draggable: true, sweep: true, color: "currentColor", accentColor: "var(--gold)",
+      });
+    }
     $("#loginform").onsubmit = async (e) => {
       e.preventDefault();
       const pw = $("#loginpw").value;
       try {
         await WS.auth.login(pw);
+        stopLoginHero();
         el.remove();
         document.querySelector(".app").style.display = "";
         await boot();

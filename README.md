@@ -62,7 +62,7 @@ Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all fourteen test suites (957 checks); verify:server skips the browser suite
+npm run verify       # all fourteen test suites (959 checks); verify:server skips the browser suite
 npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
@@ -90,13 +90,13 @@ npm run test:replies   111   reply ingestion, opt-outs, hot-intent flags, paging
 npm run test:sequences  96   the five sequence rules, out-of-office deferral, resuming stopped leads
 npm run test:calendar   38   slot arithmetic, timezones, the invite gate, double-booking
 npm run test:unsub      22   the public unsubscribe route, RFC 8058 one-click, an XSS probe
-npm run test:exposure   83   secrets, CSRF, CSP, sessions and logout, throttling, body caps, redaction
+npm run test:exposure   84   secrets, CSRF, CSP, sessions and logout, throttling, body caps, redaction
 npm run test:assets     46   reviewed personal pages behind {{asset_link}}
 npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
 npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
-npm run test:ui         34   the operator flow driven through a real browser, charts included
+npm run test:ui         35   the operator flow driven through a real browser, charts included
                        ---
-                       957
+                       959
 ```
 
 `test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
@@ -140,6 +140,7 @@ in the research.
 
 ```
 app.js  engine.js  data.js  workspace.js  styles.css   the browser client
+techtext.js                                            the dashed-outline hero on the sign-in screen
 build.js                                               bundles the single-file artifact
 vendor/            Apache ECharts and Anime.js, served by the app itself (see vendor/README.md)
 campaigns/drdsports.json                               sequence copy, two audiences

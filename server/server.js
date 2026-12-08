@@ -292,6 +292,7 @@ function create(opts) {
     "workspace.js",
     "styles.css",
     "drd-lead-engine.html",
+    "techtext.js",
     // Vendored browser libraries (vendor/README.md): served by exact path,
     // never the directory, so the licences and README beside them are not.
     "vendor/anime.min.js",

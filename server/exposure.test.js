@@ -100,7 +100,7 @@ srv.listen(0, "127.0.0.1", async () => {
     }
     // Vendored libraries (vendor/README.md): the two scripts are served by
     // exact name; the directory, its licences and README are not.
-    for (const p of ["/vendor/anime.min.js", "/vendor/echarts.common.min.js"]) {
+    for (const p of ["/vendor/anime.min.js", "/vendor/echarts.common.min.js", "/techtext.js"]) {
       const v = await get(p);
       ok("served: " + p + " as text/javascript", v.status === 200 && v.ct.includes("text/javascript"), v.status + " " + v.ct);
     }

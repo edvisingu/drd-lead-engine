@@ -225,6 +225,22 @@ srv.listen(0, '127.0.0.1', async () => {
   }));
   ok("Analytics draws the conversion funnel, stages named in its text alternative",
     more[0].canvas && /Enrolled \d+, Emailed \d+, Hot \d+, Meeting \d+/.test(more[0].label), JSON.stringify(more[0]));
+  const tt = await pg.evaluate(async () => {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;left:0;top:0;width:600px;height:180px";
+    document.body.appendChild(box);
+    const inst = window.TechText(box, { text: "Lead Engine", lineStyle: "dashed", dashLength: 4, dashGap: 2, specks: 15 });
+    await new Promise((r) => setTimeout(r, 600));
+    const glyphs = box.querySelectorAll(".tt-letter > text:first-child");
+    const out = { letters: inst.letters(), dashed: glyphs.length ? glyphs[0].getAttribute("stroke-dasharray") : null,
+      specks: box.querySelectorAll(".tt-specks circle").length };
+    inst.destroy();
+    out.cleared = box.childNodes.length === 0;
+    box.remove();
+    return out;
+  });
+  ok("TechText draws each letter as a dashed outline, with specks, and cleans up",
+    tt.letters === 11 && /^[0-9.]+ [0-9.]+$/.test(tt.dashed || "") && tt.specks === 15 && tt.cleared, JSON.stringify(tt));
   ok("Analytics draws replies and meetings by week", more[1].canvas && /oldest first: .+ replies, .+ meetings/.test(more[1].label), JSON.stringify(more[1]));
   ok("revisiting a chart screen disposes the old charts", again.live === again.shown && again.shown > 0, JSON.stringify(again));
 
