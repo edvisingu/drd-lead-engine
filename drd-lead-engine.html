@@ -1116,6 +1116,102 @@ p, .note { text-wrap: pretty; }
   .notice { flex-direction: column; gap: 6px; }
   .notice .notice-more { display: none; }
 }
+
+/* ======================================================== COMPONENTS, BATCH 2
+   Rebuilt from React Bits and KokonutUI designs (components.js). Same tokens,
+   same single easing family, nothing over 300 ms except the hold itself,
+   which is the point of the control. */
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- status mark: a shape per state, never colour alone ---------------- */
+.smark { flex: none; display: inline-block; vertical-align: -3px; }
+.smark-pass { color: var(--up); }
+.smark-fail { color: var(--down); }
+.smark-unverified { color: var(--mid); }
+.smark-running { color: var(--gold); animation: sp 0.8s linear infinite; }
+.checkstate { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---- hold button: the fill is the countdown --------------------------- */
+.btn.hold { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
+.btn.hold .hold-fill {
+  position: absolute; inset: 0; z-index: -1; transform: scaleX(0); transform-origin: 0 50%;
+  background: color-mix(in oklab, currentColor 22%, transparent); pointer-events: none;
+}
+.btn.hold:not(.ghost):not(.danger) .hold-fill { background: color-mix(in oklab, var(--ink) 26%, transparent); }
+.btn.hold.danger .hold-fill { background: color-mix(in oklab, var(--down) 42%, transparent); }
+.btn.hold.danger.holding, .btn.hold.danger.held { color: var(--fg); }
+.btn.hold.held { box-shadow: 0 0 0 2px var(--fg); }
+.btn.hold:active { transform: none; }
+
+/* ---- toasts: fuse, dismiss, swipe, working state ----------------------- */
+.toast {
+  position: relative; overflow: hidden; padding: 10px 10px 12px 13px; gap: 10px;
+  max-width: min(520px, calc(100vw - 32px)); touch-action: pan-y; cursor: default;
+  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+.toast-mark { display: inline-flex; align-items: center; flex: none; }
+.toast-msg { flex: 1; min-width: 0; line-height: 1.45; }
+.toast-time { font-size: var(--t-micro); color: var(--fg-3); flex: none; }
+.toast-time:empty { display: none; }
+.toast-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--fg-3); }
+.toast-x:hover { color: var(--fg); background: var(--ink-3); }
+.toast-fuse { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gold); opacity: .7; transform-origin: 0 50%; transform: scaleX(1); }
+.toast.working .toast-fuse { display: none; }
+.toast.t-good .toast-fuse { background: var(--up); }
+.toast.t-bad { border-color: color-mix(in oklab, var(--down) 50%, var(--rule-strong)); }
+.toast.t-bad .toast-fuse { background: var(--down); }
+.toast.out { opacity: 0; transform: translateY(6px); }
+
+/* ---- inline alert: the failure where the content should be ------------- */
+.ialert {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 18px;
+  border: 1px solid color-mix(in oklab, var(--down) 45%, var(--rule)); background: var(--down-wash); border-radius: var(--r);
+}
+.ialert .smark { width: 18px; height: 18px; }
+.ialert-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--t-fine); color: var(--fg-2); }
+.ialert-t b { color: var(--fg); font-weight: 600; font-size: var(--t-body); }
+
+/* ---- save status pill (inline edit card) ------------------------------- */
+.iecard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.save-pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-micro); color: var(--fg-3); white-space: nowrap; padding-top: 2px; }
+.save-pill.s-error { color: var(--down); }
+
+/* ---- term definitions ------------------------------------------------- */
+.term { text-decoration: underline dotted color-mix(in oklab, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+th .term { text-decoration-thickness: 1px; }
+.tip {
+  position: fixed; z-index: 120; max-width: 300px; padding: 9px 11px;
+  background: var(--ink-4); border: 1px solid var(--rule-strong); border-radius: var(--r);
+  color: var(--fg); font-size: var(--t-fine); line-height: 1.5; text-transform: none; letter-spacing: 0; font-weight: 400;
+  box-shadow: var(--lift-3); pointer-events: none; animation: tip-in 140ms var(--ease-out);
+}
+.tip[hidden] { display: none; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* ---- inbox keyboard triage: the marker glides between rows ------------- */
+.keyhint { white-space: nowrap; color: var(--fg-4); }
+.keyhint kbd, kbd.k2 {
+  font: 500 var(--t-micro)/1 var(--mono); color: var(--fg-2); background: var(--ink-2);
+  border: 1px solid var(--rule-strong); border-radius: 3px; padding: 2px 5px;
+}
+.thread-list { position: relative; }
+.thread { position: relative; z-index: 1; }
+.lnav-glide { position: absolute; left: 0; right: 0; top: 0; z-index: 0; background: var(--ink-3); box-shadow: inset 0 0 0 1px var(--rule-strong); pointer-events: none; }
+.thread-list:has(.lnav-glide) .thread.on { background: transparent; box-shadow: none; }
+.thread:focus-visible { outline-offset: -2px; border-radius: 0; }
+
+/* ---- edge fade: "more below" until the end is reached ------------------ */
+[data-fade][data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smark-running { animation: none; }
+  .tip { animation: none; }
+  .toast { transition: none; }
+}
 </style>
 <a class="skip" href="#page">Skip to content</a>
   <div class="app">
@@ -2941,10 +3037,19 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
    * a time, so each save is one small, audited change. */
   function inlineEditCard(host, opts) {
     let data = Object.assign({}, opts.data), editing = null, saving = false, error = null, flash = null;
+    // Save status (KokonutUI save-status pill): the last outcome stays visible
+    // in the card head, so a save is confirmed after the flash has gone.
+    let saved = null; // { state: "saving" | "saved" | "error", at, label }
+    const statusPill = () => !saved ? "" :
+      '<span class="save-pill s-' + saved.state + '" role="status">' +
+        statusMark(saved.state === "saving" ? "running" : saved.state === "saved" ? "pass" : "fail") +
+        "<span>" + (saved.state === "saving" ? "Saving\u2026" : saved.state === "saved"
+          ? "Saved " + esc(saved.label) + " \u00b7 " + new Date(saved.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+          : "Not saved") + "</span></span>";
     function render() {
       host.innerHTML = '<div class="iecard">' +
         '<div class="iecard-head"><div><div class="iecard-title">' + esc(opts.title) + "</div>" +
-          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div></div>" +
+          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div>" + statusPill() + "</div>" +
         (opts.disabled ? '<div class="iecard-note">' + esc(opts.disabled) + "</div>" : "") +
         '<dl class="iecard-rows">' + opts.fields.map((f) => {
           const v = data[f.key];
@@ -2987,11 +3092,13 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       if (!input || saving) return;
       const key = editing, value = input.value.trim();
       if (value === String(data[key] || "")) return cancel();
-      saving = true; error = null; render();
+      const label = (opts.fields.find((f) => f.key === key) || {}).label || key;
+      saving = true; error = null; saved = { state: "saving" }; render();
       Promise.resolve(opts.onSave(key, value)).then((next) => {
         data = Object.assign(data, next || { [key]: value });
+        saved = { state: "saved", at: Date.now(), label: label.toLowerCase() };
         saving = false; editing = null; flash = key; render(); focusValue(key);
-      }).catch((e) => { saving = false; error = (e && e.message) || "Could not save."; render(); });
+      }).catch((e) => { saving = false; saved = { state: "error" }; error = (e && e.message) || "Could not save."; render(); });
     }
     host.addEventListener("click", (e) => {
       const v = e.target.closest(".iecard-value"); if (v) return start(v.closest(".iecard-row").dataset.key);
@@ -3076,7 +3183,281 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     return { close, step: () => i };
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour });
+  /* ============================================================ batch 2
+   * Rebuilt from React Bits and KokonutUI designs (both React + Tailwind +
+   * Motion; this client has neither), each in vanilla JS on the app's tokens
+   * and each placed where it does a job. See docs/DECISIONS.md, ADR-016.
+   *
+   *   DRDUI.statusMark(state, label?)  pass / fail / unverified / running glyph   (React Bits Status Mark)
+   *   DRDUI.holdButton(btn, opts)      press-and-hold to confirm                   (React Bits Hold Button)
+   *   DRDUI.toaster(host)              toasts with a fuse, pause, dismiss, swipe   (React Bits Swipe Toast)
+   *     .promise(p, msgs)              one toast that follows a task to its end    (KokonutUI promise toast)
+   *   DRDUI.inlineAlert(opts)          an in-place failure with a Retry button     (KokonutUI inline alert)
+   *   DRDUI.termTips(root, terms)      definitions on hover and focus              (React Bits Warm Tooltip)
+   *   DRDUI.listNav(opts)              j/k and arrow keys through a list, gliding  (React Bits Animated List)
+   *   DRDUI.edgeFade(el)               fades a scroll edge while more is below     (React Bits Gradual Blur)
+   */
+
+  /* ----------------------------------------------------------- status mark
+   * A shape for each state, so a status never depends on colour alone. */
+  const MARK = {
+    pass: '<circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.4"/>',
+    fail: '<circle cx="8" cy="8" r="6.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/>',
+    unverified: '<circle cx="8" cy="8" r="6.5" stroke-dasharray="2.4 2.2"/><path d="M8 5v3.4"/><path d="M8 10.9v.1"/>',
+    running: '<circle cx="8" cy="8" r="6.5" opacity=".28"/><path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5"/>',
+  };
+  function statusMark(state, label) {
+    const s = MARK[state] ? state : "unverified";
+    return '<svg class="smark smark-' + s + '" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ' +
+      (label ? 'role="img" aria-label="' + esc(label) + '"' : 'aria-hidden="true"') + ">" + MARK[s] + "</svg>";
+  }
+
+  /* ----------------------------------------------------------- hold button
+   * opts: { ms (default 1100), onConfirm(), hint? }
+   * Enhances an existing <button>. The action runs only after a sustained press
+   * (pointer, or Space/Enter held), with a fill that shows how long is left; a
+   * release before the end cancels. For actions that are permanent or that let
+   * mail leave. A plain click does nothing but say how it works. */
+  function holdButton(btn, opts) {
+    if (!btn || btn.dataset.hold) return null;
+    const ms = opts.ms || 1100;
+    btn.dataset.hold = "1";
+    btn.classList.add("hold");
+    const fill = document.createElement("span");
+    fill.className = "hold-fill"; fill.setAttribute("aria-hidden", "true");
+    btn.prepend(fill);
+    const hintId = "hold" + (++uid);
+    const hint = document.createElement("span");
+    hint.id = hintId; hint.className = "sr-only";
+    hint.textContent = opts.hint || "Press and hold to confirm.";
+    btn.appendChild(hint);
+    btn.setAttribute("aria-describedby", ((btn.getAttribute("aria-describedby") || "") + " " + hintId).trim());
+    btn.title = btn.title || "Press and hold to confirm";
+    let timer = null, done = false;
+    function start(e) {
+      if (btn.disabled || timer) return;
+      if (e && e.type === "pointerdown") { if (e.button !== 0) return; try { btn.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ } }
+      done = false;
+      btn.classList.add("holding");
+      fill.style.transition = "transform " + ms + "ms linear";
+      fill.style.transform = "scaleX(1)";
+      timer = setTimeout(() => {
+        timer = null; done = true;
+        btn.classList.remove("holding"); btn.classList.add("held");
+        setTimeout(() => { btn.classList.remove("held"); reset(); }, 500);
+        opts.onConfirm();
+      }, ms);
+    }
+    function reset() { fill.style.transition = "transform 180ms ease-out"; fill.style.transform = "scaleX(0)"; }
+    function cancel() {
+      if (!timer) return;
+      clearTimeout(timer); timer = null;
+      btn.classList.remove("holding"); reset();
+    }
+    btn.addEventListener("pointerdown", start);
+    ["pointerup", "pointercancel", "pointerleave", "blur"].forEach((ev) => btn.addEventListener(ev, cancel));
+    btn.addEventListener("keydown", (e) => {
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(e); }
+      else if (e.key === " " || e.key === "Enter") e.preventDefault();
+    });
+    btn.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") cancel(); });
+    // A click that was not a completed hold teaches the gesture instead of acting.
+    btn.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!done && opts.onTap) opts.onTap();
+      done = false;
+    }, true);
+    return { cancel };
+  }
+
+  /* ----------------------------------------------------------- toaster
+   * toaster(host) -> { show(msg, { tone?, ms? }) -> handle, promise(p, msgs) }
+   * Each toast carries a fuse that burns down to its dismissal. Hover or focus
+   * pauses it; the close button or a sideways swipe dismisses it. A promise
+   * toast shows a running mark and a stopwatch, then becomes the result. */
+  function toaster(host) {
+    const DEFAULT_MS = 4200;
+    function show(msg, o) {
+      o = o || {};
+      const t = document.createElement("div");
+      t.className = "toast" + (o.tone ? " t-" + o.tone : "");
+      t.innerHTML = '<span class="toast-mark">' + (o.mark ? statusMark(o.mark) : '<span class="d"></span>') + "</span>" +
+        '<span class="toast-msg">' + esc(msg) + "</span>" +
+        '<span class="toast-time num" aria-hidden="true"></span>' +
+        '<button type="button" class="toast-x" aria-label="Dismiss">' +
+          '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>' +
+        '<span class="toast-fuse" aria-hidden="true"></span>';
+      host.appendChild(t);
+      const fuse = t.querySelector(".toast-fuse");
+      let left = o.ms == null ? DEFAULT_MS : o.ms, started = 0, timer = null, gone = false;
+      function arm() {
+        if (gone || left === Infinity) return;
+        started = performance.now();
+        fuse.style.transition = "transform " + left + "ms linear";
+        requestAnimationFrame(() => { fuse.style.transform = "scaleX(0)"; });
+        timer = setTimeout(dismiss, left);
+      }
+      function pause() {
+        if (!timer) return;
+        clearTimeout(timer); timer = null;
+        left = Math.max(400, left - (performance.now() - started));
+        const k = getComputedStyle(fuse).transform;
+        fuse.style.transition = "none"; fuse.style.transform = k === "none" ? "scaleX(1)" : k;
+      }
+      function dismiss() {
+        if (gone) return; gone = true; clearTimeout(timer);
+        t.classList.add("out");
+        setTimeout(() => t.remove(), REDUCED ? 0 : 200);
+      }
+      t.addEventListener("mouseenter", pause); t.addEventListener("mouseleave", arm);
+      t.addEventListener("focusin", pause); t.addEventListener("focusout", arm);
+      t.querySelector(".toast-x").addEventListener("click", dismiss);
+      // Swipe sideways to dismiss (touch and mouse).
+      let x0 = null;
+      t.addEventListener("pointerdown", (e) => { if (e.target.closest(".toast-x")) return; x0 = e.clientX; t.style.transition = "none"; });
+      t.addEventListener("pointermove", (e) => { if (x0 == null) return; const dx = e.clientX - x0; t.style.transform = "translateX(" + dx + "px)"; t.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 160)); });
+      const end = (e) => {
+        if (x0 == null) return; const dx = e.clientX - x0; x0 = null;
+        t.style.transition = ""; if (Math.abs(dx) > 70) return dismiss();
+        t.style.transform = ""; t.style.opacity = "";
+      };
+      t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end);
+      arm();
+      return {
+        el: t, dismiss,
+        update(msg2, o2) {
+          o2 = o2 || {};
+          t.querySelector(".toast-msg").textContent = msg2;
+          t.className = "toast" + (o2.tone ? " t-" + o2.tone : "");
+          if (o2.mark) t.querySelector(".toast-mark").innerHTML = statusMark(o2.mark);
+          clearTimeout(timer); timer = null;
+          left = o2.ms == null ? DEFAULT_MS : o2.ms;
+          fuse.style.transition = "none"; fuse.style.transform = "scaleX(1)";
+          requestAnimationFrame(arm);
+        },
+      };
+    }
+    function promise(p, msgs) {
+      const h = show(msgs.loading, { mark: "running", ms: Infinity });
+      h.el.classList.add("working");
+      const clock = h.el.querySelector(".toast-time"), t0 = performance.now();
+      const tick = setInterval(() => { clock.textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
+      return Promise.resolve(p).then((v) => {
+        clearInterval(tick); h.el.classList.remove("working");
+        h.update(typeof msgs.success === "function" ? msgs.success(v) : msgs.success, { mark: "pass", tone: "good" });
+        return v;
+      }, (e) => {
+        clearInterval(tick); h.el.classList.remove("working");
+        h.update(typeof msgs.error === "function" ? msgs.error(e) : msgs.error, { mark: "fail", tone: "bad", ms: 7000 });
+        throw e;
+      });
+    }
+    return { show, promise };
+  }
+
+  /* ----------------------------------------------------------- inline alert
+   * opts: { title, detail?, retryLabel? } -> html. Wire with [data-retry].
+   * A failed load says so where the content should be, with the way back. */
+  function inlineAlert(opts) {
+    return '<div class="ialert" role="alert">' + statusMark("fail") +
+      '<div class="ialert-t"><b>' + esc(opts.title) + "</b>" + (opts.detail ? "<span>" + esc(opts.detail) + "</span>" : "") + "</div>" +
+      '<button type="button" class="btn ghost sm" data-retry>' + esc(opts.retryLabel || "Try again") + "</button></div>";
+  }
+
+  /* ----------------------------------------------------------- term tips
+   * termTips(root, { key: "definition" }): every [data-term="key"] inside root
+   * becomes a focusable term with a dotted underline whose definition shows on
+   * hover and on keyboard focus, and hides on Escape. One tip element, reused. */
+  let tipEl = null, tipFor = null;
+  function hideTip() { if (tipEl) tipEl.hidden = true; if (tipFor) tipFor.removeAttribute("aria-describedby"); tipFor = null; }
+  function showTip(el, text) {
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "tip"; tipEl.id = "drd-tip"; tipEl.setAttribute("role", "tooltip"); tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tipFor) hideTip(); });
+      window.addEventListener("scroll", hideTip, true);
+    }
+    tipEl.textContent = text; tipEl.hidden = false; tipFor = el;
+    el.setAttribute("aria-describedby", "drd-tip");
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+    const below = r.top - h - 10 < 0;
+    tipEl.style.left = left + "px";
+    tipEl.style.top = (below ? r.bottom + 8 : r.top - h - 8) + "px";
+    tipEl.dataset.side = below ? "below" : "above";
+  }
+  function termTips(root, terms) {
+    (root || document).querySelectorAll("[data-term]").forEach((el) => {
+      const text = terms[el.dataset.term];
+      if (!text || el.dataset.tipped) return;
+      el.dataset.tipped = "1";
+      el.classList.add("term");
+      if (!el.matches("button, a, input, select, textarea, [tabindex]")) el.tabIndex = 0;
+      let hold = null;
+      const on = () => { clearTimeout(hold); hold = setTimeout(() => showTip(el, text), REDUCED ? 0 : 140); };
+      const off = () => { clearTimeout(hold); if (tipFor === el) hideTip(); };
+      el.addEventListener("mouseenter", on); el.addEventListener("mouseleave", off);
+      el.addEventListener("focus", on); el.addEventListener("blur", off);
+    });
+  }
+
+  /* ----------------------------------------------------------- list nav
+   * opts: { list (element), item (selector), active (selector), onPick(el) }
+   * Returns a keydown handler for j/k and the arrow keys. The selection marker
+   * glides from the last row to the new one even though the list re-renders:
+   * the previous offset is remembered between calls of place(). */
+  function listNav(opts) {
+    let lastTop = null;
+    function place() {
+      const list = typeof opts.list === "function" ? opts.list() : opts.list;
+      if (!list) return;
+      const on = list.querySelector(opts.active);
+      let glide = list.querySelector(".lnav-glide");
+      if (!on) { if (glide) glide.remove(); lastTop = null; return; }
+      if (!glide) { glide = document.createElement("span"); glide.className = "lnav-glide"; glide.setAttribute("aria-hidden", "true"); list.prepend(glide); }
+      const top = on.offsetTop, h = on.offsetHeight;
+      glide.style.height = h + "px";
+      if (lastTop == null || REDUCED || !window.anime) glide.style.transform = "translateY(" + top + "px)";
+      else animate({ targets: glide, translateY: [lastTop, top], duration: 180, easing: "easeOutCubic" });
+      lastTop = top;
+      const lr = list.getBoundingClientRect(), r = on.getBoundingClientRect();
+      if (r.top < lr.top || r.bottom > lr.bottom) on.scrollIntoView({ block: "nearest" });
+    }
+    function onKey(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement)) return;
+      const dir = e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+      if (!dir) return;
+      const list = typeof opts.list === "function" ? opts.list() : opts.list;
+      if (!list) return;
+      const items = Array.from(list.querySelectorAll(opts.item));
+      if (!items.length) return;
+      // Arrow keys only steer the list when focus is in it, so they still
+      // scroll the page elsewhere; j and k work from anywhere on the screen.
+      if (e.key.startsWith("Arrow") && !list.contains(document.activeElement)) return;
+      e.preventDefault();
+      const i = items.findIndex((x) => x.matches(opts.active));
+      const next = items[Math.min(items.length - 1, Math.max(0, (i < 0 ? -1 : i) + dir))];
+      if (next && !next.matches(opts.active)) opts.onPick(next);
+    }
+    return { place, onKey };
+  }
+
+  /* ----------------------------------------------------------- edge fade
+   * While a scroll box has more content below, its bottom edge fades out, so
+   * the cut-off reads as "more" rather than "end". Gone at the bottom. */
+  function edgeFade(el) {
+    if (!el || el.dataset.fade) return;
+    el.dataset.fade = "1";
+    const set = () => el.toggleAttribute("data-more", el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+    el.addEventListener("scroll", set, { passive: true });
+    if ("ResizeObserver" in window) new ResizeObserver(set).observe(el);
+    set();
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour,
+    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade });
 })();
 </script>
 <script>
@@ -3132,12 +3513,37 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       if (p && p.catch) p.catch(function (e) { toast("Server rejected: " + (e.message || "error")); });
     } catch (e) { toast("Server error: " + e.message); }
   }
-  function toast(msg) {
-    const t = document.createElement("div");
-    t.className = "toast"; t.innerHTML = '<span class="d"></span>' + esc(msg);
-    $("#toasts").appendChild(t);
-    setTimeout(() => { t.style.opacity = "0"; t.style.transition = "0.3s"; setTimeout(() => t.remove(), 320); }, 2800);
+  let toasts = null;
+  function toaster() {
+    if (!toasts && window.DRDUI && window.DRDUI.toaster && $("#toasts")) toasts = window.DRDUI.toaster($("#toasts"));
+    return toasts;
   }
+  function toast(msg, o) {
+    const t = toaster();
+    if (t) return t.show(msg, o);
+    const el = document.createElement("div");
+    el.className = "toast"; el.innerHTML = '<span class="d"></span>' + esc(msg);
+    $("#toasts").appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+    return null;
+  }
+  /* One toast that follows a task from "working" to its result, with a
+   * stopwatch, instead of silence and then a separate toast. */
+  function toastTask(p, msgs) {
+    const t = toaster();
+    if (t) return t.promise(p, msgs);
+    return Promise.resolve(p).then((v) => { toast(typeof msgs.success === "function" ? msgs.success(v) : msgs.success); return v; },
+      (e) => { toast(typeof msgs.error === "function" ? msgs.error(e) : msgs.error); throw e; });
+  }
+  const mark = (st, label) => (window.DRDUI && window.DRDUI.statusMark ? window.DRDUI.statusMark(st, label) : "");
+  /* A failed load is said where the content should be, with a way back. */
+  const loadErr = {};
+  function failedLoad(view, title) {
+    const msg = loadErr[view];
+    return msg && window.DRDUI ? window.DRDUI.inlineAlert({ title, detail: msg + ". Check the server is running, then try again." }) : "";
+  }
+  function clearErr(view) { loadErr[view] = null; }
+  function wireRetry(fn) { $$("#page [data-retry]").forEach((b) => (b.onclick = fn)); }
   function audit(action, detail) {
     ws.audit.unshift({ at: Date.now(), action, detail });
     ws.audit = ws.audit.slice(0, 200); save();
@@ -3286,9 +3692,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           '<option value="' + x.id + '" ' + (x.id === ws.activeBrand ? "selected" : "") + ">" +
           esc(x.name) + "</option>").join("") +
       "</select>" +
-      '<div class="fitline"><b>' + esc(b.fit) + "</b> fit for outbound \u00b7 " + esc(b.domain) + "</div>";
+      '<div class="fitline"><b>' + esc(b.fit) + '</b> <span data-term="fit">fit for outbound</span> \u00b7 ' + esc(b.domain) + "</div>";
     els.forEach((el, i) => {
       el.innerHTML = html.replace('id="brandsel"', 'id="brandsel' + (i || "") + '"');
+      applyTerms(el);
     });
     $$("[id^=brandsel]").forEach((sel) => (sel.onchange = (e) => {
       ws.activeBrand = e.target.value;
@@ -3405,7 +3812,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       : SAMPLE_VIEWS[view] ? "This screen shows generated sample data, not your imported contacts."
       : "This screen mixes live and sample figures.";
     const demo = s.demo ? " Counts include <b class=\"num\">" + num(s.demo) + "</b> generated contacts; purge them before trusting a number." : "";
-    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '">PARTLY SAMPLE</span>' +
+    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '" data-term="sample">PARTLY SAMPLE</span>' +
       "<span><b>" + here + "</b>" + demo + '<span class="notice-more"> Generated sample data appears on Companies, People, Search, ' +
       "Research, the Agent feed and the brand tiles; everything else is live.</span></span></div>";
   }
@@ -3429,6 +3836,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     $("#page").classList.toggle("enter", changed);
     $("#page").innerHTML = modeBanner(view) + (fn ? fn() : '<div class="empty">Not found</div>');
     if (WIRE[view]) WIRE[view]();
+    applyTerms($("#page"));
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
     finishPage(changed);
@@ -3830,9 +4238,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
         : '<div style="margin-top:8px;font-size:var(--t-micro);color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
     };
     const row = (c) => {
-      const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
+      const pill = '<span class="checkstate">' + mark(c.status === "pass" ? "pass" : c.status === "unverified" ? "unverified" : "fail") +
+        (c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
-        : '<span class="pill bad">FAIL</span>';
+        : '<span class="pill bad">FAIL</span>') + "</span>";
       return '<tr><td data-l="CHECK"><div class="prime">' + esc(c.key.replace(/_/g, " ")) + "</div>" +
         '<div class="sub">' + esc(c.summary || "") + "</div></td>" +
         '<td data-l="STATUS">' + pill + "</td>" +
@@ -3841,15 +4250,16 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
-    return '<div class="page-head"><div><h2>Go live</h2>' +
-      "<p>Sending is refused until every blocking check passes. A green gate means this system is " +
+    return failedLoad("golive", "Could not re-run the checks") +
+      '<div class="page-head"><div><h2>Go live</h2>' +
+      '<p>Sending is refused until every <span data-term="blocking">blocking check</span> passes. A green gate means this system is ' +
       "configured correctly. It is not a legal opinion.</p></div>" +
       '<div class="head-actions">' +
         '<button class="btn ghost" data-act="gl-refresh">' + ico("refresh") + "Re-run checks</button>" +
         (armed
           ? '<button class="btn danger" data-act="gl-disarm">' + ico("pause") + "Disarm sending</button>"
           : '<button class="btn" data-act="gl-arm"' + (g.canArm ? "" : " disabled") + ">" +
-            ico("send") + "Arm sending</button>") +
+            ico("send") + "Hold to arm sending</button>") +
       "</div></div>" +
 
       // The one thing an operator must never misread.
@@ -3961,21 +4371,48 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   };
 
   WIRE.golive = function () {
-    const refresh = async () => {
+    const load = () => Promise.all([
+      WS.api("GET", "/v1/readiness"),
+      WS.api("GET", "/v1/alerts"),
+      WS.api("GET", "/v1/jobs"),
+    ]).then(([rd, al, jb]) => {
+      ws.golive = rd;
+      ws.alerts = (al && al.data) || [];
+      ws.jobs = (jb && jb.stats) || {};
+      goliveLoaded = true;
+      clearErr("golive");
+      return rd;
+    });
+    const refresh = async (shown) => {
       if (!WS.hasApi()) return;
       try {
-        const [rd, al, jb] = await Promise.all([
-          WS.api("GET", "/v1/readiness"),
-          WS.api("GET", "/v1/alerts"),
-          WS.api("GET", "/v1/jobs"),
-        ]);
-        ws.golive = rd;
-        ws.alerts = (al && al.data) || [];
-        ws.jobs = (jb && jb.stats) || {};
-        goliveLoaded = true;
-        go("golive");
-      } catch (e) { toast("Could not load readiness: " + e.message); }
+        await (shown ? toastTask(load(), {
+          loading: "Re-running the readiness checks",
+          success: (rd) => "Checks re-run: " + ((rd.checks || []).filter((c) => c.blocking && c.status === "pass").length) +
+            " of " + ((rd.checks || []).filter((c) => c.blocking).length) + " blocking checks passing",
+          error: (e) => "Could not re-run the checks: " + e.message,
+        }) : load());
+      } catch (e) { loadErr.golive = e.message; }
+      go("golive");
     };
+    wireRetry(() => refresh(true));
+    // Arming lets mail leave, so it takes a sustained press (React Bits Hold
+    // Button); a click alone only says how. Disarming is never held up.
+    async function armOrDisarm(arming) {
+      try {
+        const r = await WS.api("POST", "/v1/readiness/arm", { armed: arming });
+        toast(r.armed ? "Sending armed" : "Sending disarmed", { tone: r.armed ? "good" : "", mark: "pass" });
+      } catch (e) {
+        toast(arming ? "Refused: readiness checks still failing" : "Could not disarm", { tone: "bad", mark: "fail", ms: 7000 });
+      }
+      refresh();
+    }
+    const armBtn = $("[data-act='gl-arm']");
+    if (armBtn && window.DRDUI) window.DRDUI.holdButton(armBtn, {
+      ms: 1200, hint: "Press and hold to arm sending.",
+      onTap: () => toast("Press and hold to arm sending. Letting go early cancels."),
+      onConfirm: () => armOrDisarm(true),
+    });
     // Boot reads the readiness verdict for the status strip, but alerts and
     // jobs are only fetched here, so the first visit always loads the full set.
     if (!goliveLoaded && WS.hasApi()) refresh();
@@ -3995,19 +4432,9 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
 
     $$("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       const act = b.dataset.act;
-      if (act === "gl-refresh") return refresh();
-      if (act === "gl-arm" || act === "gl-disarm") {
-        const arming = act === "gl-arm";
-        try {
-          const r = await WS.api("POST", "/v1/readiness/arm", { armed: arming });
-          toast(r.armed ? "Sending armed" : "Sending disarmed");
-          refresh();
-        } catch (e) {
-          toast(arming ? "Refused: readiness checks still failing" : "Could not disarm");
-          refresh();
-        }
-        return;
-      }
+      if (act === "gl-refresh") return refresh(true);
+      if (act === "gl-arm") return; // hold-to-confirm, wired above
+      if (act === "gl-disarm") return armOrDisarm(false);
       if (act === "imp-template") {
         try {
           const t = await WS.api("GET", "/v1/import/template");
@@ -4079,7 +4506,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     if (!WS.hasApi()) return backendOnly("Job queue", "Scheduled sequence steps, reply polling and follow-ups.");
     const q = ws.queue;
     if (!q) return '<div class="page-head"><div><h2>Job queue</h2></div></div>' +
-      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>';
+      (loadErr.queue ? failedLoad("queue", "Could not load the queue")
+        : '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>');
     const s = q.stats || {}, by = s.byState || {};
     const jobs = q.data || [];
     const pill = (st) => '<span class="pill ' + ({ DONE: "good", DEAD: "bad", RUNNING: "warn", QUEUED: "muted" }[st] || "muted") +
@@ -4127,10 +4555,12 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   WIRE.queue = function () {
     const refresh = async () => {
       if (!WS.hasApi()) return;
-      try { ws.queue = await WS.api("GET", "/v1/jobs"); go("queue"); }
-      catch (e) { toast("Could not load the queue: " + e.message); }
+      try { ws.queue = await WS.api("GET", "/v1/jobs"); clearErr("queue"); }
+      catch (e) { if (ws.queue) toast("Could not refresh the queue: " + e.message, { tone: "bad", mark: "fail" }); else loadErr.queue = e.message; }
+      go("queue");
     };
-    if (!ws.queue && WS.hasApi()) refresh();
+    if (!ws.queue && !loadErr.queue && WS.hasApi()) refresh();
+    wireRetry(() => { clearErr("queue"); go("queue"); });
     $$("[data-act='q-refresh']").forEach((b) => (b.onclick = refresh));
     $$("[data-revive]").forEach((b) => (b.onclick = async () => {
       try { await WS.api("POST", "/v1/jobs/" + b.dataset.revive + "/revive"); toast("Re-queued"); refresh(); }
@@ -4144,7 +4574,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     if (!WS.hasApi()) return backendOnly("Personal pages", "One reviewed page per prospect, linked from the email as {{asset_link}}.");
     const p = ws.pages;
     if (!p) return '<div class="page-head"><div><h2>Personal pages</h2></div></div>' +
-      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>';
+      (loadErr.pages ? failedLoad("pages", "Could not load personal pages")
+        : '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>');
     const rows = p.data || [];
     const drafts = rows.filter((a) => a.status === "draft");
     const live = rows.filter((a) => a.status === "approved");
@@ -4196,10 +4627,12 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   WIRE.pages = function () {
     const refresh = async () => {
       if (!WS.hasApi()) return;
-      try { ws.pages = await WS.api("GET", "/v1/assets"); go("pages"); }
-      catch (e) { toast("Could not load pages: " + e.message); }
+      try { ws.pages = await WS.api("GET", "/v1/assets"); clearErr("pages"); }
+      catch (e) { if (ws.pages) toast("Could not refresh pages: " + e.message, { tone: "bad", mark: "fail" }); else loadErr.pages = e.message; }
+      go("pages");
     };
-    if (!ws.pages && WS.hasApi()) refresh();
+    if (!ws.pages && !loadErr.pages && WS.hasApi()) refresh();
+    wireRetry(() => { clearErr("pages"); go("pages"); });
     const fieldsFor = (aid) => {
       const f = {};
       $$("[data-id='" + aid + "'][data-f]").forEach((el) => (f[el.dataset.f] = el.value));
@@ -4332,7 +4765,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
         '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
         '<span style="font-size:var(--t-fine);color:var(--faint)">The portfolio roll-up; pick a brand to work its pipeline</span></div>' +
         '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
-        "<th>Brand</th><th>Outbound fit</th>" + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
+        '<th>Brand</th><th><span data-term="fit">Outbound fit</span></th>' + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
         "</tr></thead><tbody>" +
         rows.map(({ b, v }) => '<tr data-gobrand="' + b.id + '">' +
           '<td><div class="prime">' + esc(b.name) + '</div><div class="sub">' + esc(b.tagline) + "</div></td>" +
@@ -4795,7 +5228,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   // --------------------------------------------------------- CAMPAIGNS
   VIEWS.campaigns = function () {
     return '<div class="page-head"><div><h2>Campaigns</h2>' +
-      "<p>Each campaign runs one ICP through a personalized sequence. Autopilot can allocate volume and budget between them.</p></div>" +
+      '<p>Each campaign runs one <span data-term="icp">ICP</span> through a personalized sequence. <span data-term="autopilot">Autopilot</span> can allocate volume and budget between them.</p></div>' +
       '<div class="head-actions"><button class="btn" data-act="new-camp">' + ico("plus") + 'New campaign</button></div></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th class="right">Leads</th>' +
       '<th class="right">Sent</th><th class="right">Replies</th><th class="right">Hot</th><th class="right">Meetings</th>' +
@@ -4842,14 +5275,16 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     if (!state.inbox.active && list.length) state.inbox.active = list[0].id;
     const act = ws.conversations.find((c) => c.id === state.inbox.active) || list[0];
     return '<div class="page-head"><div><h2>Inbox</h2>' +
-      "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically.</p></div>" +
+      "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically. " +
+      '<span class="keyhint"><kbd>j</kbd> <kbd>k</kbd> move between threads</span></p></div>' +
       '<div class="head-actions" id="inbox-tabs"></div></div>' +
       '<div class="inbox-filters" id="inbox-intents"></div>' +
       '<div class="inbox"><div class="thread-list">' +
         (list.length ? list.map((c) => {
           const p = E.personById(c.personId), co = E.companyById(c.companyId);
           const last = c.messages && c.messages.length ? c.messages[c.messages.length - 1] : { text: c.preview || "" };
-          return '<div class="thread ' + (act && c.id === act.id ? "on" : "") + '" data-th="' + c.id + '">' +
+          return '<div class="thread ' + (act && c.id === act.id ? "on" : "") + '" data-th="' + c.id + '" tabindex="0"' +
+            (act && c.id === act.id ? ' aria-current="true"' : "") + ">" +
             '<div class="t1"><span class="nm">' + esc(p.name) + '</span><span class="grow"></span>' +
             '<span class="pill ' + c.intentMeta.color + '">' + esc(c.intent) + "</span></div>" +
             '<div class="co">' + esc(co.name) + " · " + ago(c.at) + "</div>" +
@@ -4923,7 +5358,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           '<button class="btn ghost" data-book="' + c.id + '">' + ico("meetings") + 'Book meeting</button>' +
           '<button class="btn ghost" data-regen="' + c.id + '">' + ico("refresh") + 'Regenerate</button>' +
           '<span class="grow"></span>' +
-          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Suppress</button>' +
+          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Hold to suppress</button>' +
         "</div>" +
         '<p class="draft-foot">' + (ws.backend ? "Saving records the reply on this thread. Nothing is emailed from here: send it from the mailbox." : "Demo mode: nothing is saved to a server or emailed.") +
           ' <span id="supp-note">Suppress stops all mail to ' + esc(p.email) + " on every brand, permanently.</span></p>" +
@@ -4945,7 +5380,18 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       default: return "Hi " + first + ",\n\nThanks for coming back to me. Just so I use your time well — is this something you're actively looking at, or better parked for later?\n\n— " + D.operator.signOff;
     }
   }
+  // Keyboard triage (React Bits Animated List): j/k from anywhere on Inbox,
+  // arrows inside the list; the selection marker glides between rows.
+  const inboxNav = window.DRDUI && window.DRDUI.listNav ? window.DRDUI.listNav({
+    list: () => $(".thread-list"), item: ".thread", active: ".thread.on",
+    onPick: (el) => { state.inbox.kbd = true; el.click(); },
+  }) : null;
+  document.addEventListener("keydown", (e) => { if (inboxNav && state.view === "inbox" && !document.querySelector(".cmdk-panel, .tour-backdrop")) inboxNav.onKey(e); });
   WIRE.inbox = function () {
+    if (inboxNav) inboxNav.place();
+    if (window.DRDUI && window.DRDUI.edgeFade) { window.DRDUI.edgeFade($(".thread-list")); window.DRDUI.edgeFade($(".thread-view")); }
+    if (state.inbox.kbd) { state.inbox.kbd = false; const on = $(".thread.on"); if (on) on.focus({ preventScroll: true }); }
+    $$(".thread[data-th]").forEach((t) => t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.click(); } }));
     // Status tabs (FluidTabs) and the intent filter (FilterDisclosure), components.js.
     if (window.DRDUI && $("#inbox-tabs")) {
       window.DRDUI.fluidTabs($("#inbox-tabs"), {
@@ -4987,18 +5433,19 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       const c = ws.conversations.find((x) => x.id === send.dataset.send);
       const text = $("#replybox").value;
       if (ws.backend) {
-        try { await WS.push.reply(c.id, text); }
-        catch (e) {
-          toast(e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
-            : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.");
-          return;
-        }
-      }
+        try {
+          await toastTask(WS.push.reply(c.id, text), {
+            loading: "Saving the reply to the thread",
+            success: "Reply saved to the thread. Nothing was emailed: send it from the mailbox.",
+            error: (e) => e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
+              : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.",
+          });
+        } catch (e) { return; }
+      } else toast("Reply added (demo)");
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
-        : "Reply added (demo)"); go("inbox");
+      go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -5023,23 +5470,11 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
     const sp = $("[data-supp]");
-    if (sp) sp.onclick = async () => {
+    // Suppression is permanent and global, so it takes a sustained press
+    // (React Bits Hold Button). A click alone only says how.
+    const suppress = async () => {
       const c = ws.conversations.find((x) => x.id === sp.dataset.supp);
       const p = E.personById(c.personId);
-      // Suppression is permanent and global, so it takes a second, deliberate
-      // press on a button that now says exactly that. It reverts on its own.
-      if (sp.dataset.confirm !== "1") {
-        sp.dataset.confirm = "1";
-        sp.textContent = "Confirm: suppress " + p.email + " everywhere";
-        sp.classList.add("confirming");
-        clearTimeout(sp._revert);
-        sp._revert = setTimeout(() => {
-          if (!sp.isConnected) return;
-          sp.dataset.confirm = ""; sp.textContent = "Suppress"; sp.classList.remove("confirming");
-        }, 5000);
-        return;
-      }
-      clearTimeout(sp._revert);
       if (!ws.suppressions.some((s) => s.value === p.email)) {
         let sid = "sup_" + Date.now().toString(36);
         if (ws.backend) {
@@ -5050,8 +5485,14 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           reason: "Manually suppressed from inbox", scope: "Global", at: Date.now() });
       }
       c.status = "Closed"; c.hot = false; save(); audit("suppression.added", p.email);
-      toast(p.email + " suppressed"); go("inbox");
+      toast(p.email + " suppressed on every brand", { mark: "pass" }); go("inbox");
     };
+    if (sp && window.DRDUI) window.DRDUI.holdButton(sp, {
+      ms: 1000, hint: "Press and hold to suppress this address permanently.",
+      onTap: () => toast("Press and hold Suppress to stop all mail to this address. Letting go early cancels."),
+      onConfirm: suppress,
+    });
+    else if (sp) sp.onclick = () => { if (confirm("Suppress this address on every brand, permanently?")) suppress(); };
   };
 
   // --------------------------------------------------------- HOT LEADS
@@ -5391,7 +5832,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       '<div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Workspace</div>' +
           '<div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">Reset restores the seeded demo workspace: campaigns, conversations, meetings and suppression return to their original state. Your searches are unaffected.</div>' +
-          '<button class="btn danger" id="s_reset">Reset demo workspace</button></div>' +
+          '<button class="btn danger" id="s_reset">Hold to reset demo workspace</button></div>' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Data sources</div>' +
           '<div style="font-size:12.5px;color:var(--muted);line-height:1.6">This build ships a seeded graph of <b style="color:var(--white)">' + num(D.companies.length) + " companies</b> and <b style=\"color:var(--white)\">" + num(D.people.length) + " contacts</b> so every module is demonstrable end to end. " +
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
@@ -5440,14 +5881,27 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
       save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
-    $("#s_reset").onclick = () => {
-      if (!confirm("Reset the demo workspace to its seeded state?")) return;
-      ws = WS.reset(); toast("Workspace reset"); go("overview");
-    };
+    const rs = $("#s_reset");
+    const doReset = () => { ws = WS.reset(); toast("Workspace reset to its seeded state"); go("overview"); };
+    if (rs && window.DRDUI) window.DRDUI.holdButton(rs, {
+      ms: 1100, hint: "Press and hold to reset the demo workspace to its seeded state.",
+      onTap: () => toast("Press and hold to reset the demo workspace. Letting go early cancels."),
+      onConfirm: doReset,
+    });
+    else if (rs) rs.onclick = () => { if (confirm("Reset the demo workspace to its seeded state?")) doReset(); };
   };
 
   // ============================================================ DRAWERS
   let drawerOpener = null;
+  /* Plain definitions for the product's own words, shown on hover and focus. */
+  const TERMS = {
+    icp: "Ideal customer profile: the kind of organisation a campaign is aimed at, described by size, sector, location and buying signals.",
+    fit: "How well a brand suits cold outbound email: Strong, Partial or Low. Roll-up means the portfolio view across every brand, not a pipeline of its own.",
+    blocking: "A check that must pass before sending can be armed. Advisory checks warn but never block.",
+    autopilot: "When on, replies the classifier marks safe may go without review. Replies held for review always wait for a person.",
+    sample: "Generated contacts and data that ship with the demo. They can never be emailed, but every count includes them until they are purged.",
+  };
+  function applyTerms(root) { if (window.DRDUI && window.DRDUI.termTips && root) window.DRDUI.termTips(root, TERMS); }
   function openDrawer(html, footer) {
     // Keyboard users: move focus into the drawer and give it back on close
     // (UI audit: focus stayed behind the drawer and was lost on close).
@@ -5455,6 +5909,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
     const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
+    applyTerms($("#drawer"));
+    if (window.DRDUI && window.DRDUI.edgeFade) { const b = $("#drawer .drawer-b"); if (b) { b.removeAttribute("data-fade"); window.DRDUI.edgeFade(b); } }
   }
   function closeDrawer() {
     const wasOpen = $("#drawer").classList.contains("on");

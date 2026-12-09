@@ -50,12 +50,37 @@
       if (p && p.catch) p.catch(function (e) { toast("Server rejected: " + (e.message || "error")); });
     } catch (e) { toast("Server error: " + e.message); }
   }
-  function toast(msg) {
-    const t = document.createElement("div");
-    t.className = "toast"; t.innerHTML = '<span class="d"></span>' + esc(msg);
-    $("#toasts").appendChild(t);
-    setTimeout(() => { t.style.opacity = "0"; t.style.transition = "0.3s"; setTimeout(() => t.remove(), 320); }, 2800);
+  let toasts = null;
+  function toaster() {
+    if (!toasts && window.DRDUI && window.DRDUI.toaster && $("#toasts")) toasts = window.DRDUI.toaster($("#toasts"));
+    return toasts;
   }
+  function toast(msg, o) {
+    const t = toaster();
+    if (t) return t.show(msg, o);
+    const el = document.createElement("div");
+    el.className = "toast"; el.innerHTML = '<span class="d"></span>' + esc(msg);
+    $("#toasts").appendChild(el);
+    setTimeout(() => el.remove(), 4200);
+    return null;
+  }
+  /* One toast that follows a task from "working" to its result, with a
+   * stopwatch, instead of silence and then a separate toast. */
+  function toastTask(p, msgs) {
+    const t = toaster();
+    if (t) return t.promise(p, msgs);
+    return Promise.resolve(p).then((v) => { toast(typeof msgs.success === "function" ? msgs.success(v) : msgs.success); return v; },
+      (e) => { toast(typeof msgs.error === "function" ? msgs.error(e) : msgs.error); throw e; });
+  }
+  const mark = (st, label) => (window.DRDUI && window.DRDUI.statusMark ? window.DRDUI.statusMark(st, label) : "");
+  /* A failed load is said where the content should be, with a way back. */
+  const loadErr = {};
+  function failedLoad(view, title) {
+    const msg = loadErr[view];
+    return msg && window.DRDUI ? window.DRDUI.inlineAlert({ title, detail: msg + ". Check the server is running, then try again." }) : "";
+  }
+  function clearErr(view) { loadErr[view] = null; }
+  function wireRetry(fn) { $$("#page [data-retry]").forEach((b) => (b.onclick = fn)); }
   function audit(action, detail) {
     ws.audit.unshift({ at: Date.now(), action, detail });
     ws.audit = ws.audit.slice(0, 200); save();
@@ -204,9 +229,10 @@
           '<option value="' + x.id + '" ' + (x.id === ws.activeBrand ? "selected" : "") + ">" +
           esc(x.name) + "</option>").join("") +
       "</select>" +
-      '<div class="fitline"><b>' + esc(b.fit) + "</b> fit for outbound \u00b7 " + esc(b.domain) + "</div>";
+      '<div class="fitline"><b>' + esc(b.fit) + '</b> <span data-term="fit">fit for outbound</span> \u00b7 ' + esc(b.domain) + "</div>";
     els.forEach((el, i) => {
       el.innerHTML = html.replace('id="brandsel"', 'id="brandsel' + (i || "") + '"');
+      applyTerms(el);
     });
     $$("[id^=brandsel]").forEach((sel) => (sel.onchange = (e) => {
       ws.activeBrand = e.target.value;
@@ -323,7 +349,7 @@
       : SAMPLE_VIEWS[view] ? "This screen shows generated sample data, not your imported contacts."
       : "This screen mixes live and sample figures.";
     const demo = s.demo ? " Counts include <b class=\"num\">" + num(s.demo) + "</b> generated contacts; purge them before trusting a number." : "";
-    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '">PARTLY SAMPLE</span>' +
+    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '" data-term="sample">PARTLY SAMPLE</span>' +
       "<span><b>" + here + "</b>" + demo + '<span class="notice-more"> Generated sample data appears on Companies, People, Search, ' +
       "Research, the Agent feed and the brand tiles; everything else is live.</span></span></div>";
   }
@@ -347,6 +373,7 @@
     $("#page").classList.toggle("enter", changed);
     $("#page").innerHTML = modeBanner(view) + (fn ? fn() : '<div class="empty">Not found</div>');
     if (WIRE[view]) WIRE[view]();
+    applyTerms($("#page"));
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
     finishPage(changed);
@@ -748,9 +775,10 @@
         : '<div style="margin-top:8px;font-size:var(--t-micro);color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
     };
     const row = (c) => {
-      const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
+      const pill = '<span class="checkstate">' + mark(c.status === "pass" ? "pass" : c.status === "unverified" ? "unverified" : "fail") +
+        (c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
-        : '<span class="pill bad">FAIL</span>';
+        : '<span class="pill bad">FAIL</span>') + "</span>";
       return '<tr><td data-l="CHECK"><div class="prime">' + esc(c.key.replace(/_/g, " ")) + "</div>" +
         '<div class="sub">' + esc(c.summary || "") + "</div></td>" +
         '<td data-l="STATUS">' + pill + "</td>" +
@@ -759,15 +787,16 @@
           : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
-    return '<div class="page-head"><div><h2>Go live</h2>' +
-      "<p>Sending is refused until every blocking check passes. A green gate means this system is " +
+    return failedLoad("golive", "Could not re-run the checks") +
+      '<div class="page-head"><div><h2>Go live</h2>' +
+      '<p>Sending is refused until every <span data-term="blocking">blocking check</span> passes. A green gate means this system is ' +
       "configured correctly. It is not a legal opinion.</p></div>" +
       '<div class="head-actions">' +
         '<button class="btn ghost" data-act="gl-refresh">' + ico("refresh") + "Re-run checks</button>" +
         (armed
           ? '<button class="btn danger" data-act="gl-disarm">' + ico("pause") + "Disarm sending</button>"
           : '<button class="btn" data-act="gl-arm"' + (g.canArm ? "" : " disabled") + ">" +
-            ico("send") + "Arm sending</button>") +
+            ico("send") + "Hold to arm sending</button>") +
       "</div></div>" +
 
       // The one thing an operator must never misread.
@@ -879,21 +908,48 @@
   };
 
   WIRE.golive = function () {
-    const refresh = async () => {
+    const load = () => Promise.all([
+      WS.api("GET", "/v1/readiness"),
+      WS.api("GET", "/v1/alerts"),
+      WS.api("GET", "/v1/jobs"),
+    ]).then(([rd, al, jb]) => {
+      ws.golive = rd;
+      ws.alerts = (al && al.data) || [];
+      ws.jobs = (jb && jb.stats) || {};
+      goliveLoaded = true;
+      clearErr("golive");
+      return rd;
+    });
+    const refresh = async (shown) => {
       if (!WS.hasApi()) return;
       try {
-        const [rd, al, jb] = await Promise.all([
-          WS.api("GET", "/v1/readiness"),
-          WS.api("GET", "/v1/alerts"),
-          WS.api("GET", "/v1/jobs"),
-        ]);
-        ws.golive = rd;
-        ws.alerts = (al && al.data) || [];
-        ws.jobs = (jb && jb.stats) || {};
-        goliveLoaded = true;
-        go("golive");
-      } catch (e) { toast("Could not load readiness: " + e.message); }
+        await (shown ? toastTask(load(), {
+          loading: "Re-running the readiness checks",
+          success: (rd) => "Checks re-run: " + ((rd.checks || []).filter((c) => c.blocking && c.status === "pass").length) +
+            " of " + ((rd.checks || []).filter((c) => c.blocking).length) + " blocking checks passing",
+          error: (e) => "Could not re-run the checks: " + e.message,
+        }) : load());
+      } catch (e) { loadErr.golive = e.message; }
+      go("golive");
     };
+    wireRetry(() => refresh(true));
+    // Arming lets mail leave, so it takes a sustained press (React Bits Hold
+    // Button); a click alone only says how. Disarming is never held up.
+    async function armOrDisarm(arming) {
+      try {
+        const r = await WS.api("POST", "/v1/readiness/arm", { armed: arming });
+        toast(r.armed ? "Sending armed" : "Sending disarmed", { tone: r.armed ? "good" : "", mark: "pass" });
+      } catch (e) {
+        toast(arming ? "Refused: readiness checks still failing" : "Could not disarm", { tone: "bad", mark: "fail", ms: 7000 });
+      }
+      refresh();
+    }
+    const armBtn = $("[data-act='gl-arm']");
+    if (armBtn && window.DRDUI) window.DRDUI.holdButton(armBtn, {
+      ms: 1200, hint: "Press and hold to arm sending.",
+      onTap: () => toast("Press and hold to arm sending. Letting go early cancels."),
+      onConfirm: () => armOrDisarm(true),
+    });
     // Boot reads the readiness verdict for the status strip, but alerts and
     // jobs are only fetched here, so the first visit always loads the full set.
     if (!goliveLoaded && WS.hasApi()) refresh();
@@ -913,19 +969,9 @@
 
     $$("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       const act = b.dataset.act;
-      if (act === "gl-refresh") return refresh();
-      if (act === "gl-arm" || act === "gl-disarm") {
-        const arming = act === "gl-arm";
-        try {
-          const r = await WS.api("POST", "/v1/readiness/arm", { armed: arming });
-          toast(r.armed ? "Sending armed" : "Sending disarmed");
-          refresh();
-        } catch (e) {
-          toast(arming ? "Refused: readiness checks still failing" : "Could not disarm");
-          refresh();
-        }
-        return;
-      }
+      if (act === "gl-refresh") return refresh(true);
+      if (act === "gl-arm") return; // hold-to-confirm, wired above
+      if (act === "gl-disarm") return armOrDisarm(false);
       if (act === "imp-template") {
         try {
           const t = await WS.api("GET", "/v1/import/template");
@@ -997,7 +1043,8 @@
     if (!WS.hasApi()) return backendOnly("Job queue", "Scheduled sequence steps, reply polling and follow-ups.");
     const q = ws.queue;
     if (!q) return '<div class="page-head"><div><h2>Job queue</h2></div></div>' +
-      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>';
+      (loadErr.queue ? failedLoad("queue", "Could not load the queue")
+        : '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>');
     const s = q.stats || {}, by = s.byState || {};
     const jobs = q.data || [];
     const pill = (st) => '<span class="pill ' + ({ DONE: "good", DEAD: "bad", RUNNING: "warn", QUEUED: "muted" }[st] || "muted") +
@@ -1045,10 +1092,12 @@
   WIRE.queue = function () {
     const refresh = async () => {
       if (!WS.hasApi()) return;
-      try { ws.queue = await WS.api("GET", "/v1/jobs"); go("queue"); }
-      catch (e) { toast("Could not load the queue: " + e.message); }
+      try { ws.queue = await WS.api("GET", "/v1/jobs"); clearErr("queue"); }
+      catch (e) { if (ws.queue) toast("Could not refresh the queue: " + e.message, { tone: "bad", mark: "fail" }); else loadErr.queue = e.message; }
+      go("queue");
     };
-    if (!ws.queue && WS.hasApi()) refresh();
+    if (!ws.queue && !loadErr.queue && WS.hasApi()) refresh();
+    wireRetry(() => { clearErr("queue"); go("queue"); });
     $$("[data-act='q-refresh']").forEach((b) => (b.onclick = refresh));
     $$("[data-revive]").forEach((b) => (b.onclick = async () => {
       try { await WS.api("POST", "/v1/jobs/" + b.dataset.revive + "/revive"); toast("Re-queued"); refresh(); }
@@ -1062,7 +1111,8 @@
     if (!WS.hasApi()) return backendOnly("Personal pages", "One reviewed page per prospect, linked from the email as {{asset_link}}.");
     const p = ws.pages;
     if (!p) return '<div class="page-head"><div><h2>Personal pages</h2></div></div>' +
-      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>';
+      (loadErr.pages ? failedLoad("pages", "Could not load personal pages")
+        : '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>');
     const rows = p.data || [];
     const drafts = rows.filter((a) => a.status === "draft");
     const live = rows.filter((a) => a.status === "approved");
@@ -1114,10 +1164,12 @@
   WIRE.pages = function () {
     const refresh = async () => {
       if (!WS.hasApi()) return;
-      try { ws.pages = await WS.api("GET", "/v1/assets"); go("pages"); }
-      catch (e) { toast("Could not load pages: " + e.message); }
+      try { ws.pages = await WS.api("GET", "/v1/assets"); clearErr("pages"); }
+      catch (e) { if (ws.pages) toast("Could not refresh pages: " + e.message, { tone: "bad", mark: "fail" }); else loadErr.pages = e.message; }
+      go("pages");
     };
-    if (!ws.pages && WS.hasApi()) refresh();
+    if (!ws.pages && !loadErr.pages && WS.hasApi()) refresh();
+    wireRetry(() => { clearErr("pages"); go("pages"); });
     const fieldsFor = (aid) => {
       const f = {};
       $$("[data-id='" + aid + "'][data-f]").forEach((el) => (f[el.dataset.f] = el.value));
@@ -1250,7 +1302,7 @@
         '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
         '<span style="font-size:var(--t-fine);color:var(--faint)">The portfolio roll-up; pick a brand to work its pipeline</span></div>' +
         '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
-        "<th>Brand</th><th>Outbound fit</th>" + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
+        '<th>Brand</th><th><span data-term="fit">Outbound fit</span></th>' + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
         "</tr></thead><tbody>" +
         rows.map(({ b, v }) => '<tr data-gobrand="' + b.id + '">' +
           '<td><div class="prime">' + esc(b.name) + '</div><div class="sub">' + esc(b.tagline) + "</div></td>" +
@@ -1713,7 +1765,7 @@
   // --------------------------------------------------------- CAMPAIGNS
   VIEWS.campaigns = function () {
     return '<div class="page-head"><div><h2>Campaigns</h2>' +
-      "<p>Each campaign runs one ICP through a personalized sequence. Autopilot can allocate volume and budget between them.</p></div>" +
+      '<p>Each campaign runs one <span data-term="icp">ICP</span> through a personalized sequence. <span data-term="autopilot">Autopilot</span> can allocate volume and budget between them.</p></div>' +
       '<div class="head-actions"><button class="btn" data-act="new-camp">' + ico("plus") + 'New campaign</button></div></div>' +
       '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Campaign</th><th>Status</th><th class="right">Leads</th>' +
       '<th class="right">Sent</th><th class="right">Replies</th><th class="right">Hot</th><th class="right">Meetings</th>' +
@@ -1760,14 +1812,16 @@
     if (!state.inbox.active && list.length) state.inbox.active = list[0].id;
     const act = ws.conversations.find((c) => c.id === state.inbox.active) || list[0];
     return '<div class="page-head"><div><h2>Inbox</h2>' +
-      "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically.</p></div>" +
+      "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically. " +
+      '<span class="keyhint"><kbd>j</kbd> <kbd>k</kbd> move between threads</span></p></div>' +
       '<div class="head-actions" id="inbox-tabs"></div></div>' +
       '<div class="inbox-filters" id="inbox-intents"></div>' +
       '<div class="inbox"><div class="thread-list">' +
         (list.length ? list.map((c) => {
           const p = E.personById(c.personId), co = E.companyById(c.companyId);
           const last = c.messages && c.messages.length ? c.messages[c.messages.length - 1] : { text: c.preview || "" };
-          return '<div class="thread ' + (act && c.id === act.id ? "on" : "") + '" data-th="' + c.id + '">' +
+          return '<div class="thread ' + (act && c.id === act.id ? "on" : "") + '" data-th="' + c.id + '" tabindex="0"' +
+            (act && c.id === act.id ? ' aria-current="true"' : "") + ">" +
             '<div class="t1"><span class="nm">' + esc(p.name) + '</span><span class="grow"></span>' +
             '<span class="pill ' + c.intentMeta.color + '">' + esc(c.intent) + "</span></div>" +
             '<div class="co">' + esc(co.name) + " · " + ago(c.at) + "</div>" +
@@ -1841,7 +1895,7 @@
           '<button class="btn ghost" data-book="' + c.id + '">' + ico("meetings") + 'Book meeting</button>' +
           '<button class="btn ghost" data-regen="' + c.id + '">' + ico("refresh") + 'Regenerate</button>' +
           '<span class="grow"></span>' +
-          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Suppress</button>' +
+          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Hold to suppress</button>' +
         "</div>" +
         '<p class="draft-foot">' + (ws.backend ? "Saving records the reply on this thread. Nothing is emailed from here: send it from the mailbox." : "Demo mode: nothing is saved to a server or emailed.") +
           ' <span id="supp-note">Suppress stops all mail to ' + esc(p.email) + " on every brand, permanently.</span></p>" +
@@ -1863,7 +1917,18 @@
       default: return "Hi " + first + ",\n\nThanks for coming back to me. Just so I use your time well — is this something you're actively looking at, or better parked for later?\n\n— " + D.operator.signOff;
     }
   }
+  // Keyboard triage (React Bits Animated List): j/k from anywhere on Inbox,
+  // arrows inside the list; the selection marker glides between rows.
+  const inboxNav = window.DRDUI && window.DRDUI.listNav ? window.DRDUI.listNav({
+    list: () => $(".thread-list"), item: ".thread", active: ".thread.on",
+    onPick: (el) => { state.inbox.kbd = true; el.click(); },
+  }) : null;
+  document.addEventListener("keydown", (e) => { if (inboxNav && state.view === "inbox" && !document.querySelector(".cmdk-panel, .tour-backdrop")) inboxNav.onKey(e); });
   WIRE.inbox = function () {
+    if (inboxNav) inboxNav.place();
+    if (window.DRDUI && window.DRDUI.edgeFade) { window.DRDUI.edgeFade($(".thread-list")); window.DRDUI.edgeFade($(".thread-view")); }
+    if (state.inbox.kbd) { state.inbox.kbd = false; const on = $(".thread.on"); if (on) on.focus({ preventScroll: true }); }
+    $$(".thread[data-th]").forEach((t) => t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.click(); } }));
     // Status tabs (FluidTabs) and the intent filter (FilterDisclosure), components.js.
     if (window.DRDUI && $("#inbox-tabs")) {
       window.DRDUI.fluidTabs($("#inbox-tabs"), {
@@ -1905,18 +1970,19 @@
       const c = ws.conversations.find((x) => x.id === send.dataset.send);
       const text = $("#replybox").value;
       if (ws.backend) {
-        try { await WS.push.reply(c.id, text); }
-        catch (e) {
-          toast(e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
-            : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.");
-          return;
-        }
-      }
+        try {
+          await toastTask(WS.push.reply(c.id, text), {
+            loading: "Saving the reply to the thread",
+            success: "Reply saved to the thread. Nothing was emailed: send it from the mailbox.",
+            error: (e) => e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
+              : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.",
+          });
+        } catch (e) { return; }
+      } else toast("Reply added (demo)");
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
-        : "Reply added (demo)"); go("inbox");
+      go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -1941,23 +2007,11 @@
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
     const sp = $("[data-supp]");
-    if (sp) sp.onclick = async () => {
+    // Suppression is permanent and global, so it takes a sustained press
+    // (React Bits Hold Button). A click alone only says how.
+    const suppress = async () => {
       const c = ws.conversations.find((x) => x.id === sp.dataset.supp);
       const p = E.personById(c.personId);
-      // Suppression is permanent and global, so it takes a second, deliberate
-      // press on a button that now says exactly that. It reverts on its own.
-      if (sp.dataset.confirm !== "1") {
-        sp.dataset.confirm = "1";
-        sp.textContent = "Confirm: suppress " + p.email + " everywhere";
-        sp.classList.add("confirming");
-        clearTimeout(sp._revert);
-        sp._revert = setTimeout(() => {
-          if (!sp.isConnected) return;
-          sp.dataset.confirm = ""; sp.textContent = "Suppress"; sp.classList.remove("confirming");
-        }, 5000);
-        return;
-      }
-      clearTimeout(sp._revert);
       if (!ws.suppressions.some((s) => s.value === p.email)) {
         let sid = "sup_" + Date.now().toString(36);
         if (ws.backend) {
@@ -1968,8 +2022,14 @@
           reason: "Manually suppressed from inbox", scope: "Global", at: Date.now() });
       }
       c.status = "Closed"; c.hot = false; save(); audit("suppression.added", p.email);
-      toast(p.email + " suppressed"); go("inbox");
+      toast(p.email + " suppressed on every brand", { mark: "pass" }); go("inbox");
     };
+    if (sp && window.DRDUI) window.DRDUI.holdButton(sp, {
+      ms: 1000, hint: "Press and hold to suppress this address permanently.",
+      onTap: () => toast("Press and hold Suppress to stop all mail to this address. Letting go early cancels."),
+      onConfirm: suppress,
+    });
+    else if (sp) sp.onclick = () => { if (confirm("Suppress this address on every brand, permanently?")) suppress(); };
   };
 
   // --------------------------------------------------------- HOT LEADS
@@ -2309,7 +2369,7 @@
       '<div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Workspace</div>' +
           '<div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">Reset restores the seeded demo workspace: campaigns, conversations, meetings and suppression return to their original state. Your searches are unaffected.</div>' +
-          '<button class="btn danger" id="s_reset">Reset demo workspace</button></div>' +
+          '<button class="btn danger" id="s_reset">Hold to reset demo workspace</button></div>' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Data sources</div>' +
           '<div style="font-size:12.5px;color:var(--muted);line-height:1.6">This build ships a seeded graph of <b style="color:var(--white)">' + num(D.companies.length) + " companies</b> and <b style=\"color:var(--white)\">" + num(D.people.length) + " contacts</b> so every module is demonstrable end to end. " +
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
@@ -2358,14 +2418,27 @@
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
       save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
-    $("#s_reset").onclick = () => {
-      if (!confirm("Reset the demo workspace to its seeded state?")) return;
-      ws = WS.reset(); toast("Workspace reset"); go("overview");
-    };
+    const rs = $("#s_reset");
+    const doReset = () => { ws = WS.reset(); toast("Workspace reset to its seeded state"); go("overview"); };
+    if (rs && window.DRDUI) window.DRDUI.holdButton(rs, {
+      ms: 1100, hint: "Press and hold to reset the demo workspace to its seeded state.",
+      onTap: () => toast("Press and hold to reset the demo workspace. Letting go early cancels."),
+      onConfirm: doReset,
+    });
+    else if (rs) rs.onclick = () => { if (confirm("Reset the demo workspace to its seeded state?")) doReset(); };
   };
 
   // ============================================================ DRAWERS
   let drawerOpener = null;
+  /* Plain definitions for the product's own words, shown on hover and focus. */
+  const TERMS = {
+    icp: "Ideal customer profile: the kind of organisation a campaign is aimed at, described by size, sector, location and buying signals.",
+    fit: "How well a brand suits cold outbound email: Strong, Partial or Low. Roll-up means the portfolio view across every brand, not a pipeline of its own.",
+    blocking: "A check that must pass before sending can be armed. Advisory checks warn but never block.",
+    autopilot: "When on, replies the classifier marks safe may go without review. Replies held for review always wait for a person.",
+    sample: "Generated contacts and data that ship with the demo. They can never be emailed, but every count includes them until they are purged.",
+  };
+  function applyTerms(root) { if (window.DRDUI && window.DRDUI.termTips && root) window.DRDUI.termTips(root, TERMS); }
   function openDrawer(html, footer) {
     // Keyboard users: move focus into the drawer and give it back on close
     // (UI audit: focus stayed behind the drawer and was lost on close).
@@ -2373,6 +2446,8 @@
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
     const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
+    applyTerms($("#drawer"));
+    if (window.DRDUI && window.DRDUI.edgeFade) { const b = $("#drawer .drawer-b"); if (b) { b.removeAttribute("data-fade"); window.DRDUI.edgeFade(b); } }
   }
   function closeDrawer() {
     const wasOpen = $("#drawer").classList.contains("on");

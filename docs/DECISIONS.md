@@ -245,3 +245,28 @@ The brief's `npm install` lines were met by vendoring the same packages from the
 
 No backend change.
 
+**Follow-up, 9 December: "add as many components as possible" from React Bits, Watermelon UI, KokonutUI, ECharts, Anime.js and vgpu.**
+- All three sites are reachable now. All three are React + Tailwind (React Bits and KokonutUI also use Motion and shadcn), so, as above, each design was rebuilt in vanilla JS in `components.js` on the app's own tokens. No library code was copied.
+- KokonutUI states it is MIT. React Bits' README states MIT + Commons Clause.
+- The bar for inclusion was the same as before: a component goes in only where it does a job on a screen that exists.
+
+| Source | Component | Became |
+|---|---|---|
+| React Bits | Hold Button | **Hold to arm sending** (Go live), **Hold to suppress** (Inbox), **Hold to reset demo workspace** (Settings; replaces `confirm()`). A plain click only explains the gesture. Space or Enter can be held from the keyboard. |
+| React Bits | Swipe Toast | Every toast: a fuse that burns down to dismissal, paused on hover and focus, a close button, and swipe to dismiss. Lasts 4.2 s instead of 2.8 s. |
+| KokonutUI | promise toast | **Re-run checks** and **Save reply to thread** show one toast that runs (with a stopwatch) and then becomes the result. |
+| React Bits | Status Mark | A pass, fail, unverified or running shape on every Go live check, in toasts and in the save pill, so a state never depends on colour alone. |
+| KokonutUI | inline alert with retry | A failed load on Go live, Job queue or Personal pages is said in place, with **Try again**. These screens used to spin forever behind a toast that disappeared. |
+| KokonutUI | save-status pill | The Settings sender-identity card says *Saving…*, *Saved legal name · 3:42 PM* or *Not saved*. |
+| React Bits | Warm Tooltip | Dotted-underline definitions for the product's jargon: ICP, outbound fit (and Roll-up), blocking check, autopilot, PARTLY SAMPLE. Shown on hover and on keyboard focus; Escape hides them. |
+| React Bits | Animated List | Inbox keyboard triage. `j`/`k` from anywhere on the screen and arrows inside the list move between threads, with a selection marker that glides between rows. Rows are focusable and open with Enter. |
+| React Bits | Gradual Blur | The inbox thread list, the thread pane and drawer bodies fade at the bottom while more content is below. |
+
+**Not used, and why.**
+- **React Bits decorative components** (backgrounds, cursor effects, glitch, scramble and other text effects): they would restore the generated-dashboard look the 9 December redesign removed. They have no job on an operations screen.
+- **Watermelon UI:** its component list and licence could not be read (rendered client-side; no licence on the pages fetched).
+- **vgpu:** unverified provenance, and WebGPU 3D has no job here.
+- **ECharts and Anime.js:** already vendored and in use (above). Anime.js now also drives the inbox glide.
+
+The UI suite gained four checks: a plain click on Arm does not arm, toasts can be dismissed, every readiness check carries a status shape, and `j`/`k` move between threads. No backend change.
+

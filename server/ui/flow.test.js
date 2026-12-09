@@ -168,11 +168,23 @@ srv.listen(0, '127.0.0.1', async () => {
 
   console.log("\n5. Arming is refused and the operator is told");
   // Force-enable the button to prove the server refuses, not just the UI.
-  await pg.evaluate(() => { const b=document.querySelector('[data-act="gl-arm"]'); if(b) b.disabled=false; });
+  await pg.evaluate(() => { const b=document.querySelector('[data-act="gl-arm"]'); if(b) b.disabled=false; document.querySelectorAll('.toast').forEach((t) => t.remove()); });
+  // Arming is hold-to-confirm: a plain click only explains the gesture.
   await pg.click('[data-act="gl-arm"]');
-  await pg.waitForTimeout(1500);
-  const toast = await pg.evaluate(() => (document.querySelector('.toast')||{}).textContent || "");
+  await pg.waitForTimeout(400);
+  const tapToast = await pg.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(" | "));
+  ok("a plain click on Arm does not arm; it says to press and hold", /press and hold/i.test(tapToast) && !/Refused/.test(tapToast), tapToast);
+  const armBox = await pg.locator('[data-act="gl-arm"]').boundingBox();
+  await pg.mouse.move(armBox.x + armBox.width / 2, armBox.y + armBox.height / 2);
+  await pg.mouse.down(); await pg.waitForTimeout(1500); await pg.mouse.up();
+  await pg.waitForTimeout(1200);
+  const toast = await pg.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(" | "));
   ok("a refusal toast is shown", /Refused|readiness/i.test(toast), toast);
+  const dismissed = await pg.evaluate(() => { const t = document.querySelector('.toast'); if (!t) return false; t.querySelector('.toast-x').click(); return true; });
+  await pg.waitForTimeout(400);
+  ok("a toast can be dismissed with its close button", dismissed && await pg.evaluate(() => ![...document.querySelectorAll('.toast')].some((t) => /press and hold/i.test(t.textContent))));
+  const marks = await pg.evaluate(() => document.querySelectorAll('table.tbl .checkstate .smark').length);
+  ok("each readiness check carries a status shape, not only a colour", marks >= 5, "marks=" + marks);
   const armedPill = await pg.evaluate(() => [...document.querySelectorAll('.pill')].some(p => p.textContent === 'ARMED'));
   ok("the system did NOT become armed", armedPill === false);
 
@@ -230,6 +242,15 @@ srv.listen(0, '127.0.0.1', async () => {
   ok("Inbox shows three status tabs with counts", tabs0.n === 3 && /Need Reply\s*\d+/.test(tabs0.selected), JSON.stringify(tabs0));
   ok("choosing a tab selects it after the re-render", tabs1 === "All", tabs1);
   ok("the intent filter opens into one chip per classifier intent", fd.expanded === "true" && fd.chips >= 11, JSON.stringify(fd));
+  // Keyboard triage: j moves to the next thread, k back.
+  await pg.evaluate(() => document.activeElement && document.activeElement.blur());
+  const th0 = await pg.evaluate(() => (document.querySelector('.thread.on') || {}).dataset ? document.querySelector('.thread.on').dataset.th : null);
+  await pg.keyboard.press("j"); await pg.waitForTimeout(500);
+  const th1 = await pg.evaluate(() => (document.querySelector('.thread.on') || {}).dataset ? document.querySelector('.thread.on').dataset.th : null);
+  await pg.keyboard.press("k"); await pg.waitForTimeout(500);
+  const th2 = await pg.evaluate(() => (document.querySelector('.thread.on') || {}).dataset ? document.querySelector('.thread.on').dataset.th : null);
+  const nThreads = await pg.evaluate(() => document.querySelectorAll('.thread').length);
+  ok("j and k move between inbox threads", nThreads < 2 || (th1 && th1 !== th0 && th2 === th0), JSON.stringify({ th0, th1, th2, nThreads }));
 
   console.log("\n7d. Sender identity is edited inline and saved by the server");
   await pg.evaluate(() => window.__drd.go("settings")); await pg.waitForSelector(".iecard-row", { timeout: 10000 });

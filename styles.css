@@ -1113,3 +1113,99 @@ p, .note { text-wrap: pretty; }
   .notice { flex-direction: column; gap: 6px; }
   .notice .notice-more { display: none; }
 }
+
+/* ======================================================== COMPONENTS, BATCH 2
+   Rebuilt from React Bits and KokonutUI designs (components.js). Same tokens,
+   same single easing family, nothing over 300 ms except the hold itself,
+   which is the point of the control. */
+
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+/* ---- status mark: a shape per state, never colour alone ---------------- */
+.smark { flex: none; display: inline-block; vertical-align: -3px; }
+.smark-pass { color: var(--up); }
+.smark-fail { color: var(--down); }
+.smark-unverified { color: var(--mid); }
+.smark-running { color: var(--gold); animation: sp 0.8s linear infinite; }
+.checkstate { display: inline-flex; align-items: center; gap: 7px; }
+
+/* ---- hold button: the fill is the countdown --------------------------- */
+.btn.hold { position: relative; overflow: hidden; isolation: isolate; touch-action: none; user-select: none; -webkit-user-select: none; }
+.btn.hold .hold-fill {
+  position: absolute; inset: 0; z-index: -1; transform: scaleX(0); transform-origin: 0 50%;
+  background: color-mix(in oklab, currentColor 22%, transparent); pointer-events: none;
+}
+.btn.hold:not(.ghost):not(.danger) .hold-fill { background: color-mix(in oklab, var(--ink) 26%, transparent); }
+.btn.hold.danger .hold-fill { background: color-mix(in oklab, var(--down) 42%, transparent); }
+.btn.hold.danger.holding, .btn.hold.danger.held { color: var(--fg); }
+.btn.hold.held { box-shadow: 0 0 0 2px var(--fg); }
+.btn.hold:active { transform: none; }
+
+/* ---- toasts: fuse, dismiss, swipe, working state ----------------------- */
+.toast {
+  position: relative; overflow: hidden; padding: 10px 10px 12px 13px; gap: 10px;
+  max-width: min(520px, calc(100vw - 32px)); touch-action: pan-y; cursor: default;
+  transition: transform 180ms var(--ease-out), opacity 180ms var(--ease-out);
+}
+.toast-mark { display: inline-flex; align-items: center; flex: none; }
+.toast-msg { flex: 1; min-width: 0; line-height: 1.45; }
+.toast-time { font-size: var(--t-micro); color: var(--fg-3); flex: none; }
+.toast-time:empty { display: none; }
+.toast-x { flex: none; width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-sm); color: var(--fg-3); }
+.toast-x:hover { color: var(--fg); background: var(--ink-3); }
+.toast-fuse { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: var(--gold); opacity: .7; transform-origin: 0 50%; transform: scaleX(1); }
+.toast.working .toast-fuse { display: none; }
+.toast.t-good .toast-fuse { background: var(--up); }
+.toast.t-bad { border-color: color-mix(in oklab, var(--down) 50%, var(--rule-strong)); }
+.toast.t-bad .toast-fuse { background: var(--down); }
+.toast.out { opacity: 0; transform: translateY(6px); }
+
+/* ---- inline alert: the failure where the content should be ------------- */
+.ialert {
+  display: flex; align-items: center; gap: 12px; padding: 12px 14px; margin-bottom: 18px;
+  border: 1px solid color-mix(in oklab, var(--down) 45%, var(--rule)); background: var(--down-wash); border-radius: var(--r);
+}
+.ialert .smark { width: 18px; height: 18px; }
+.ialert-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; font-size: var(--t-fine); color: var(--fg-2); }
+.ialert-t b { color: var(--fg); font-weight: 600; font-size: var(--t-body); }
+
+/* ---- save status pill (inline edit card) ------------------------------- */
+.iecard-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+.save-pill { display: inline-flex; align-items: center; gap: 6px; font-size: var(--t-micro); color: var(--fg-3); white-space: nowrap; padding-top: 2px; }
+.save-pill.s-error { color: var(--down); }
+
+/* ---- term definitions ------------------------------------------------- */
+.term { text-decoration: underline dotted color-mix(in oklab, currentColor 55%, transparent); text-underline-offset: 3px; cursor: help; border-radius: 2px; }
+th .term { text-decoration-thickness: 1px; }
+.tip {
+  position: fixed; z-index: 120; max-width: 300px; padding: 9px 11px;
+  background: var(--ink-4); border: 1px solid var(--rule-strong); border-radius: var(--r);
+  color: var(--fg); font-size: var(--t-fine); line-height: 1.5; text-transform: none; letter-spacing: 0; font-weight: 400;
+  box-shadow: var(--lift-3); pointer-events: none; animation: tip-in 140ms var(--ease-out);
+}
+.tip[hidden] { display: none; }
+@keyframes tip-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
+
+/* ---- inbox keyboard triage: the marker glides between rows ------------- */
+.keyhint { white-space: nowrap; color: var(--fg-4); }
+.keyhint kbd, kbd.k2 {
+  font: 500 var(--t-micro)/1 var(--mono); color: var(--fg-2); background: var(--ink-2);
+  border: 1px solid var(--rule-strong); border-radius: 3px; padding: 2px 5px;
+}
+.thread-list { position: relative; }
+.thread { position: relative; z-index: 1; }
+.lnav-glide { position: absolute; left: 0; right: 0; top: 0; z-index: 0; background: var(--ink-3); box-shadow: inset 0 0 0 1px var(--rule-strong); pointer-events: none; }
+.thread-list:has(.lnav-glide) .thread.on { background: transparent; box-shadow: none; }
+.thread:focus-visible { outline-offset: -2px; border-radius: 0; }
+
+/* ---- edge fade: "more below" until the end is reached ------------------ */
+[data-fade][data-more] {
+  -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+  mask-image: linear-gradient(to bottom, #000 calc(100% - 40px), transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .smark-running { animation: none; }
+  .tip { animation: none; }
+  .toast { transition: none; }
+}
