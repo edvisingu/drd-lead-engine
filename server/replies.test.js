@@ -168,14 +168,21 @@ section("Out-of-office return dates schedule a follow-up");
   ok("ignores a nonsense day", replies.returnDate("back on February 47", now) === null);
 
   // End to end: a follow-up job is queued for after they return.
+  //
+  // The date in the body has to be in the future AT THE MOMENT THE TEST RUNS.
+  // The returnDate() checks above take `now` as an argument and are stable
+  // forever; ingestOne() reads the real clock, so a hardcoded date here is a
+  // time bomb that passes until the day it doesn't. This one went off.
   const runner = require("./runner.js");
+  const away = new Date(Date.now() + 30 * 86400000).toISOString().slice(0, 10);
   const ct = mkContact("ooo2@club.example", "Away Two");
   const s = sendTo(ct);
   const r = replies.ingestOne(db, ORG, reply({
     from: "ooo2@club.example", threadId: s.threadId,
     headers: { "auto-submitted": "auto-replied" },
     subject: "Automatic reply",
-    body: "Out of the office until 2026-12-01.", rawBody: "Out of the office until 2026-12-01.",
+    body: "Out of the office until " + away + ".",
+    rawBody: "Out of the office until " + away + ".",
   }));
   ok("a return date was parsed", !!r.rescheduledTo, String(r.rescheduledTo));
   const job = db.prepare("SELECT * FROM jobs WHERE org_id=? AND kind='campaign.followup' ORDER BY created_at DESC LIMIT 1").get(ORG);
