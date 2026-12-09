@@ -40,6 +40,6 @@
     "test:ui:setup": "node --no-warnings scripts/ui-test-setup.js"
   },
   "optionalDependencies": {
-    "@anthropic-ai/sdk": "^0.70.0"
+    "@anthropic-ai/sdk": "^1.17.0"
   }
 }
