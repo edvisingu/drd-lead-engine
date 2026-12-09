@@ -242,10 +242,19 @@
    * a time, so each save is one small, audited change. */
   function inlineEditCard(host, opts) {
     let data = Object.assign({}, opts.data), editing = null, saving = false, error = null, flash = null;
+    // Save status (KokonutUI save-status pill): the last outcome stays visible
+    // in the card head, so a save is confirmed after the flash has gone.
+    let saved = null; // { state: "saving" | "saved" | "error", at, label }
+    const statusPill = () => !saved ? "" :
+      '<span class="save-pill s-' + saved.state + '" role="status">' +
+        statusMark(saved.state === "saving" ? "running" : saved.state === "saved" ? "pass" : "fail") +
+        "<span>" + (saved.state === "saving" ? "Saving\u2026" : saved.state === "saved"
+          ? "Saved " + esc(saved.label) + " \u00b7 " + new Date(saved.at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })
+          : "Not saved") + "</span></span>";
     function render() {
       host.innerHTML = '<div class="iecard">' +
         '<div class="iecard-head"><div><div class="iecard-title">' + esc(opts.title) + "</div>" +
-          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div></div>" +
+          (opts.subtitle ? '<div class="iecard-sub">' + esc(opts.subtitle) + "</div>" : "") + "</div>" + statusPill() + "</div>" +
         (opts.disabled ? '<div class="iecard-note">' + esc(opts.disabled) + "</div>" : "") +
         '<dl class="iecard-rows">' + opts.fields.map((f) => {
           const v = data[f.key];
@@ -288,11 +297,13 @@
       if (!input || saving) return;
       const key = editing, value = input.value.trim();
       if (value === String(data[key] || "")) return cancel();
-      saving = true; error = null; render();
+      const label = (opts.fields.find((f) => f.key === key) || {}).label || key;
+      saving = true; error = null; saved = { state: "saving" }; render();
       Promise.resolve(opts.onSave(key, value)).then((next) => {
         data = Object.assign(data, next || { [key]: value });
+        saved = { state: "saved", at: Date.now(), label: label.toLowerCase() };
         saving = false; editing = null; flash = key; render(); focusValue(key);
-      }).catch((e) => { saving = false; error = (e && e.message) || "Could not save."; render(); });
+      }).catch((e) => { saving = false; saved = { state: "error" }; error = (e && e.message) || "Could not save."; render(); });
     }
     host.addEventListener("click", (e) => {
       const v = e.target.closest(".iecard-value"); if (v) return start(v.closest(".iecard-row").dataset.key);
@@ -377,5 +388,279 @@
     return { close, step: () => i };
   }
 
-  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour });
+  /* ============================================================ batch 2
+   * Rebuilt from React Bits and KokonutUI designs (both React + Tailwind +
+   * Motion; this client has neither), each in vanilla JS on the app's tokens
+   * and each placed where it does a job. See docs/DECISIONS.md, ADR-016.
+   *
+   *   DRDUI.statusMark(state, label?)  pass / fail / unverified / running glyph   (React Bits Status Mark)
+   *   DRDUI.holdButton(btn, opts)      press-and-hold to confirm                   (React Bits Hold Button)
+   *   DRDUI.toaster(host)              toasts with a fuse, pause, dismiss, swipe   (React Bits Swipe Toast)
+   *     .promise(p, msgs)              one toast that follows a task to its end    (KokonutUI promise toast)
+   *   DRDUI.inlineAlert(opts)          an in-place failure with a Retry button     (KokonutUI inline alert)
+   *   DRDUI.termTips(root, terms)      definitions on hover and focus              (React Bits Warm Tooltip)
+   *   DRDUI.listNav(opts)              j/k and arrow keys through a list, gliding  (React Bits Animated List)
+   *   DRDUI.edgeFade(el)               fades a scroll edge while more is below     (React Bits Gradual Blur)
+   */
+
+  /* ----------------------------------------------------------- status mark
+   * A shape for each state, so a status never depends on colour alone. */
+  const MARK = {
+    pass: '<circle cx="8" cy="8" r="6.5"/><path d="M5 8.2l2 2 4-4.4"/>',
+    fail: '<circle cx="8" cy="8" r="6.5"/><path d="M5.6 5.6l4.8 4.8M10.4 5.6l-4.8 4.8"/>',
+    unverified: '<circle cx="8" cy="8" r="6.5" stroke-dasharray="2.4 2.2"/><path d="M8 5v3.4"/><path d="M8 10.9v.1"/>',
+    running: '<circle cx="8" cy="8" r="6.5" opacity=".28"/><path d="M8 1.5a6.5 6.5 0 0 1 6.5 6.5"/>',
+  };
+  function statusMark(state, label) {
+    const s = MARK[state] ? state : "unverified";
+    return '<svg class="smark smark-' + s + '" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" ' +
+      'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ' +
+      (label ? 'role="img" aria-label="' + esc(label) + '"' : 'aria-hidden="true"') + ">" + MARK[s] + "</svg>";
+  }
+
+  /* ----------------------------------------------------------- hold button
+   * opts: { ms (default 1100), onConfirm(), hint? }
+   * Enhances an existing <button>. The action runs only after a sustained press
+   * (pointer, or Space/Enter held), with a fill that shows how long is left; a
+   * release before the end cancels. For actions that are permanent or that let
+   * mail leave. A plain click does nothing but say how it works. */
+  function holdButton(btn, opts) {
+    if (!btn || btn.dataset.hold) return null;
+    const ms = opts.ms || 1100;
+    btn.dataset.hold = "1";
+    btn.classList.add("hold");
+    const fill = document.createElement("span");
+    fill.className = "hold-fill"; fill.setAttribute("aria-hidden", "true");
+    btn.prepend(fill);
+    const hintId = "hold" + (++uid);
+    const hint = document.createElement("span");
+    hint.id = hintId; hint.className = "sr-only";
+    hint.textContent = opts.hint || "Press and hold to confirm.";
+    btn.appendChild(hint);
+    btn.setAttribute("aria-describedby", ((btn.getAttribute("aria-describedby") || "") + " " + hintId).trim());
+    btn.title = btn.title || "Press and hold to confirm";
+    let timer = null, done = false;
+    function start(e) {
+      if (btn.disabled || timer) return;
+      if (e && e.type === "pointerdown") { if (e.button !== 0) return; try { btn.setPointerCapture(e.pointerId); } catch (x) { /* not capturable */ } }
+      done = false;
+      btn.classList.add("holding");
+      fill.style.transition = "transform " + ms + "ms linear";
+      fill.style.transform = "scaleX(1)";
+      timer = setTimeout(() => {
+        timer = null; done = true;
+        btn.classList.remove("holding"); btn.classList.add("held");
+        setTimeout(() => { btn.classList.remove("held"); reset(); }, 500);
+        opts.onConfirm();
+      }, ms);
+    }
+    function reset() { fill.style.transition = "transform 180ms ease-out"; fill.style.transform = "scaleX(0)"; }
+    function cancel() {
+      if (!timer) return;
+      clearTimeout(timer); timer = null;
+      btn.classList.remove("holding"); reset();
+    }
+    btn.addEventListener("pointerdown", start);
+    ["pointerup", "pointercancel", "pointerleave", "blur"].forEach((ev) => btn.addEventListener(ev, cancel));
+    btn.addEventListener("keydown", (e) => {
+      if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); start(e); }
+      else if (e.key === " " || e.key === "Enter") e.preventDefault();
+    });
+    btn.addEventListener("keyup", (e) => { if (e.key === " " || e.key === "Enter") cancel(); });
+    // A click that was not a completed hold teaches the gesture instead of acting.
+    btn.addEventListener("click", (e) => {
+      e.preventDefault(); e.stopImmediatePropagation();
+      if (!done && opts.onTap) opts.onTap();
+      done = false;
+    }, true);
+    return { cancel };
+  }
+
+  /* ----------------------------------------------------------- toaster
+   * toaster(host) -> { show(msg, { tone?, ms? }) -> handle, promise(p, msgs) }
+   * Each toast carries a fuse that burns down to its dismissal. Hover or focus
+   * pauses it; the close button or a sideways swipe dismisses it. A promise
+   * toast shows a running mark and a stopwatch, then becomes the result. */
+  function toaster(host) {
+    const DEFAULT_MS = 4200;
+    function show(msg, o) {
+      o = o || {};
+      const t = document.createElement("div");
+      t.className = "toast" + (o.tone ? " t-" + o.tone : "");
+      t.innerHTML = '<span class="toast-mark">' + (o.mark ? statusMark(o.mark) : '<span class="d"></span>') + "</span>" +
+        '<span class="toast-msg">' + esc(msg) + "</span>" +
+        '<span class="toast-time num" aria-hidden="true"></span>' +
+        '<button type="button" class="toast-x" aria-label="Dismiss">' +
+          '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2.5 2.5l7 7M9.5 2.5l-7 7"/></svg></button>' +
+        '<span class="toast-fuse" aria-hidden="true"></span>';
+      host.appendChild(t);
+      const fuse = t.querySelector(".toast-fuse");
+      let left = o.ms == null ? DEFAULT_MS : o.ms, started = 0, timer = null, gone = false;
+      function arm() {
+        if (gone || left === Infinity) return;
+        started = performance.now();
+        fuse.style.transition = "transform " + left + "ms linear";
+        requestAnimationFrame(() => { fuse.style.transform = "scaleX(0)"; });
+        timer = setTimeout(dismiss, left);
+      }
+      function pause() {
+        if (!timer) return;
+        clearTimeout(timer); timer = null;
+        left = Math.max(400, left - (performance.now() - started));
+        const k = getComputedStyle(fuse).transform;
+        fuse.style.transition = "none"; fuse.style.transform = k === "none" ? "scaleX(1)" : k;
+      }
+      function dismiss() {
+        if (gone) return; gone = true; clearTimeout(timer);
+        t.classList.add("out");
+        setTimeout(() => t.remove(), REDUCED ? 0 : 200);
+      }
+      t.addEventListener("mouseenter", pause); t.addEventListener("mouseleave", arm);
+      t.addEventListener("focusin", pause); t.addEventListener("focusout", arm);
+      t.querySelector(".toast-x").addEventListener("click", dismiss);
+      // Swipe sideways to dismiss (touch and mouse).
+      let x0 = null;
+      t.addEventListener("pointerdown", (e) => { if (e.target.closest(".toast-x")) return; x0 = e.clientX; t.style.transition = "none"; });
+      t.addEventListener("pointermove", (e) => { if (x0 == null) return; const dx = e.clientX - x0; t.style.transform = "translateX(" + dx + "px)"; t.style.opacity = String(Math.max(0.2, 1 - Math.abs(dx) / 160)); });
+      const end = (e) => {
+        if (x0 == null) return; const dx = e.clientX - x0; x0 = null;
+        t.style.transition = ""; if (Math.abs(dx) > 70) return dismiss();
+        t.style.transform = ""; t.style.opacity = "";
+      };
+      t.addEventListener("pointerup", end); t.addEventListener("pointercancel", end);
+      arm();
+      return {
+        el: t, dismiss,
+        update(msg2, o2) {
+          o2 = o2 || {};
+          t.querySelector(".toast-msg").textContent = msg2;
+          t.className = "toast" + (o2.tone ? " t-" + o2.tone : "");
+          if (o2.mark) t.querySelector(".toast-mark").innerHTML = statusMark(o2.mark);
+          clearTimeout(timer); timer = null;
+          left = o2.ms == null ? DEFAULT_MS : o2.ms;
+          fuse.style.transition = "none"; fuse.style.transform = "scaleX(1)";
+          requestAnimationFrame(arm);
+        },
+      };
+    }
+    function promise(p, msgs) {
+      const h = show(msgs.loading, { mark: "running", ms: Infinity });
+      h.el.classList.add("working");
+      const clock = h.el.querySelector(".toast-time"), t0 = performance.now();
+      const tick = setInterval(() => { clock.textContent = ((performance.now() - t0) / 1000).toFixed(1) + "s"; }, 100);
+      return Promise.resolve(p).then((v) => {
+        clearInterval(tick); h.el.classList.remove("working");
+        h.update(typeof msgs.success === "function" ? msgs.success(v) : msgs.success, { mark: "pass", tone: "good" });
+        return v;
+      }, (e) => {
+        clearInterval(tick); h.el.classList.remove("working");
+        h.update(typeof msgs.error === "function" ? msgs.error(e) : msgs.error, { mark: "fail", tone: "bad", ms: 7000 });
+        throw e;
+      });
+    }
+    return { show, promise };
+  }
+
+  /* ----------------------------------------------------------- inline alert
+   * opts: { title, detail?, retryLabel? } -> html. Wire with [data-retry].
+   * A failed load says so where the content should be, with the way back. */
+  function inlineAlert(opts) {
+    return '<div class="ialert" role="alert">' + statusMark("fail") +
+      '<div class="ialert-t"><b>' + esc(opts.title) + "</b>" + (opts.detail ? "<span>" + esc(opts.detail) + "</span>" : "") + "</div>" +
+      '<button type="button" class="btn ghost sm" data-retry>' + esc(opts.retryLabel || "Try again") + "</button></div>";
+  }
+
+  /* ----------------------------------------------------------- term tips
+   * termTips(root, { key: "definition" }): every [data-term="key"] inside root
+   * becomes a focusable term with a dotted underline whose definition shows on
+   * hover and on keyboard focus, and hides on Escape. One tip element, reused. */
+  let tipEl = null, tipFor = null;
+  function hideTip() { if (tipEl) tipEl.hidden = true; if (tipFor) tipFor.removeAttribute("aria-describedby"); tipFor = null; }
+  function showTip(el, text) {
+    if (!tipEl) {
+      tipEl = document.createElement("div");
+      tipEl.className = "tip"; tipEl.id = "drd-tip"; tipEl.setAttribute("role", "tooltip"); tipEl.hidden = true;
+      document.body.appendChild(tipEl);
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape" && tipFor) hideTip(); });
+      window.addEventListener("scroll", hideTip, true);
+    }
+    tipEl.textContent = text; tipEl.hidden = false; tipFor = el;
+    el.setAttribute("aria-describedby", "drd-tip");
+    const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, h = tipEl.offsetHeight;
+    const left = Math.min(window.innerWidth - w - 8, Math.max(8, r.left + r.width / 2 - w / 2));
+    const below = r.top - h - 10 < 0;
+    tipEl.style.left = left + "px";
+    tipEl.style.top = (below ? r.bottom + 8 : r.top - h - 8) + "px";
+    tipEl.dataset.side = below ? "below" : "above";
+  }
+  function termTips(root, terms) {
+    (root || document).querySelectorAll("[data-term]").forEach((el) => {
+      const text = terms[el.dataset.term];
+      if (!text || el.dataset.tipped) return;
+      el.dataset.tipped = "1";
+      el.classList.add("term");
+      if (!el.matches("button, a, input, select, textarea, [tabindex]")) el.tabIndex = 0;
+      let hold = null;
+      const on = () => { clearTimeout(hold); hold = setTimeout(() => showTip(el, text), REDUCED ? 0 : 140); };
+      const off = () => { clearTimeout(hold); if (tipFor === el) hideTip(); };
+      el.addEventListener("mouseenter", on); el.addEventListener("mouseleave", off);
+      el.addEventListener("focus", on); el.addEventListener("blur", off);
+    });
+  }
+
+  /* ----------------------------------------------------------- list nav
+   * opts: { list (element), item (selector), active (selector), onPick(el) }
+   * Returns a keydown handler for j/k and the arrow keys. The selection marker
+   * glides from the last row to the new one even though the list re-renders:
+   * the previous offset is remembered between calls of place(). */
+  function listNav(opts) {
+    let lastTop = null;
+    function place() {
+      const list = typeof opts.list === "function" ? opts.list() : opts.list;
+      if (!list) return;
+      const on = list.querySelector(opts.active);
+      let glide = list.querySelector(".lnav-glide");
+      if (!on) { if (glide) glide.remove(); lastTop = null; return; }
+      if (!glide) { glide = document.createElement("span"); glide.className = "lnav-glide"; glide.setAttribute("aria-hidden", "true"); list.prepend(glide); }
+      const top = on.offsetTop, h = on.offsetHeight;
+      glide.style.height = h + "px";
+      if (lastTop == null || REDUCED || !window.anime) glide.style.transform = "translateY(" + top + "px)";
+      else animate({ targets: glide, translateY: [lastTop, top], duration: 180, easing: "easeOutCubic" });
+      lastTop = top;
+      const lr = list.getBoundingClientRect(), r = on.getBoundingClientRect();
+      if (r.top < lr.top || r.bottom > lr.bottom) on.scrollIntoView({ block: "nearest" });
+    }
+    function onKey(e) {
+      if (e.metaKey || e.ctrlKey || e.altKey || typing(document.activeElement)) return;
+      const dir = e.key === "j" || e.key === "ArrowDown" ? 1 : e.key === "k" || e.key === "ArrowUp" ? -1 : 0;
+      if (!dir) return;
+      const list = typeof opts.list === "function" ? opts.list() : opts.list;
+      if (!list) return;
+      const items = Array.from(list.querySelectorAll(opts.item));
+      if (!items.length) return;
+      // Arrow keys only steer the list when focus is in it, so they still
+      // scroll the page elsewhere; j and k work from anywhere on the screen.
+      if (e.key.startsWith("Arrow") && !list.contains(document.activeElement)) return;
+      e.preventDefault();
+      const i = items.findIndex((x) => x.matches(opts.active));
+      const next = items[Math.min(items.length - 1, Math.max(0, (i < 0 ? -1 : i) + dir))];
+      if (next && !next.matches(opts.active)) opts.onPick(next);
+    }
+    return { place, onKey };
+  }
+
+  /* ----------------------------------------------------------- edge fade
+   * While a scroll box has more content below, its bottom edge fades out, so
+   * the cut-off reads as "more" rather than "end". Gone at the bottom. */
+  function edgeFade(el) {
+    if (!el || el.dataset.fade) return;
+    el.dataset.fade = "1";
+    const set = () => el.toggleAttribute("data-more", el.scrollHeight - el.scrollTop - el.clientHeight > 4);
+    el.addEventListener("scroll", set, { passive: true });
+    if ("ResizeObserver" in window) new ResizeObserver(set).observe(el);
+    set();
+  }
+
+  window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour,
+    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade });
 })();
