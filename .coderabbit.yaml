@@ -1,0 +1,113 @@
+# yaml-language-server: $schema=https://coderabbit.ai/integrations/schema.v2.json
+#
+# CodeRabbit AI code review. It only reads and comments on pull requests:
+# it cannot merge, approve for merge, or push. Human review is still required.
+# Requires the CodeRabbit GitHub App to be installed on this repository.
+language: en-CA
+tone_instructions: >-
+  Be direct and specific. Prioritise correctness, security and compliance
+  (consent, suppression, opt-out, send caps) over style. Plain English.
+early_access: false
+
+reviews:
+  profile: assertive
+  request_changes_workflow: false
+  high_level_summary: true
+  review_status: true
+  collapse_walkthrough: false
+  changed_files_summary: true
+  sequence_diagrams: true
+  poem: false
+  abort_on_close: true
+
+  auto_review:
+    enabled: true
+    drafts: false
+    # Review PRs into main and into the working branch.
+    base_branches:
+      - main
+      - student-build/.*
+    ignore_title_keywords: ["WIP", "DO NOT REVIEW"]
+
+  # Generated, vendored or bulky files that add noise and no signal.
+  path_filters:
+    - "!vendor/**"
+    - "!drd-lead-engine.html"
+    - "!docs/ALL-DOCS.md"
+    - "!docs/screenshots/**"
+    - "!package-lock.json"
+    - "!tmp/**"
+    - "!reports/**"
+    - "!lovable/*.csv"
+
+  path_instructions:
+    - path: "server/{consent,sending,readiness,db}.js"
+      instructions: |
+        FROZEN FILE. Changes here need the owner's explicit approval and a
+        second human reviewer. Say so at the top of your review. Flag ANY change
+        that could let more mail through: weakening consent or CASL evidence
+        checks, suppression or opt-out handling, readiness gates, daily send
+        caps, human approval, or the database schema. A frozen change should
+        only ever refuse more, never less. Check every change has a test that
+        fails without it.
+    - path: "server/**/*.js"
+      instructions: |
+        Node 22, zero npm runtime dependencies (built-in node:sqlite, node:http).
+        Check for: SQL injection (use prepared statements), missing input
+        validation, auth/session gaps, secrets or credentials in code or logs,
+        unbounded request bodies, and anything that could send real email or
+        contact real people outside the gated sending path. Tests must exit via
+        server/testing/exit.js finish().
+    - path: "server/server.js"
+      instructions: |
+        Static files are served from an exact-path allowlist (PUBLIC_FILES).
+        Flag any change that widens it to directories, globs, docs, env files,
+        the database or tests. Keep the CSP (script-src 'self', no CDNs).
+    - path: "{app,components,techtext,engine,workspace,data}.js"
+      instructions: |
+        Vanilla browser JS, no framework, no CDN. Check for XSS (untrusted text
+        into innerHTML without escaping), keyboard and screen-reader
+        accessibility, prefers-reduced-motion, and animations over 300 ms. UI
+        numbers must be honest: no invented metrics, show empty states.
+    - path: ".github/workflows/**"
+      instructions: |
+        CI must never hold or use real Gmail/OAuth/SMTP/AI credentials and must
+        run tests through the sandbox. Prefer least-privilege permissions.
+    - path: "Dockerfile"
+      instructions: |
+        Must run as the unprivileged node user, keep zero runtime dependencies
+        by default, and keep secrets and test data out of the image.
+    - path: "docs/**/*.md"
+      instructions: |
+        Flag legal conclusions about CASL or privacy law; docs should document
+        risks for human/legal review, not decide them. Check test counts and
+        commands match the repo.
+
+  tools:
+    shellcheck:
+      enabled: true
+    hadolint:
+      enabled: true
+    actionlint:
+      enabled: true
+    gitleaks:
+      enabled: true
+    markdownlint:
+      enabled: true
+    yamllint:
+      enabled: true
+    biome:
+      enabled: false
+    eslint:
+      enabled: false
+
+chat:
+  auto_reply: true
+
+knowledge_base:
+  learnings:
+    scope: local
+  issues:
+    scope: local
+  pull_requests:
+    scope: local
