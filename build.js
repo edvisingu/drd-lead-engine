@@ -18,9 +18,9 @@ const path = require("path");
 const dir = __dirname;
 const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 
-// Must match index.html: the 24 November restyle moved the app to Inter, but
-// this still imported Montserrat, so the single-file build used the old face.
-const FONTS = "https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap";
+// Must match the font link in index.html, or the single-file build renders
+// in a different face from the served app.
+const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap";
 // The vendored libraries are inlined too (vendor/README.md). ECharts is loaded
 // on demand by the served app; here it is present up front, which the loader
 // detects, because the single file has no server to fetch it from.

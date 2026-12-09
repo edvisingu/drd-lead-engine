@@ -39,6 +39,7 @@
     toast(ws.backend ? done + " in this browser only. Not saved to the server (this screen is a demo)." : done);
   }
   let serverUnreachable = false;
+  let goliveLoaded = false; // alerts and jobs fetched by Go live, not only the boot readiness read
 
   // Mirror a local mutation to the server. The UI already updated optimistically,
   // so a failure surfaces as a toast rather than blocking the interaction.
@@ -70,7 +71,9 @@
     up: '<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>',
     shield: '<path d="M12 3l7 3v5c0 4.2-2.8 7.8-7 9-4.2-1.2-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
     overview: '<path d="M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-4H4zM13 8h7V4h-7z"/>',
-    agent: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z"/>',
+    // The agent is a cycle that runs work through a queue, drawn as one, not
+    // as a sparkle standing in for "AI".
+    agent: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/><path d="M9 10h6M9 14h4"/>',
     companies: '<path d="M4 20V7l8-4 8 4v13"/><path d="M9 20v-6h6v6"/><path d="M4 20h16"/>',
     people: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a5 5 0 015-5h2a5 5 0 015 5v1"/><path d="M16 5.2a3 3 0 010 5.6M18 14h.5a4 4 0 014 4v2"/>',
     segments: '<path d="M12 3a9 9 0 109 9h-9z"/><path d="M12 3v9h9A9 9 0 0012 3z" opacity=".45"/>',
@@ -96,7 +99,7 @@
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     empty: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3M8 11h6"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-    star: '<path d="M12 4l2.4 5.3 5.6.6-4.2 3.8 1.2 5.5L12 16.4 7 19.2l1.2-5.5L4 9.9l5.6-.6z"/>',
+    guide: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h11"/><path d="M9 8h6"/>',
   };
   function ico(name, size) {
     const p = PATHS[name]; if (!p) return "";
@@ -162,26 +165,28 @@
   }
 
   // ---------------------------------------------------------------- nav
+  // The daily loop comes first; admin screens fold under one control so the
+  // rail is about the work, not the account.
   const NAV = [
-    { g: "Command" },
+    { g: "Today" },
     { id: "overview", ic: "overview", t: "Overview" },
-    { id: "agent", ic: "agent", t: "AI Agent" },
+    { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
+    { id: "hot", ic: "hot", t: "Hot leads", badge: () => convos().filter((c) => c.hot).length },
+    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
+    { id: "meetings", ic: "meetings", t: "Meetings" },
     { g: "Prospecting" },
     { id: "companies", ic: "companies", t: "Companies" },
     { id: "people", ic: "people", t: "People" },
     { id: "segments", ic: "segments", t: "Segments" },
-    { g: "Engagement" },
-    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
-    { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
-    { id: "hot", ic: "hot", t: "Hot Leads", badge: () => convos().filter((c) => c.hot).length },
-    { id: "meetings", ic: "meetings", t: "Meetings" },
-    { g: "Operations" },
+    { id: "agent", ic: "agent", t: "AI Agent" },
+    { g: "Sending" },
     { id: "golive", ic: "shield", t: "Go live", badge: () => (ws.golive && ws.golive.blockingFailed) || 0 },
     { id: "queue", ic: "clock", t: "Job queue", badge: () => (ws.queue && ws.queue.stats &&
       ((ws.queue.stats.overdue || 0) + (ws.queue.stats.stalled || 0))) || 0 },
     { id: "pages", ic: "send", t: "Personal pages", badge: () => (ws.pages && (ws.pages.data || [])
       .filter((a) => a.status === "draft").length) || 0 },
     { id: "analytics", ic: "analytics", t: "Analytics" },
+    { g: "Admin", fold: true },
     { id: "data", ic: "data", t: "Data & Compliance" },
     { id: "billing", ic: "billing", t: "Billing" },
     { id: "api", ic: "api", t: "API" },
@@ -217,15 +222,35 @@
 
   function renderNav() {
     renderBrandSwitch();
-    const html = NAV.map((n) => {
-      if (n.g) return '<div class="group">' + esc(n.g) + "</div>";
+    // Items after a folding group sit in a list that opens on demand, and is
+    // always open while one of its screens is the current one.
+    const foldAt = NAV.findIndex((n) => n.fold);
+    const inFold = foldAt > -1 && NAV.slice(foldAt + 1).some((n) => n.id === state.view);
+    const open = !!state.adminOpen || inFold;
+    let html = "";
+    NAV.forEach((n, i) => {
+      if (n.fold) {
+        html += '<button type="button" class="admin-toggle" data-fold aria-expanded="' + open + '">' +
+          ico("settings") + "<span>" + esc(n.g) + '</span><span class="caret" aria-hidden="true"></span></button>' +
+          '<div class="admin-list"' + (open ? "" : " hidden") + ">";
+        return;
+      }
+      if (n.g) { html += '<div class="group">' + esc(n.g) + "</div>"; return; }
       const b = n.badge ? n.badge() : 0;
-      return '<button data-nav="' + n.id + '" class="' + (state.view === n.id ? "on" : "") + '">' +
+      html += '<button data-nav="' + n.id + '" class="' + (state.view === n.id ? "on" : "") + '"' +
+        (state.view === n.id ? ' aria-current="page"' : "") + ">" +
         ico(n.ic) + "<span>" + esc(n.t) + "</span>" +
         (b ? '<span class="badge num">' + b + "</span>" : "") + "</button>";
-    }).join("");
+      if (foldAt > -1 && i === NAV.length - 1) html += "</div>";
+    });
     $$(".js-nav").forEach((el) => (el.innerHTML = html));
-    $$(".js-nav button").forEach((b) => (b.onclick = () => { closeSheet(); go(b.dataset.nav); }));
+    $$(".js-nav button[data-nav]").forEach((b) => (b.onclick = () => { closeSheet(); go(b.dataset.nav); }));
+    $$(".js-nav [data-fold]").forEach((b) => (b.onclick = () => {
+      const willOpen = b.getAttribute("aria-expanded") !== "true";
+      state.adminOpen = willOpen;
+      $$(".js-nav [data-fold]").forEach((x) => x.setAttribute("aria-expanded", String(willOpen)));
+      $$(".js-nav .admin-list").forEach((l) => (l.hidden = !willOpen));
+    }));
     renderMobileBar();
 
     const c = ws.credits;
@@ -239,10 +264,10 @@
 
   // ---- mobile tab bar ----------------------------------------------------
   const TABS = [
-    { id: "overview", ic: "overview", t: "Home" },
-    { id: "companies", ic: "companies", t: "Find" },
+    { id: "overview", ic: "overview", t: "Overview" },
     { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
-    { id: "hot", ic: "hot", t: "Hot", badge: () => convos().filter((c) => c.hot).length },
+    { id: "hot", ic: "hot", t: "Hot leads", badge: () => convos().filter((c) => c.hot).length },
+    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
     { id: "__more", ic: "more", t: "More" },
   ];
   function renderMobileBar() {
@@ -273,52 +298,34 @@
    * Both are shown as a banner rather than buried in a settings page, because
    * every number on every other screen means something different depending on
    * them. */
+  /* Whether sending is armed, and how many generated contacts are in the
+   * database, is said once in the top bar strip (paintStatus), which every
+   * screen shares. What changes per screen is where its figures come from, so
+   * that is the one line said here: it names this screen's provenance first
+   * and the full live/sample split after it. A server that could not be
+   * reached is the exception and stays loud, because then nothing is saved. */
+  const LIVE_VIEWS = { golive: 1, campaigns: 1, inbox: 1, queue: 1, pages: 1, data: 1 };
+  const SAMPLE_VIEWS = { companies: 1, people: 1, segments: 1, agent: 1 };
   function modeBanner(view) {
-    const g = ws.golive;
-    const demo = (g && g.coverage && g.coverage.demoContacts) || 0;
-    const live = WS.hasApi();
-    const parts = [];
-
-    if (demo > 0) {
-      parts.push(
-        '<div class="banner bad"><span class="pill bad">SAMPLE DATA</span>' +
-        "<span><b>" + num(demo) + " generated contacts</b> are in this database. They can never be " +
-        "emailed, but every count and chart here includes them. Purge before trusting a number.</span>" +
-        '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Go live</button></div>'
-      );
-    }
-    if (live && g && !g.armed) {
-      parts.push(
-        '<div class="banner gold"><span class="pill gold">DISARMED</span>' +
-        "<span>Nothing is being delivered. Campaigns will queue and skip every send until sending is " +
-        "armed on the Go live screen.</span>" +
-        '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Open the gate</button></div>'
-      );
-    }
-    if (serverUnreachable) {
-      parts.push(
-        '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
+    const s = systemState();
+    if (s.unreachable) {
+      return '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
         "<span>The engine could not be loaded, so everything shown is generated sample data and " +
-        "nothing you do here is saved. Reload once the server is running.</span></div>"
-      );
-    } else if (live) {
-      parts.push(
-        '<div class="banner muted"><span class="pill muted">PARTLY SAMPLE</span>' +
-        "<span>Live from the server: Go live, Campaigns and their leads, Inbox replies, Job queue, Personal pages " +
-        "and suppressions. Generated sample data, not your imported contacts: Companies, People, Search, " +
-        "Research, the Agent feed and the brand tiles.</span></div>"
-      );
+        "nothing you do here is saved. Reload once the server is running.</span></div>";
     }
-    // The Go live screen explains the no-backend case in full, so the short
-    // banner would just repeat it.
-    if (!live && view !== "golive") {
-      parts.push(
-        '<div class="banner muted"><span class="pill muted">LOCAL DEMO</span>' +
-        "<span>No backend is connected, so this is a sample dataset in your browser. Nothing can send " +
-        "and nothing is stored on a server.</span></div>"
-      );
+    if (!WS.hasApi()) {
+      // The Go live screen explains the no-backend case in full.
+      if (view === "golive") return "";
+      return '<div class="notice"><span class="pill muted">LOCAL DEMO</span>' +
+        "<span>A sample dataset in this browser. Nothing can send and nothing is stored on a server.</span></div>";
     }
-    return parts.join("");
+    const here = LIVE_VIEWS[view] ? "This screen is live from the server."
+      : SAMPLE_VIEWS[view] ? "This screen shows generated sample data, not your imported contacts."
+      : "This screen mixes live and sample figures.";
+    const demo = s.demo ? " Counts include <b class=\"num\">" + num(s.demo) + "</b> generated contacts; purge them before trusting a number." : "";
+    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '">PARTLY SAMPLE</span>' +
+      "<span><b>" + here + "</b>" + demo + '<span class="notice-more"> Generated sample data appears on Companies, People, Search, ' +
+      "Research, the Agent feed and the brand tiles; everything else is live.</span></span></div>";
   }
 
   let shownView = null;
@@ -327,10 +334,17 @@
     shownView = view;
     state.view = view;
     renderNav();
+    paintStatus();
     const t = NAV.find((n) => n.id === view);
     $("#ptitle").textContent = t ? t.t : view;
+    // The brand scopes every pipeline screen, so it is named where the screen
+    // is: "DRDverse / Inbox", not only in a select in the rail.
+    const sc = $("#pscope"); if (sc) sc.textContent = brand().name || "";
     const fn = VIEWS[view];
     disposeCharts();
+    // Entrance motion is for arriving at a screen. A filter, tab or toggle
+    // re-renders the same screen and must not replay it.
+    $("#page").classList.toggle("enter", changed);
     $("#page").innerHTML = modeBanner(view) + (fn ? fn() : '<div class="empty">Not found</div>');
     if (WIRE[view]) WIRE[view]();
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
@@ -415,9 +429,9 @@
   }
   function chartTheme() {
     return {
-      text: cssVar("--fg-3", "#9EA4BC"), strong: cssVar("--fg", "#F5F6FA"), rule: cssVar("--rule", "#1F2333"),
-      surface: cssVar("--ink-2", "#151926"), accent: cssVar("--gold", "#7F8CFF"), accent2: cssVar("--gold-lift", "#A9B2FF"),
-      up: cssVar("--up", "#4ECB8E"), mid: cssVar("--mid", "#E89B4C"),
+      text: cssVar("--fg-3", "#A0A8B8"), strong: cssVar("--fg", "#F2EFE6"), rule: cssVar("--rule", "#1B2A42"),
+      surface: cssVar("--ink-2", "#122033"), accent: cssVar("--gold", "#D6AE55"), accent2: cssVar("--gold-lift", "#E8C77E"),
+      up: cssVar("--up", "#5CC79A"), mid: cssVar("--mid", "#F08A5D"),
       font: getComputedStyle(document.body).fontFamily,
     };
   }
@@ -485,7 +499,7 @@
       return num(p.value) + (prev == null ? "" : prev ? "  \u00b7  " + Math.round((p.value / prev) * 100) + "% of " + rows[p.dataIndex - 1].stage.toLowerCase() : "  \u00b7  \u2014");
     };
     opt.grid.right = 150;
-    opt.series[0].itemStyle.color = (p) => [t.accent, t.accent2, t.up, t.mid][p.dataIndex] || t.accent;
+    opt.series[0].itemStyle.color = (p) => [t.accent, t.accent2, t.up, t.up][p.dataIndex] || t.accent;
     return opt;
   };
   // Replies and meetings by week, from the dated records the client already
@@ -501,7 +515,7 @@
           itemStyle: { color: t.accent },
           areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: t.accent + "6B" }, { offset: 1, color: t.accent + "00" }] } } },
         { name: "Meetings held", type: "line", smooth: true, symbol: "none", data: w.meetings,
-          lineStyle: { width: 2, color: t.mid, type: [6, 6] }, itemStyle: { color: t.mid } },
+          lineStyle: { width: 2, color: t.up, type: [6, 6] }, itemStyle: { color: t.up } },
       ],
     });
   };
@@ -695,7 +709,7 @@
         "<span>This build has no server, so there is nothing to arm and nothing that can send. " +
         "Run the API locally and the checks below become live.</span></div>" +
         '<div class="card"><div class="card-h"><h3>What must pass before sending is armed</h3>' +
-          '<span class="grow"></span><span style="font-size:11px;color:var(--faint)">' +
+          '<span class="grow"></span><span style="font-size:var(--t-micro);color:var(--faint)">' +
           items.length + " blocking checks</span></div>" +
           '<div class="card-b"><div class="stack">' +
           items.map((it, i) =>
@@ -731,7 +745,7 @@
       const target = FIX_HERE[c.key];
       return target
         ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
-        : '<div style="margin-top:8px;font-size:11px;color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
+        : '<div style="margin-top:8px;font-size:var(--t-micro);color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
     };
     const row = (c) => {
       const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
@@ -793,7 +807,7 @@
 
       '<div class="split">' +
         '<div class="card" id="gl-alerts" tabindex="-1"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
-          '<span style="font-size:11px;color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
+          '<span style="font-size:var(--t-micro);color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
           '<div class="card-b">' + ((ws.alerts || []).length === 0
             ? '<div style="color:var(--faint);font-size:13px">Nothing outstanding.</div>'
             : (ws.alerts || []).map((a) =>
@@ -854,7 +868,7 @@
             'are rejected. Skip only when testing, or when DNS is unavailable.">' +
             '<input type="checkbox" id="imp-skipmx"' + (ws.impSkipMx ? " checked" : "") +
             '><span class="tr"></span>' +
-            '<span style="font-size:11px;color:var(--faint)">Skip deliverability check</span></label>' +
+            '<span style="font-size:var(--t-micro);color:var(--faint)">Skip deliverability check</span></label>' +
           '<span class="grow"></span>' +
           (cov.demoContacts ? '<button class="btn danger" data-act="imp-purge">' +
             ico("trash") + "Purge " + num(cov.demoContacts) + " sample contacts</button>" : "") +
@@ -876,10 +890,13 @@
         ws.golive = rd;
         ws.alerts = (al && al.data) || [];
         ws.jobs = (jb && jb.stats) || {};
+        goliveLoaded = true;
         go("golive");
       } catch (e) { toast("Could not load readiness: " + e.message); }
     };
-    if (!ws.golive && WS.hasApi()) refresh();
+    // Boot reads the readiness verdict for the status strip, but alerts and
+    // jobs are only fetched here, so the first visit always loads the full set.
+    if (!goliveLoaded && WS.hasApi()) refresh();
     if (ws.impFeedback) { formFeedback($("#imp-out"), ws.impFeedback === "ok"); ws.impFeedback = null; }
 
     $$("[data-fixnav]").forEach((b) => b.addEventListener("click", () => {
@@ -1052,7 +1069,7 @@
     const card = (a) => '<div class="card" style="margin-bottom:14px"><div class="card-h">' +
       '<span class="pill ' + ({ draft: "warn", approved: "good", revoked: "muted" }[a.status]) + '">' + esc(a.status.toUpperCase()) + "</span>" +
       '<h3 style="margin-left:8px">' + esc(a.headline) + "</h3><span class=\"grow\"></span>" +
-      '<span style="font-size:11px;color:var(--faint)">' + esc(a.contact_name || "") + " · " + esc(a.contact_email || "") +
+      '<span style="font-size:var(--t-micro);color:var(--faint)">' + esc(a.contact_name || "") + " · " + esc(a.contact_email || "") +
       " · " + esc(a.brand_id || "") + "</span></div>" +
       '<div class="card-b">' +
         (a.ai_assisted ? '<div class="sub" style="margin-bottom:8px;color:var(--gold)">Drafted from AI research. ' +
@@ -1172,106 +1189,143 @@
         (r.rejectedRows || []).slice(0, 50).map((x) =>
           '<tr><td data-l="LINE" class="num">' + x.line + '</td><td data-l="EMAIL">' + esc(x.email || "") +
           '</td><td data-l="REASON">' + esc(x.reason) + '</td><td data-l="DETAIL">' +
-          '<span style="font-size:11px;color:var(--faint)">' + esc(String(x.detail || "").slice(0, 160)) +
+          '<span style="font-size:var(--t-micro);color:var(--faint)">' + esc(String(x.detail || "").slice(0, 160)) +
           "</span></td></tr>").join("") + "</tbody></table></div>" +
-        (r.rejectedTruncated ? '<div style="font-size:11px;color:var(--faint);margin-top:6px">' +
+        (r.rejectedTruncated ? '<div style="font-size:var(--t-micro);color:var(--faint);margin-top:6px">' +
           "First 500 shown.</div>" : "") : "");
   }
 
   // ---------------------------------------------------------- OVERVIEW
+  /* Overview answers "what needs me today?" before anything else: replies
+   * waiting, leads that warmed up, and what is blocking sending, each one a
+   * row you can act on. The figures follow as one ruled ledger line, and the
+   * agent feed is labelled for what it is. */
   VIEWS.overview = function () {
     const a = E.analytics({ campaigns: camps() });
-    const hot = convos().filter((c) => c.hot).slice(0, 5);
+    const hotAll = convos().filter((c) => c.hot);
+    const hot = hotAll.slice(0, 5);
+    const needReply = convos().filter((c) => c.status === "Need Reply");
+    const hotWaiting = needReply.filter((c) => c.hot).length;
     const upcoming = meets().filter((m) => m.at > Date.now()).sort((x, y) => x.at - y.at).slice(0, 4);
-    const companiesFound = camps().reduce((s, c) => s + new Set(c.leadIds.map((id) => (E.personById(id) || {}).companyId)).size, 0);
+    const s = systemState();
+    const g = ws.golive;
 
-    const rollup = isRollup() ? '<div class="card" style="margin-bottom:16px">' +
-      '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
-      '<span style="font-size:12px;color:var(--faint)">DRDverse is the roll-up, not a pipeline</span></div>' +
-      '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
-      '<th>Brand</th><th>Outbound fit</th><th class="right">ICPs</th><th class="right">Campaigns</th>' +
-      '<th class="right">Sent</th><th class="right">Replies</th><th class="right">Hot</th><th class="right">Meetings</th>' +
-      "</tr></thead><tbody>" +
-      brandList().filter((b) => b.role !== "portfolio").map((b) => {
+    // ---- what needs you
+    const todo = [];
+    if (needReply.length) todo.push({ n: needReply.length, go: "inbox", tone: hotWaiting ? "hot" : "",
+      t: needReply.length === 1 ? "reply is waiting on you" : "replies are waiting on you",
+      d: hotWaiting ? hotWaiting + " of them from hot leads. Drafts are ready to review." : "Each has a draft ready to review." });
+    if (s.backend && g && g.blockingFailed) todo.push({ n: g.blockingFailed, go: "golive", tone: "risk",
+      t: g.blockingFailed === 1 ? "check is blocking sending" : "checks are blocking sending",
+      d: "Nothing can be delivered until every blocking check passes and sending is armed." });
+    if (s.demo) todo.push({ n: num(s.demo), go: "golive", tone: "risk", t: "generated contacts to purge",
+      d: "They can never be emailed, but every count on this page includes them." });
+    if (hotAll.length) todo.push({ n: hotAll.length, go: "hot", tone: "",
+      t: hotAll.length === 1 ? "hot lead to follow up" : "hot leads to follow up",
+      d: "Ranked by how sure the classifier is, each with its next step." });
+    if (upcoming.length) todo.push({ n: upcoming.length, go: "meetings", tone: "",
+      t: upcoming.length === 1 ? "meeting coming up" : "meetings coming up",
+      d: "Next: " + esc((E.companyById(upcoming[0].companyId) || {}).name || "") + ", " + timeStr(upcoming[0].at) + "." });
+    const todoHtml = '<section class="todo" aria-labelledby="todo-h"><h3 id="todo-h" class="todo-h">What needs you</h3>' +
+      (todo.length ? '<ol class="todo-list">' + todo.map((x) =>
+        '<li><button class="todo-row' + (x.tone ? " " + x.tone : "") + '" data-nav2="' + x.go + '">' +
+          '<span class="todo-n num">' + x.n + "</span>" +
+          '<span class="todo-t"><b>' + esc(x.t) + "</b><span>" + x.d + "</span></span>" +
+          '<span class="todo-go" aria-hidden="true"></span></button></li>').join("") + "</ol>"
+        : '<p class="todo-clear">Nothing is waiting on you. New replies and blocking checks will appear here.</p>') +
+      "</section>";
+
+    // ---- roll-up: columns that are zero for every brand say nothing, so they go
+    let rollup = "";
+    if (isRollup()) {
+      const rows = brandList().filter((b) => b.role !== "portfolio").map((b) => {
         const cs = ws.campaigns.filter((c) => c.brandId === b.id);
         const cv = ws.conversations.filter((c) => c.brandId === b.id);
-        const mt = ws.meetings.filter((m) => m.brandId === b.id);
-        return '<tr data-gobrand="' + b.id + '">' +
+        return { b, v: { icps: (b.icps || []).length, camps: cs.length, sent: cs.reduce((t, c) => t + c.sent, 0),
+          replies: cv.length, hot: cv.filter((c) => c.hot).length, meets: ws.meetings.filter((m) => m.brandId === b.id).length } };
+      });
+      const COLS = [["icps", "ICPs"], ["camps", "Campaigns"], ["sent", "Sent"], ["replies", "Replies"], ["hot", "Hot"], ["meets", "Meetings"]]
+        .filter(([k]) => rows.some((r) => r.v[k]));
+      rollup = '<div class="card" style="margin-bottom:24px">' +
+        '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
+        '<span style="font-size:var(--t-fine);color:var(--faint)">The portfolio roll-up; pick a brand to work its pipeline</span></div>' +
+        '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
+        "<th>Brand</th><th>Outbound fit</th>" + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows.map(({ b, v }) => '<tr data-gobrand="' + b.id + '">' +
           '<td><div class="prime">' + esc(b.name) + '</div><div class="sub">' + esc(b.tagline) + "</div></td>" +
           '<td><span class="pill ' + (b.fit === "Strong" ? "good" : b.fit === "Partial" ? "warn" : "muted") + '">' + esc(b.fit) + "</span></td>" +
-          '<td class="right num">' + (b.icps || []).length + "</td>" +
-          '<td class="right num">' + cs.length + "</td>" +
-          '<td class="right num">' + num(cs.reduce((a, c) => a + c.sent, 0)) + "</td>" +
-          '<td class="right num">' + num(cv.length) + "</td>" +
-          '<td class="right num">' + num(cv.filter((c) => c.hot).length) + "</td>" +
-          '<td class="right num">' + num(mt.length) + "</td></tr>";
-      }).join("") + "</tbody></table></div></div>" : "";
+          COLS.map(([k]) => '<td class="right num">' + num(v[k]) + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div></div>";
+    }
 
+    const feedSample = !!ws.backend || !WS.hasApi();
     return '<div class="page-head"><div>' +
-      "<h2>" + (isRollup() ? "Every brand, at a glance" : esc(brand().name) + " \u00b7 at a glance") + "</h2>" +
-      "<p>What the agent did, who replied, who is hot, and what it is learning.</p>" +
+      "<h2>" + (isRollup() ? "Across the portfolio" : esc(brand().name)) + "</h2>" +
+      "<p>" + (todo.length ? "Start at the top: replies first, then whatever is keeping mail from going out."
+        : "A quiet day. Figures, the agent log and upcoming meetings are below.") + "</p>" +
       '</div><div class="head-actions">' +
-      '<button class="btn ghost" data-act="tour">' + ico("star") + "Take the tour</button>" +
-      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + 'Run agent cycle</button>' +
-      '<button class="btn" data-nav2="campaigns">View campaigns</button></div></div>' +
+      '<button class="btn ghost" data-act="tour">' + ico("guide") + "Take the tour</button>" +
+      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>" +
+      (needReply.length ? '<button class="btn" data-nav2="inbox">' + ico("inbox") + "Open inbox</button>"
+        : '<button class="btn" data-nav2="campaigns">View campaigns</button>') + "</div></div>" +
 
+      todoHtml +
       rollup +
       '<div class="stats">' +
-      tile("Companies found", num(companiesFound), "across active ICPs") +
-      tile("People contacted", num(a.sent), "personalized sends") +
-      tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
-      tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
-      tile("Meetings booked", num(meets().length), "confirmed + completed") +
-      tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " / meeting" : "—") +
+      tile("Sent", num(a.sent), a.sent ? "personalised, through the gate" : "nothing has been sent yet") +
+      tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", a.replies ? "includes sample threads" : "none yet")) +
+      tile("Hot leads", num(hotAll.length), "meaningful interest", true) +
+      tile("Meetings", num(meets().length), "confirmed + completed") +
+      tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " per meeting" : "no meetings to divide by") +
       "</div>" +
 
       '<div class="split">' +
         '<div class="stack">' +
-          '<div class="card"><div class="card-h"><h3>What the agent is doing</h3>' +
-            '<span class="grow"></span><span class="pill ' + (ws.autopilot ? "good" : "muted") + '">Autopilot ' + (ws.autopilot ? "ON" : "OFF") + "</span></div>" +
-            '<div class="card-b"><div class="feed">' +
-              ws.activity.slice(0, 7).map((f) =>
-                '<div class="it"><div class="st">' + esc(f.state) + "</div>" +
-                '<div><div class="tx">' + esc(f.text) + '</div><div class="tm">' + ago(f.at) + "</div></div></div>").join("") +
-            "</div></div></div>" +
-
-          '<div class="card"><div class="card-h"><h3>Campaign performance</h3></div><div class="card-b"><div class="bars">' +
-            (a.byCampaign.some((c) => c.sent) ? "" : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
+          '<div class="card"><div class="card-h"><h3>Agent log</h3><span class="grow"></span>' +
+            (feedSample ? '<span class="pill muted" title="Generated by the sample workspace. It is not a record of real sends.">SAMPLE</span>' : "") +
+            "</div>" +
+            '<div class="card-b">' +
+              (feedSample ? '<p class="feed-note">Generated by the sample workspace to show how the agent reports its work. It is not a record of anything sent.</p>' : "") +
+              '<div class="feed">' + feedRows(7) + "</div></div></div>" +
+          (a.byCampaign.some((c) => c.sent) ?
+          '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
             a.byCampaign.filter((c) => c.sent).map((c) => {
               const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate || 0).concat([1]));
-              return '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent</div>" +
+              return '<div class="b"><div><div class="lbl">' + esc(c.name) + ' · <span class="num">' + num(c.sent) + "</span> sent</div>" +
                 '<div class="track"><i style="width:' + Math.round((c.replyRate / max) * 100) + '%"></i></div></div>' +
-                '<div class="val">' + c.replyRate + "%</div></div>";
+                '<div class="val num">' + c.replyRate + "%</div></div>";
             }).join("") +
-          "</div></div></div>" +
+          "</div></div></div>" : "") +
         "</div>" +
 
         '<div class="stack">' +
-          '<div class="card"><div class="card-h"><h3>What it is learning</h3></div><div class="card-b stack">' +
-            a.insights.map((i) => '<div style="font-size:12.5px;color:var(--muted);display:flex;gap:9px"><span class="tick"></span><span>' + esc(i) + "</span></div>").join("") +
-          "</div></div>" +
-
           '<div class="card"><div class="card-h"><h3>Hot leads</h3><span class="grow"></span>' +
-            '<button class="btn ghost sm" data-nav2="hot">All</button></div><div class="card-b stack">' +
+            '<button class="btn ghost sm" data-nav2="hot">All ' + (hotAll.length ? '<span class="num">' + hotAll.length + "</span>" : "") + "</button></div>" +
+            '<div class="card-b"><ul class="plainlist">' +
             (hot.length ? hot.map((c) => {
               const p = E.personById(c.personId), co = E.companyById(c.companyId);
-              return '<div class="rowflex" style="justify-content:space-between;gap:8px">' +
-                "<div><div style=\"font-size:13px;font-weight:600\">" + esc(p.name) + "</div>" +
-                '<div style="font-size:11.5px;color:var(--faint)">' + esc(co.name) + "</div></div>" +
-                '<span class="pill good">' + esc(c.intent) + "</span></div>";
-            }).join("") : '<div style="color:var(--faint);font-size:12.5px">No hot leads yet.</div>') +
-          "</div></div>" +
+              return '<li><div><div class="pl-name">' + esc(p.name) + '</div><div class="pl-sub">' + esc(co.name) + "</div></div>" +
+                '<span class="pill good">' + esc(c.intent) + "</span></li>";
+            }).join("") : '<li class="pl-empty">No hot leads yet. They appear when a reply reads as interested, asks about price or asks to meet.</li>') +
+          "</ul></div></div>" +
 
-          '<div class="card"><div class="card-h"><h3>Upcoming meetings</h3></div><div class="card-b stack">' +
+          '<div class="card"><div class="card-h"><h3>Upcoming meetings</h3></div><div class="card-b"><ul class="plainlist">' +
             (upcoming.length ? upcoming.map((m) => {
               const co = E.companyById(m.companyId), p = E.personById(m.personId);
-              return '<div><div style="font-size:12.5px;font-weight:600">' + esc(co.name) + "</div>" +
-                '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.name) + " · " + timeStr(m.at) + "</div></div>";
-            }).join("") : '<div style="color:var(--faint);font-size:12.5px">Nothing scheduled.</div>') +
-          "</div></div>" +
+              return '<li><div><div class="pl-name">' + esc(co.name) + '</div><div class="pl-sub">' + esc(p.name) + "</div></div>" +
+                '<span class="pl-when num">' + timeStr(m.at) + "</span></li>";
+            }).join("") : '<li class="pl-empty">Nothing scheduled. Booking from a reply puts the meeting here.</li>') +
+          "</ul></div></div>" +
         "</div>" +
       "</div>";
   };
+  /* The agent log, newest first: when, what kind of step, what happened. */
+  function feedRows(n) {
+    return ws.activity.slice(0, n).map((f) =>
+      '<div class="it"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
+      '<div class="tx">' + esc(f.text) + "</div></div>").join("");
+  }
   /* A figure with nothing to divide by reads as such, never as 0. */
   const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
   const moneyOr = (v, none) => (v == null ? none : money(v));
@@ -1350,7 +1404,7 @@
           '<span class="label">Who purchases, and how we reach them</span>' +
           b.buyerTypes.map((t) =>
             '<div class="row2"><div class="who">' + esc(t.who) +
-            (t.product ? '<div style="font-size:11px;color:var(--faint);font-weight:500">' + esc(t.product) + "</div>" : "") +
+            (t.product ? '<div style="font-size:var(--t-micro);color:var(--faint);font-weight:500">' + esc(t.product) + "</div>" : "") +
             '</div><div class="how">' + esc(t.buys) + '<div style="color:var(--faint);margin-top:3px">' + esc(t.reach) + "</div></div>" +
             '<span class="pill ' + (t.motion === "outbound" ? "gold" : "muted") + '">' + esc(t.motion) + "</span></div>").join("") +
           "</div>" : "") +
@@ -1380,8 +1434,7 @@
         "</div></div>" +
 
         '<div class="card"><div class="card-h"><h3>Agent state</h3></div><div class="card-b">' +
-          '<div class="feed">' + ws.activity.slice(0, 9).map((f) =>
-            '<div class="it"><div class="st">' + esc(f.state) + '</div><div><div class="tx">' + esc(f.text) + '</div><div class="tm">' + ago(f.at) + "</div></div></div>").join("") +
+          '<div class="feed">' + feedRows(9) +
           "</div></div></div>" +
       "</div>" +
 
@@ -1741,15 +1794,18 @@
     return want.length ? l.filter((c) => want.indexOf(c.intent) > -1) : l;
   }
   function threadView(c) {
-    if (c.messages === null) return '<div class="loading"><div class="spin"></div>Loading conversation\u2026</div>';
+    // The shape of a thread is known before it lands, so show that shape.
+    if (c.messages === null) return '<div class="thread-sk" role="status" aria-label="Loading conversation">' +
+      '<div class="sk title"></div><div class="sk line short"></div><div class="sk block"></div>' +
+      '<div class="sk block"></div><div class="sk block tall"></div></div>';
     const p = E.personById(c.personId), co = E.companyById(c.companyId);
     const m = c.intentMeta;
     const camp = ws.campaigns.find((x) => x.id === c.campaignId);
     const booked = ws.meetings.find((x) => x.personId === c.personId);
     return '<div class="rowflex" style="justify-content:space-between;margin-bottom:14px">' +
-      "<div><div style=\"font-size:16px;font-weight:700\">" + esc(p.name) + "</div>" +
+      '<div><div class="thread-name">' + esc(p.name) + "</div>" +
       '<div style="font-size:12.5px;color:var(--muted)">' + esc(p.title) + " · " + esc(co.name) + "</div>" +
-      '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.email) + (camp ? " · " + esc(camp.name) : "") + "</div></div>" +
+      '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.email) + (camp ? " · " + esc(camp.name) : "") + "</div></div>" +
       '<button class="btn ghost sm" data-open-co="' + co.id + '">View account</button></div>' +
 
       '<div class="card pad" style="margin-bottom:14px">' +
@@ -1767,18 +1823,28 @@
         '<span class="who2">' + (msg.dir === "in" ? esc(p.name) : "You (AI-generated)") + "</span>" +
         '<span class="when">' + timeStr(msg.at) + "</span></div><pre>" + esc(msg.text) + "</pre></div>").join("") +
 
-      '<div class="card pad" style="margin-top:6px">' +
-        '<div class="label" style="margin-bottom:8px">AI reply draft</div>' +
+      // The draft says what will happen before the click, not in a toast after
+      // it: who it is to, who it is from, whether autopilot may send it, and
+      // that the button saves to the thread rather than emailing anyone.
+      '<div class="card pad draft" style="margin-top:6px">' +
+        '<div class="draft-status ' + (m.autoReplySafe ? "safe" : "held") + '">' +
+          (m.autoReplySafe
+            ? '<span class="pill good">AUTOPILOT MAY SEND</span><span>Safe to go without review.</span>'
+            : '<span class="pill warn">HELD FOR REVIEW</span><span>Autopilot will not send this one. A person decides.</span>') +
+        "</div>" +
+        '<dl class="envelope"><div><dt>To</dt><dd>' + esc(p.name) + ' <span class="num">&lt;' + esc(p.email) + "&gt;</span></dd></div>" +
+          "<div><dt>From</dt><dd>" + esc(D.operator.name) + " · " + esc(brandOf(c.brandId || ws.activeBrand).name) + "</dd></div></dl>" +
+        '<label class="label" for="replybox" style="display:block;margin-bottom:6px">Draft reply</label>' +
         '<textarea class="ta" id="replybox">' + esc(draftReply(c, p, co)) + "</textarea>" +
         '<div class="rowflex" style="margin-top:10px">' +
-          '<button class="btn" data-send="' + c.id + '">Send reply</button>' +
+          '<button class="btn" data-send="' + c.id + '">' + (ws.backend ? "Save reply to thread" : "Add reply (demo)") + "</button>" +
           '<button class="btn ghost" data-book="' + c.id + '">' + ico("meetings") + 'Book meeting</button>' +
-          '<button class="btn ghost" data-regen="' + c.id + '">' + ico("agent") + 'Regenerate</button>' +
+          '<button class="btn ghost" data-regen="' + c.id + '">' + ico("refresh") + 'Regenerate</button>' +
           '<span class="grow"></span>' +
-          '<button class="btn danger sm" data-supp="' + c.id + '">Suppress</button>' +
+          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Suppress</button>' +
         "</div>" +
-        (m.autoReplySafe ? '<div style="font-size:11.5px;color:var(--good);margin-top:9px">' + ico("check", 13) + ' Safe for autopilot to send without review.</div>'
-          : '<div style="font-size:11.5px;color:var(--warn);margin-top:9px">Held for human review — autopilot will not send this one.</div>') +
+        '<p class="draft-foot">' + (ws.backend ? "Saving records the reply on this thread. Nothing is emailed from here: send it from the mailbox." : "Demo mode: nothing is saved to a server or emailed.") +
+          ' <span id="supp-note">Suppress stops all mail to ' + esc(p.email) + " on every brand, permanently.</span></p>" +
       "</div>";
   }
   function draftReply(c, p, co) {
@@ -1828,7 +1894,7 @@
             const full = await WS.push.conversation(conv.id);
             conv.messages = full.data.messages.map(function (m) { return { dir: m.direction, text: m.body, at: m.at }; });
             conv.intentMeta = Object.assign({}, conv.intentMeta, full.data.intent_meta || {});
-          } catch (e) { conv.messages = []; toast("Could not load conversation"); }
+          } catch (e) { conv.messages = []; toast("Could not load this conversation" + (e.message ? " (" + e.message + ")" : "") + ". Select it again to retry."); }
           if (state.view === "inbox" && state.inbox.active === conv.id) go("inbox");
         }
       };
@@ -1841,7 +1907,8 @@
       if (ws.backend) {
         try { await WS.push.reply(c.id, text); }
         catch (e) {
-          toast(e.status === 409 ? "Blocked: this contact is suppressed" : "Server rejected the reply");
+          toast(e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
+            : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.");
           return;
         }
       }
@@ -1859,7 +1926,7 @@
       let mid = "mtg_" + Date.now().toString(36);
       if (ws.backend) {
         try { const r = await WS.push.bookMeeting(c.personId, c.campaignId); mid = r.data.id; }
-        catch (e) { toast(e.status === 409 ? "Meeting already booked" : "Server rejected the booking"); return; }
+        catch (e) { toast(e.status === 409 ? "Meeting already booked" : "Not booked: the server refused it" + (e.message ? " (" + e.message + ")" : "") + ". Try again."); return; }
       }
       ws.meetings.push({ id: mid, brandId: c.brandId || ws.activeBrand, personId: c.personId, companyId: c.companyId,
         campaignId: c.campaignId, at: Date.now() + 5 * 86400000, duration: 30, status: "Confirmed",
@@ -1877,11 +1944,25 @@
     if (sp) sp.onclick = async () => {
       const c = ws.conversations.find((x) => x.id === sp.dataset.supp);
       const p = E.personById(c.personId);
+      // Suppression is permanent and global, so it takes a second, deliberate
+      // press on a button that now says exactly that. It reverts on its own.
+      if (sp.dataset.confirm !== "1") {
+        sp.dataset.confirm = "1";
+        sp.textContent = "Confirm: suppress " + p.email + " everywhere";
+        sp.classList.add("confirming");
+        clearTimeout(sp._revert);
+        sp._revert = setTimeout(() => {
+          if (!sp.isConnected) return;
+          sp.dataset.confirm = ""; sp.textContent = "Suppress"; sp.classList.remove("confirming");
+        }, 5000);
+        return;
+      }
+      clearTimeout(sp._revert);
       if (!ws.suppressions.some((s) => s.value === p.email)) {
         let sid = "sup_" + Date.now().toString(36);
         if (ws.backend) {
           try { const r = await WS.push.addSuppression(p.email, "Manually suppressed from inbox"); sid = r.id; }
-          catch (e) { if (e.status !== 409) { toast("Server rejected the suppression"); return; } }
+          catch (e) { if (e.status !== 409) { toast("Not suppressed: the server refused it" + (e.message ? " (" + e.message + ")" : "") + ". Try again."); return; } }
         }
         ws.suppressions.push({ id: sid, type: "Person", value: p.email,
           reason: "Manually suppressed from inbox", scope: "Global", at: Date.now() });
@@ -1911,7 +1992,7 @@
             "<td>" + (m ? '<span class="pill good">' + esc(m.status) + "</span>" : '<span class="pill warn">Not booked</span>') + "</td>" +
             "</tr>";
         }).join("") + "</tbody></table></div>"
-        : '<div class="empty"><div class="big">' + ico("star", 30) + '</div><b>No hot leads yet</b><div>They appear here as soon as a reply classifies as interested, pricing or a meeting request.</div></div>');
+        : '<div class="empty"><div class="big">' + ico("hot", 30) + '</div><b>No hot leads yet</b><div>They appear here as soon as a reply classifies as interested, pricing or a meeting request.</div></div>');
   };
   WIRE.hot = function () {
     $$("[data-hot]").forEach((tr) => (tr.onclick = () => { state.inbox.active = tr.dataset.hot; state.inbox.filter = "All"; go("inbox"); }));
@@ -1985,7 +2066,7 @@
         tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
       "</div>" +
       '<div class="metric-row">' +
-        [["Replies", "replies", "area", "--gold", "received"], ["Meetings held", "meetings", "bar", "--mid", "held so far"], ["Opt-outs", "optouts", "area", "--down", "asked to be removed"]]
+        [["Replies", "replies", "area", "--gold", "received"], ["Meetings held", "meetings", "bar", "--up", "held so far"], ["Opt-outs", "optouts", "area", "--down", "asked to be removed"]]
           .map(([label, key, kind, color, what]) => {
             const total = wk[key].reduce((x, y) => x + y, 0), last = wk[key][wk[key].length - 1];
             return '<div class="card metric-card"><div class="metric-h">' + esc(label) + "</div>" +
@@ -2002,7 +2083,7 @@
         "</div></div>" +
         '<div class="card"><div class="card-h"><h3>Replies and meetings by week</h3><span class="grow"></span>' +
           '<span style="font-size:12px;color:var(--faint)">last 8 weeks</span></div><div class="card-b">' +
-          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i class="dash" style="color:var(--mid)"></i>Meetings held</span></div>' +
+          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i class="dash" style="color:var(--up)"></i>Meetings held</span></div>' +
           '<div class="dot-grid">' + chartBox("weekly", 180, "Replies and meetings by week, oldest first: " +
             wk.labels.map((l, i) => l + " " + wk.replies[i] + " replies, " + wk.meetings[i] + " meetings").join("; ")) + "</div>" +
         "</div></div>" +
@@ -2188,7 +2269,7 @@
           ws.apiKeys.map((k) => '<div class="rowflex" style="justify-content:space-between">' +
             "<div><div style=\"font-size:13px;font-weight:600\">" + esc(k.name) + "</div>" +
             '<code class="k">' + esc(k.prefix) + "…</code></div>" +
-            '<span style="font-size:11.5px;color:var(--faint)">used ' + ago(k.lastUsed) + "</span></div>").join("") +
+            '<span style="font-size:var(--t-micro);color:var(--faint)">used ' + ago(k.lastUsed) + "</span></div>").join("") +
           '<button class="btn ghost sm" id="newkey">' + ico("plus") + 'Create key</button></div></div>' +
         '<div class="card"><div class="card-h"><h3>Webhooks</h3></div><div class="card-b stack">' +
           ws.webhooks.map((w) => '<div><div style="font-size:12px;word-break:break-all;color:var(--muted)">' + esc(w.url) + "</div>" +
@@ -2349,7 +2430,7 @@
         '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
         '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
         '<textarea class="ta">' + esc(em.body) + "</textarea>" +
-        '<div style="font-size:11.5px;color:var(--muted);margin-top:8px">Personalization: ' + esc(em.strength) + "</div></div>";
+        '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Personalization: ' + esc(em.strength) + "</div></div>";
       $("#draftzone").scrollIntoView({ behavior: "smooth", block: "nearest" });
     }));
     $("[data-research]").onclick = () => openResearch(co.id);
@@ -2412,7 +2493,7 @@
         sec("AI outreach draft", '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
           '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
           '<textarea class="ta" id="pdraft">' + esc(em.body) + "</textarea>" +
-          '<div style="font-size:11.5px;color:var(--muted);margin-top:8px">Strength: ' + esc(em.strength) + "</div>") +
+          '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Strength: ' + esc(em.strength) + "</div>") +
       "</div>",
       '<button class="btn" data-openco2="' + co.id + '">View account</button>' +
       '<button class="btn ghost" data-copy="1">' + ico("copy") + 'Copy email</button>'
@@ -2439,7 +2520,7 @@
     box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
       '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
         '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
-        '<div style="font-size:11.5px;color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
+        '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
         '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
       : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
     $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
@@ -2483,13 +2564,13 @@
         '<div class="sec"><span class="label">Sequence</span>' +
           c.sequence.map((s) => '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
             '<div><div style="font-size:13px;font-weight:600">Step ' + s.step + " · " + esc(s.label) + "</div>" +
-            '<div style="font-size:11.5px;color:var(--faint)">' + (s.day === 0 ? "Sent immediately" : "Day " + s.day) + "</div></div>" +
+            '<div style="font-size:var(--t-micro);color:var(--faint)">' + (s.day === 0 ? "Sent immediately" : "Day " + s.day) + "</div></div>" +
             '<span class="pill muted">' + (c.status === "Active" ? "Running" : "Idle") + "</span></div>").join("") + "</div>" +
         '<div class="sec"><span class="label">Leads (' + c.leadIds.length + ")</span>" +
           leads.map((p) => { const co = E.companyById(p.companyId);
             return '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
               "<div><div style=\"font-size:12.5px;font-weight:600\">" + esc(p.name) + "</div>" +
-              '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.title) + " · " + esc(co.name) + "</div></div>" +
+              '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.title) + " · " + esc(co.name) + "</div></div>" +
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
           (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
@@ -2515,20 +2596,54 @@
   }
 
   // ============================================================== INIT
+  /* One reading of the system's state, used by the top bar strip and by the
+   * page notice so the two can never disagree. The tone is the worst thing
+   * true right now: it is only ever "good" when sending is armed AND the
+   * database holds no generated contacts. Nothing else earns green. */
+  function systemState() {
+    const g = ws.golive || null;
+    const checks = (g && g.checks) || [];
+    const blocking = checks.filter((c) => c.blocking);
+    const s = {
+      backend: !!ws.backend && !serverUnreachable,
+      unreachable: serverUnreachable,
+      known: !!g,
+      armed: !!(g && g.armed),
+      demo: (g && g.coverage && g.coverage.demoContacts) || 0,
+      passing: blocking.filter((c) => c.status === "pass").length,
+      total: blocking.length,
+    };
+    s.tone = s.unreachable || s.demo > 0 ? "bad"
+      : !s.backend ? "muted"
+      : s.armed ? "good" : "warn";
+    return s;
+  }
   function paintStatus() {
-    const ap = $("#agentstatus");
-    ap.className = "agent-pill" + (ws.autopilot ? "" : " off");
-    ap.innerHTML = '<span class="dot"></span>' + (ws.autopilot ? "Agent active \u00b7 Autopilot on" : "Agent idle \u00b7 Autopilot off");
-    const mode = $("#modepill");
-    if (mode) {
-      mode.textContent = serverUnreachable ? "Server unreachable" : ws.backend ? "Live (partly sample)" : "Local demo";
-      mode.className = "pill " + (serverUnreachable ? "bad" : ws.backend ? "good" : "muted");
-      mode.title = serverUnreachable
-        ? "The server could not be loaded. Showing generated sample data; nothing is saved."
-        : ws.backend
-        ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data."
-        : "Running on seeded data in this browser. Start the server for live mode.";
+    const s = systemState();
+    const strip = $("#sysstate");
+    if (!strip) return;
+    const mode = $("#modepill"), rest = $("#ssrest");
+    strip.dataset.tone = s.tone;
+    mode.textContent = s.unreachable ? "Server unreachable" : s.backend ? "Partly sample" : "Local demo";
+    const bits = [], words = [mode.textContent];
+    const add = (cls, text) => { bits.push('<span class="' + cls + '">' + esc(text) + "</span>"); words.push(text); };
+    if (s.backend) {
+      add("ss-send", s.armed ? "Sending on" : "Sending off");
+      if (s.known && s.total) add("ss-sub num", s.passing + "/" + s.total + " checks");
+      if (s.demo) add("ss-sub num", num(s.demo) + " sample contacts");
+    } else {
+      add("ss-send", "Nothing can send");
     }
+    rest.innerHTML = bits.join("");
+    const said = words.join(", ") + ".";
+    strip.title = s.unreachable
+      ? "The server could not be loaded. Showing generated sample data; nothing is saved."
+      : s.backend
+      ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data. Open Go live for the full gate."
+      : "Running on seeded data in this browser. Start the server for live mode.";
+    strip.setAttribute("aria-label", said + (s.backend ? " Open Go live." : ""));
+    strip.onclick = () => { if (WS.hasApi()) go("golive"); };
+    strip.disabled = !WS.hasApi();
   }
 
   // The sign-in hero (techtext.js). One instance at a time: destroyed before
@@ -2624,7 +2739,7 @@
           if (n.g) { group = n.g; return null; }
           return { id: n.id, title: n.t, section: group, icon: ico(n.ic, 16), keywords: FIND_WORDS[n.id] || "", action: () => go(n.id) };
         }).filter(Boolean).concat([
-          { id: "tour", title: "Take the tour", section: "Help", icon: ico("star", 16), keywords: "help guide onboarding how", action: startTour },
+          { id: "tour", title: "Take the tour", section: "Help", icon: ico("guide", 16), keywords: "help guide onboarding how", action: startTour },
         ]);
       },
     });
@@ -2637,6 +2752,13 @@
       // A toast disappeared after 2.8 s and the app then looked live (UI-1).
       serverUnreachable = true;
       toast("Server unreachable. Showing sample data; nothing will be saved.");
+    }
+    // The gate's state is read before the first screen paints. It used to load
+    // only when Go live was opened, so every other screen showed a green
+    // "live" state with no word of sample data or disarmed sending until the
+    // operator happened to visit it.
+    if (!serverUnreachable && WS.hasApi()) {
+      try { ws.golive = await WS.api("GET", "/v1/readiness"); } catch (e) { /* Go live retries and says why */ }
     }
     renderNav();
     paintStatus();
