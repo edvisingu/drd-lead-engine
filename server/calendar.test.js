@@ -9,6 +9,7 @@
  * is not actually free, which is worse than offering nothing.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 const cal = require("./calendar.js");
 
 let pass = 0, fail = 0; const failures = [];
@@ -139,6 +140,121 @@ section("Credentials fail permanently, not forever");
     err && /auth\/calendar/.test(err.message), err && err.message.slice(0, 120));
   if (saved) process.env.GOOGLE_CLIENT_ID = saved;
 
+  section("Booking cannot email someone the send gate would refuse");
+  {
+    // Creating the event with sendUpdates=all makes Google email the contact
+    // an invite, outside sending.send(). So booking must apply the same
+    // checks first: armed, not demo data, not suppressed, live consent. A
+    // refused booking must not reach Google at all.
+    const fs = require("fs"), os = require("os"), path = require("path");
+    const https = require("node:https");
+    const { open, id } = require("./db.js");
+    const db = open(path.join(fs.mkdtempSync(path.join(os.tmpdir(), "drd-cal-")), "c.db"));
+    const ORG = "org_cal";
+    db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed) VALUES (?,?,'Growth',5000,0,1,?,1)")
+      .run(ORG, "Cal", Date.now());
+    const co = id("co");
+    db.prepare("INSERT INTO companies (id,name,domain,industry,country,origin) VALUES (?,?,?,?,?,'import')")
+      .run(co, "Synthetic FC", "synthetic.example", "Sports Club", "Canada");
+    const mk = (email, origin, consent) => {
+      const ct = id("ct");
+      db.prepare("INSERT INTO contacts (id,company_id,name,title,email,origin) VALUES (?,?,?,?,?,?)")
+        .run(ct, co, "Person", "Director", email, origin);
+      if (consent) db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,NULL,'express','https://synthetic.example/form','e.png','asked',1,?,'test',NULL,?)")
+        .run(id("cs"), ct, ORG, Date.now(), Date.now());
+      return ct;
+    };
+    const demo = mk("demo@synthetic.example", "demo", true);
+    const noConsent = mk("none@synthetic.example", "import", false);
+    const suppressed = mk("gone@synthetic.example", "import", true);
+    db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person',?,'unsubscribed','Global',?)")
+      .run(id("sup"), ORG, "gone@synthetic.example", Date.now());
+    const fine = mk("fine@synthetic.example", "import", true);
+
+    let calls = 0;
+    const realRequest = https.request;
+    https.request = () => { calls++; throw new Error("network call attempted in test"); };
+    const at = Date.now() + 2 * 24 * H;
+    // A regression reaches the stub, which throws; report it as a failure, not a crash.
+    const tryBook = async (o) => { try { return await cal.book(db, ORG, o); } catch (e) { return { threw: e.message }; } };
+    for (const [label, ct, reason] of [["generated sample data", demo, "demo_contact"],
+      ["a contact with no consent", noConsent, "no_consent_record"],
+      ["a suppressed contact", suppressed, "suppressed"]]) {
+      const r = await tryBook({ contactId: ct, start: at });
+      ok("booking is refused for " + label, r.ok === false && r.error === "not_contactable" && r.reason === reason,
+        JSON.stringify(r));
+    }
+    db.prepare("UPDATE organizations SET send_armed=0 WHERE id=?").run(ORG);
+    const disarmed = await tryBook({ contactId: fine, start: at });
+    ok("booking is refused while sending is disarmed", disarmed.ok === false && disarmed.reason === "not_armed",
+      JSON.stringify(disarmed));
+    db.prepare("UPDATE organizations SET send_armed=1 WHERE id=?").run(ORG);
+    db.prepare("INSERT INTO meetings (id,contact_id,company_id,title,at,duration,status,created_at) VALUES (?,?,?,?,?,15,'Confirmed',?)")
+      .run(id("mt"), fine, co, "Existing", at, Date.now());
+    const twice = await tryBook({ contactId: fine, start: at });
+    ok("a second booking for the same contact is refused before a second invite",
+      twice.ok === false && twice.error === "meeting_exists", JSON.stringify(twice));
+    ok("none of the refusals reached Google", calls === 0, "calls=" + calls);
+    https.request = realRequest;
+
+    // Two bookings for the same contact at the same moment (a double click,
+    // two tabs). Both passed the meeting check before either wrote its row,
+    // so Google sent two invites (review FIX-16). The row is now reserved
+    // before any network call.
+    db.prepare("DELETE FROM meetings").run();
+    const events = [];
+    https.request = (opts, onRes) => {
+      const req = new (require("events").EventEmitter)();
+      let body = "";
+      req.write = (c) => { body += c; }; req.destroy = (e) => req.emit("error", e);
+      req.end = () => setTimeout(() => {
+        let json;
+        if (opts.host === "oauth2.googleapis.com") json = { access_token: "at-cal", expires_in: 3600 };
+        else if (/freeBusy/.test(opts.path)) json = { calendars: { primary: { busy: [] } } };
+        else { events.push(body); json = { id: "ev_" + events.length, htmlLink: "https://calendar.example/ev" }; }
+        const res = new (require("events").EventEmitter)(); res.statusCode = 200; onRes(res);
+        res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+      }, 5);
+      return req;
+    };
+    const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET, rt: process.env.GOOGLE_CALENDAR_REFRESH };
+    process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.GOOGLE_CALENDAR_REFRESH = "rt-cal";
+    const [b1, b2] = await Promise.all([tryBook({ contactId: fine, start: at }), tryBook({ contactId: fine, start: at })]);
+    ok("two simultaneous bookings send one invite", events.length === 1, "events=" + events.length);
+    ok("one succeeds and the other is told a meeting exists",
+      [b1, b2].filter((r) => r.ok).length === 1 && [b1, b2].some((r) => r.error === "meeting_exists"), JSON.stringify([b1, b2]));
+    ok("the meeting row is confirmed with the event id",
+      db.prepare("SELECT status, external_id FROM meetings WHERE contact_id=?").get(fine).status === "Confirmed");
+
+    // A failed Google call must release the reservation so it can be retried.
+    db.prepare("DELETE FROM meetings").run();
+    https.request = (opts, onRes) => {
+      const req = new (require("events").EventEmitter)();
+      req.write = () => {}; req.destroy = (e) => req.emit("error", e);
+      req.end = () => setTimeout(() => {
+        const fail = !/freeBusy/.test(opts.path) && opts.host !== "oauth2.googleapis.com";
+        const res = new (require("events").EventEmitter)(); res.statusCode = fail ? 500 : 200; onRes(res);
+        res.emit("data", Buffer.from(JSON.stringify(opts.host === "oauth2.googleapis.com" ? { access_token: "at", expires_in: 3600 }
+          : /freeBusy/.test(opts.path) ? { calendars: { primary: { busy: [] } } } : { error: { message: "backend" } })));
+        res.emit("end");
+      }, 5);
+      return req;
+    };
+    const failed = await tryBook({ contactId: fine, start: at });
+    ok("a booking Google refuses fails", failed.ok === false && /calendar_500/.test(failed.error || ""), JSON.stringify(failed));
+    ok("and leaves no meeting row behind", db.prepare("SELECT COUNT(*) n FROM meetings WHERE contact_id=?").get(fine).n === 0);
+    // A reservation left behind by a crash is cleared after 10 minutes.
+    db.prepare("INSERT INTO meetings (id,contact_id,company_id,title,at,duration,status,created_at) VALUES (?,?,?,?,?,15,'Booking',?)")
+      .run(id("mt"), fine, co, "stale", at, Date.now() - 11 * 60000);
+    const afterCrash = await tryBook({ contactId: fine, start: at });
+    ok("a stale reservation from a crash does not block the contact forever", afterCrash.error !== "meeting_exists", JSON.stringify(afterCrash));
+    https.request = realRequest;
+    for (const [k, v] of [["GOOGLE_CLIENT_ID", saved.id], ["GOOGLE_CLIENT_SECRET", saved.sec], ["GOOGLE_CALENDAR_REFRESH", saved.rt]]) {
+      if (v === undefined) delete process.env[k]; else process.env[k] = v;
+    }
+    db.close();
+  }
+
   console.log("\n" + "=".repeat(58));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
@@ -149,5 +265,5 @@ section("Credentials fail permanently, not forever");
     failures.forEach((f) => console.log("  - " + f));
   }
   console.log("=".repeat(58));
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })();

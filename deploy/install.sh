@@ -15,8 +15,13 @@ DATA_DIR=/var/lib/drd-lead-engine
 ENV_FILE=/etc/drd-lead-engine.env
 HOSTNAME_FQDN="${HOSTNAME_FQDN:-leads.drdlearn.com}"
 TUNNEL_NAME="${TUNNEL_NAME:-drd-lead-engine}"
-REPO="${REPO:-https://github.com/edvisingu/blueprint.git}"
-BRANCH="${BRANCH:-claude/explee-clone-ks2mdw}"
+# Which code to install. Run from inside a checkout of this repository and that
+# checkout is installed (its committed files only). Otherwise BRANCH must be
+# given: there is no default, because the old default pointed at a different
+# repository (edvisingu/blueprint) and would have deployed stale code without
+# the sending and unsubscribe fixes.
+REPO="${REPO:-https://github.com/edvisingu/drd-lead-engine.git}"
+BRANCH="${BRANCH:-}"
 
 bold() { printf "\033[1m%s\033[0m\n" "$*"; }
 ok()   { printf "  \033[32m✓\033[0m %s\n" "$*"; }
@@ -55,13 +60,27 @@ id -u drd >/dev/null 2>&1 || useradd --system --home "$APP_DIR" --shell /usr/sbi
 mkdir -p "$APP_DIR" "$DATA_DIR"
 
 TMP=$(mktemp -d)
-git clone --quiet --branch "$BRANCH" --depth 1 "$REPO" "$TMP/src" \
-  || die "Clone failed. If the repo is private, run: git clone -b $BRANCH $REPO first, then re-run this script from inside it."
-rsync -a --delete --exclude 'drd.db*' --exclude '.dev-token' "$TMP/src/drd-lead-engine/" "$APP_DIR/" 2>/dev/null \
-  || cp -r "$TMP/src/drd-lead-engine/." "$APP_DIR/"
+HERE="$(cd "$(dirname "$0")/.." && pwd)"
+if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 && [ -f "$HERE/server/server.js" ]; then
+  SRC="$HERE"                                   # running from inside a checkout
+else
+  [ -n "$BRANCH" ] || die "Set BRANCH (for example BRANCH=student-build/phase1-safe-parallel), or run this script from inside a checkout."
+  git clone --quiet --branch "$BRANCH" --depth 1 "$REPO" "$TMP/src" \
+    || die "Clone failed. If the repo is private, clone it yourself and run deploy/install.sh from inside the checkout."
+  SRC="$TMP/src"
+fi
+[ -f "$SRC/server/server.js" ] || die "$SRC does not look like this repository (no server/server.js)."
+REV=$(git -C "$SRC" rev-parse HEAD)
+git -C "$SRC" diff --quiet HEAD 2>/dev/null || warn "The checkout has uncommitted changes; only committed files are installed."
+# Committed files only: never local databases, .env files, tmp/ or test scratch.
+mkdir -p "$TMP/pkg"
+git -C "$SRC" archive --format=tar HEAD | tar -x -C "$TMP/pkg"
+rsync -a --delete --exclude 'drd.db*' --exclude '.dev-token' "$TMP/pkg/" "$APP_DIR/" 2>/dev/null \
+  || { find "$APP_DIR" -mindepth 1 -maxdepth 1 ! -name 'drd.db*' ! -name '.dev-token' -exec rm -rf {} +; cp -r "$TMP/pkg/." "$APP_DIR/"; }
+echo "$REV" > "$APP_DIR/REVISION"
 rm -rf "$TMP"
 chown -R drd:drd "$APP_DIR" "$DATA_DIR"
-ok "Installed to $APP_DIR"
+ok "Installed revision $REV to $APP_DIR"
 
 # ---------------------------------------------------------------- 3. secrets
 bold "3/6  Configuring secrets"
@@ -71,6 +90,9 @@ if [ ! -f "$ENV_FILE" ]; then
   cat > "$ENV_FILE" <<ENVEOF
 DRD_ADMIN_PASSWORD=$NEW_PASSWORD
 DRD_SESSION_SECRET=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+# Cloudflare sets CF-Connecting-IP to the real client address, and the app
+# listens on 127.0.0.1 only, so the header cannot be forged.
+DRD_TRUSTED_PROXY_HEADER=cf-connecting-ip
 # Uncomment for live Claude calls instead of the deterministic engine:
 # ANTHROPIC_API_KEY=sk-ant-...
 ENVEOF

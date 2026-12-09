@@ -10,6 +10,7 @@
  * to a prospect, so these are correctness tests rather than polish.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -202,6 +203,33 @@ section("Recurring jobs re-arm themselves");
     db.prepare("SELECT COUNT(*) n FROM jobs WHERE id=?").get(e.id).n === 1);
 }
 
+section("A recurring job that keeps failing re-arms instead of dying");
+{
+  // A recurring job is a schedule. Before, a run of transient failures (a
+  // one-hour Gmail outage) killed it for good, and reply polling with it.
+  let calls = 0;
+  runner.register("recurring-flaky", async () => { calls++; throw new Error("gmail 503"); });
+  const e = runner.enqueue(db, ORG, "recurring-flaky", {}, { repeatEveryMs: 120000, maxAttempts: 2 });
+  await runner.drain(db);
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, e.id);
+  const before = Date.now();
+  await runner.drain(db);
+  const row = db.prepare("SELECT state, attempts, run_at, error FROM jobs WHERE id=?").get(e.id);
+  ok("it is not DEAD after exhausting its attempts", row.state === "QUEUED", row.state);
+  ok("its attempts are reset", row.attempts === 0, "attempts=" + row.attempts);
+  ok("it waits for its normal interval", row.run_at >= before + 120000 - 50, (row.run_at - before) + "ms");
+  ok("the last error is kept", /gmail 503/.test(row.error || ""), row.error);
+  ok("a person is told", require("./sending.js").openAlerts(db, ORG)
+    .some((a) => a.kind === "job_repeating_failing" && a.subject === "recurring-flaky"));
+
+  runner.register("recurring-permanent", async () => {
+    const err = new Error("credentials not configured"); err.permanent = true; throw err; });
+  const p = runner.enqueue(db, ORG, "recurring-permanent", {}, { repeatEveryMs: 120000 });
+  await runner.drain(db);
+  ok("a permanent error still stops a recurring job",
+    db.prepare("SELECT state FROM jobs WHERE id=?").get(p.id).state === "DEAD");
+}
+
 section("Priority and ordering");
 {
   runner.register("ordered", async () => "ok");
@@ -268,5 +296,5 @@ section("A handler throwing does not stop the batch");
   console.log("=".repeat(60));
   db.close();
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => { console.error("runner tests crashed:", e); process.exit(1); });

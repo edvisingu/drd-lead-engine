@@ -100,16 +100,25 @@ function countSentToday(db, mailboxId, now) {
   } catch (e) {
     dayStart = at - (at % DAY);
   }
-  // Only SENT counts against a cap. DRAFTED does not: a draft consumes no
+  // SENT counts against a cap. DRAFTED does not: a draft consumes no
   // sending reputation and reaches nobody until a human sends it.
+  //
+  // QUEUED counts too. A QUEUED row is a message handed to the transport and
+  // not yet settled. Real transports are async, so a second send can be
+  // checked while the first is still on the wire; if in-flight mail did not
+  // count, two overlapping sends could both pass a cap with one slot left.
+  // A row left QUEUED by a crash mid-send keeps counting for the rest of the
+  // day, which errs towards sending less.
   return db
-    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state='SENT' AND attempted_at >= ?")
+    .prepare("SELECT COUNT(*) n FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED') AND attempted_at >= ?")
     .get(mailboxId, dayStart).n;
 }
 
+/* In-flight (QUEUED) sends count for the minimum gap for the same reason they
+ * count for the cap. */
 function lastSendAt(db, mailboxId) {
   const r = db
-    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state='SENT'")
+    .prepare("SELECT MAX(attempted_at) t FROM sends WHERE mailbox_id=? AND state IN ('SENT','QUEUED')")
     .get(mailboxId);
   return (r && r.t) || 0;
 }
@@ -252,7 +261,8 @@ function unsubHeaders(unsubUrl) {
 }
 
 // ------------------------------------------------------------- transports
-/* A transport is {name, send(msg) -> {ok, id?, error?}}. The default does
+/* A transport is {name, send(msg) -> {ok, id?, error?}}, returned directly or
+ * as a Promise (the Gmail transport is async; send() awaits both). The default does
  * nothing and says so. Real transports are registered by the operator with
  * credentials from the environment; none ship in this repo. */
 const transports = {
@@ -270,9 +280,14 @@ function registerTransport(name, impl) {
 /* Register the Gmail transports when Workspace credentials are present.
  *
  * Both modes are registered so a mailbox can choose per-mailbox: one brand can
- * be drafting while another sends. Absent credentials, neither is registered
- * and a mailbox configured for them falls back to dryrun, which the readiness
- * gate reports rather than hiding.
+ * be drafting while another sends. Absent credentials, neither is registered,
+ * and a mailbox that names one is unusable: canSend skips it and the readiness
+ * gate blocks on it. It used to fall back to dryrun, which recorded SENT and
+ * moved leads through their sequence while delivering nothing.
+ *
+ * One transport per mode serves every mailbox; the refresh token is chosen
+ * per send from the mailbox's credential_env (see send()), so each mailbox
+ * sends from the Google account readiness verified for it.
  *
  * "gmail-draft" writes a Gmail draft and delivers nothing. For a first campaign
  * that is the right posture — an accidental send becomes structurally
@@ -317,14 +332,25 @@ function canSend(db, orgId, contactId, campaignId, now, brandId) {
 
   // Pick the eligible mailbox with the most headroom; skip ones at cap or
   // inside their minimum gap. Reasons are reported if none qualifies.
-  let best = null, blocked = [];
+  let best = null, blocked = [], unavailable = [];
   for (const mb of mailboxes) {
+    // A mailbox whose provider names no registered transport cannot deliver.
+    // Skip it rather than quietly treating it as dryrun.
+    if (!transports[mb.provider]) { blocked.push("transport"); unavailable.push(mb); continue; }
     const used = countSentToday(db, mb.id, at);
     if (used >= mb.daily_cap) { blocked.push("cap"); continue; }
     const gap = at - lastSendAt(db, mb.id);
     if (gap < mb.min_gap_seconds * 1000) { blocked.push("gap"); continue; }
     const headroom = mb.daily_cap - used;
     if (!best || headroom > best.headroom) best = { mb, headroom };
+  }
+  if (!best && unavailable.length === mailboxes.length) {
+    return {
+      allow: false, reason: "transport_unavailable",
+      detail: unavailable.map((m) => m.address + " uses provider '" + m.provider + "'").join("; ") +
+        ", which is not a registered transport (registered: " + Object.keys(transports).join(", ") + ")",
+      unavailable,
+    };
   }
   if (!best) {
     return {
@@ -337,13 +363,27 @@ function canSend(db, orgId, contactId, campaignId, now, brandId) {
 }
 
 /* Record and (if allowed) perform one send. ALWAYS writes a row: a skip is
- * data, not an absence. Returns the sends row. */
-function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }, opts) {
+ * data, not an absence. Resolves to the sends row.
+ *
+ * Async because real transports are: the Gmail transport's send() returns a
+ * Promise. Reading .ok off an un-awaited Promise recorded every Gmail draft or
+ * send as FAILED with no thread id, while the mail still went out, and a
+ * network error became an unhandled rejection that ends the process. Every
+ * caller must await this. */
+async function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }, opts) {
   const at = (opts && opts.now) || Date.now();
   const sid = id("sn");
   const decision = canSend(db, orgId, contactId, campaignId, at, brandId);
 
   if (!decision.allow) {
+    if (decision.reason === "transport_unavailable") {
+      for (const m of decision.unavailable) {
+        raise(db, orgId, "transport_unavailable", "critical", m.address,
+          "Mailbox " + m.address + " names provider '" + m.provider + "', which is not a registered " +
+          "transport, so nothing can be sent from it. For Gmail use gmail-draft or gmail-send, and set " +
+          "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET so those transports register at startup.");
+      }
+    }
     db.prepare(
       "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,skip_reason,subject,dry_run,queued_at,settled_at)" +
         " VALUES (?,?,?,?,NULL,?,'SKIPPED',?,?,1,?,?)"
@@ -353,7 +393,7 @@ function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }
 
   const org = db.prepare("SELECT * FROM organizations WHERE id=?").get(orgId);
   const mb = decision.mailbox;
-  const transport = transports[mb.provider] || transports.dryrun;
+  const transport = transports[mb.provider];   // canSend only returns mailboxes with one
   const dryRun = transport.name === "dryrun";
 
   // Footer and unsubscribe are not optional and not the caller's choice.
@@ -371,20 +411,38 @@ function send(db, orgId, { contactId, campaignId, step, subject, body, brandId }
   }
 
   const fullBody = (body || "") + f.text;
-  db.prepare(
-    "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,subject,body,dry_run,consent_id,brand_id,queued_at,attempted_at)" +
-      " VALUES (?,?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?)"
-  ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, fullBody,
-    dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
+  try {
+    db.prepare(
+      "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,subject,body,dry_run,consent_id,brand_id,queued_at,attempted_at)" +
+        " VALUES (?,?,?,?,?,?,'QUEUED',?,?,?,?,?,?,?)"
+    ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, fullBody,
+      dryRun ? 1 : 0, decision.consentId || null, brandId || null, at, at);
+  } catch (e) {
+    // ux_sends_one_per_step (db.js): this step already has a send. Never call
+    // the transport; record the refusal like every other skip (approved A1).
+    if (!/UNIQUE/i.test(String(e && e.message))) throw e;
+    db.prepare(
+      "INSERT INTO sends (id,org_id,campaign_id,contact_id,mailbox_id,step,state,skip_reason,subject,dry_run,queued_at,settled_at)" +
+        " VALUES (?,?,?,?,?,?,'SKIPPED','duplicate_step',?,1,?,?)"
+    ).run(sid, orgId, campaignId || null, contactId, mb.id, step || 0, subject || null, at, at);
+    return { id: sid, state: "SKIPPED", skip_reason: "duplicate_step" };
+  }
 
   const contact = db.prepare("SELECT email,name FROM contacts WHERE id=?").get(contactId);
+  // Everything above this await runs without yielding, so the gate's decision
+  // and the QUEUED row are written together; a concurrent send sees this one
+  // as in flight (see countSentToday). A rejected Promise lands in the catch.
   let res;
   try {
-    res = transport.send({
+    res = await transport.send({
       from: mb.address, fromName: mb.display_name,
       to: contact.email, toName: contact.name,
       subject, body: fullBody,
       headers: unsubHeaders(unsubUrl),
+      // Which refresh token to use: the one readiness verified send-as with
+      // for this mailbox. Ignoring it sent every mailbox through the default
+      // account, where Gmail rewrites an unowned From: without an error.
+      credentialEnv: mb.credential_env || undefined,
     });
   } catch (e) {
     res = { ok: false, error: e.message };

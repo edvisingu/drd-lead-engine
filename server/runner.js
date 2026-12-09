@@ -179,6 +179,20 @@ async function runOne(db, job, opts) {
     const permanent = e && e.permanent === true;
     const exhausted = job.attempts >= (job.max_attempts || o.maxAttempts);
 
+    // A recurring job is a schedule, not a single task. Letting it die after
+    // a run of transient failures meant a one-hour Gmail outage stopped reply
+    // polling for good, and with it opt-outs sent by reply. It re-arms at its
+    // normal interval instead, and a person is told. A permanent error (for
+    // example, missing credentials) still goes to DEAD: waiting cannot fix it.
+    if (exhausted && !permanent && job.repeat_every_ms) {
+      db.prepare(
+        "UPDATE jobs SET state='QUEUED', run_at=?, lease_until=NULL, worker=NULL, attempts=0, error=?, updated_at=? WHERE id=?"
+      ).run(now() + job.repeat_every_ms, message, now(), job.id);
+      alert(db, job.org_id, "job_repeating_failing", "warn", job.kind,
+        "A recurring " + job.kind + " job failed " + job.attempts + " time(s) in a row (" + message +
+        "). It will try again on its normal schedule.");
+      return { id: job.id, state: "QUEUED", rearmed: true, error: message };
+    }
     if (permanent || exhausted) {
       db.prepare("UPDATE jobs SET state='DEAD', lease_until=NULL, error=?, updated_at=? WHERE id=?")
         .run(message, now(), job.id);

@@ -143,7 +143,22 @@ async function evaluate(db, orgId, opts) {
       "variable named by credential_env — never in the database or the repository.",
     { mailboxes: mailboxes.length, active: active.length });
 
-  const realTransport = active.filter((m) => m.provider && m.provider !== "dryrun");
+  // A provider name only means something if a transport is registered under
+  // it. Before this check, "google", a typo, or gmail-draft without Google
+  // credentials all counted as a real transport here, while the gate quietly
+  // sent through dryrun: leads advanced and nothing was delivered.
+  const unregistered = active.filter((m) => !sending.transports[m.provider]);
+  add("transport_available", true, unregistered.length === 0,
+    unregistered.length === 0
+      ? "Every active mailbox names a registered transport"
+      : unregistered.length + " mailbox(es) name a provider that is not registered: " +
+        unregistered.map((m) => m.address + " ('" + m.provider + "')").join(", "),
+    "Registered providers: " + Object.keys(sending.transports).join(", ") + ". For Gmail use gmail-draft " +
+      "(campaign one) or gmail-send, and set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET before the server " +
+      "starts, or those transports are not registered.",
+    { unregistered: unregistered.map((m) => ({ address: m.address, provider: m.provider })) });
+
+  const realTransport = active.filter((m) => m.provider !== "dryrun" && sending.transports[m.provider]);
   add("transport_configured", false, realTransport.length > 0,
     realTransport.length > 0
       ? realTransport.length + " mailbox(es) have a real transport"
@@ -168,7 +183,10 @@ async function evaluate(db, orgId, opts) {
   // silently rewrites an unverified From: to the account's primary address,
   // so without this check a brand's sends can be attributed to the wrong
   // domain with no error anywhere. See verifiedSendAs() for the detail.
-  const googleBoxes = active.filter((m) => m.provider === "google");
+  // These are the provider names the Gmail transports register under. The
+  // check used to look for "google", which no transport uses, so it never ran
+  // for the setup that actually sends.
+  const googleBoxes = active.filter((m) => m.provider === "gmail-draft" || m.provider === "gmail-send");
   if (googleBoxes.length && !o.skipSendAs) {
     const unverified = [];
     for (const m of googleBoxes) {

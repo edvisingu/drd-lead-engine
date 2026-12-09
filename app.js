@@ -12,7 +12,7 @@
     view: "overview",
     company: { query: "", results: null, criteria: null, sel: new Set(), sort: "score" },
     person: { query: "", results: null, criteria: null, sel: new Set() },
-    inbox: { filter: "Need Reply", active: null },
+    inbox: { filter: "Need Reply", active: null, intents: [] },
     campaign: null,
     agentBusy: false,
   };
@@ -31,6 +31,15 @@
   function dateStr(ts) { return new Date(ts).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" }); }
   function timeStr(ts) { return new Date(ts).toLocaleString(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }); }
   function save() { if (!ws.backend) WS.save(ws); }
+  /* In live mode some screens still only change this browser: save() is a
+   * no-op there and nothing reaches the server, yet they used to toast plain
+   * success ("Campaign created", "API key created") and vanished on reload
+   * (UI audit UI-3). Say what actually happened. */
+  function localOnlyToast(done) {
+    toast(ws.backend ? done + " in this browser only. Not saved to the server (this screen is a demo)." : done);
+  }
+  let serverUnreachable = false;
+  let goliveLoaded = false; // alerts and jobs fetched by Go live, not only the boot readiness read
 
   // Mirror a local mutation to the server. The UI already updated optimistically,
   // so a failure surfaces as a toast rather than blocking the interaction.
@@ -62,7 +71,9 @@
     up: '<path d="M12 20V5"/><path d="M6 11l6-6 6 6"/>',
     shield: '<path d="M12 3l7 3v5c0 4.2-2.8 7.8-7 9-4.2-1.2-7-4.8-7-9V6z"/><path d="M9 12l2 2 4-4"/>',
     overview: '<path d="M4 13h7V4H4zM13 20h7v-9h-7zM4 20h7v-4H4zM13 8h7V4h-7z"/>',
-    agent: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8z"/>',
+    // The agent is a cycle that runs work through a queue, drawn as one, not
+    // as a sparkle standing in for "AI".
+    agent: '<path d="M20 12a8 8 0 1 1-2.34-5.66"/><path d="M20 4v4h-4"/><path d="M9 10h6M9 14h4"/>',
     companies: '<path d="M4 20V7l8-4 8 4v13"/><path d="M9 20v-6h6v6"/><path d="M4 20h16"/>',
     people: '<circle cx="9" cy="8" r="3"/><path d="M3 20v-1a5 5 0 015-5h2a5 5 0 015 5v1"/><path d="M16 5.2a3 3 0 010 5.6M18 14h.5a4 4 0 014 4v2"/>',
     segments: '<path d="M12 3a9 9 0 109 9h-9z"/><path d="M12 3v9h9A9 9 0 0012 3z" opacity=".45"/>',
@@ -88,7 +99,7 @@
     close: '<path d="M6 6l12 12M18 6L6 18"/>',
     empty: '<circle cx="11" cy="11" r="7"/><path d="M20 20l-4.3-4.3M8 11h6"/>',
     list: '<path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/>',
-    star: '<path d="M12 4l2.4 5.3 5.6.6-4.2 3.8 1.2 5.5L12 16.4 7 19.2l1.2-5.5L4 9.9l5.6-.6z"/>',
+    guide: '<path d="M5 4h11a3 3 0 013 3v13H8a3 3 0 01-3-3z"/><path d="M5 17a3 3 0 013-3h11"/><path d="M9 8h6"/>',
   };
   function ico(name, size) {
     const p = PATHS[name]; if (!p) return "";
@@ -122,11 +133,18 @@
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
+  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
+   * Excel and Sheets, and these values come from imported lists, prospects'
+   * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
+   * company name ran when the export was opened). Such a value is prefixed
+   * with an apostrophe so it is shown as text; quoting rules still apply. */
+  function csvCell(v) {
+    let s = String(v == null ? "" : v);
+    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
+  }
   async function exportCSV(filename, rows) {
-    const csv = rows.map((r) => r.map((v) => {
-      const s = String(v == null ? "" : v);
-      return /[",\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    }).join(",")).join("\n");
+    const csv = rows.map((r) => r.map(csvCell).join(",")).join("\n");
     const dl = window.claude && window.claude.use ? await window.claude.use("downloads").catch(() => null) : null;
     if (dl) {
       try { await dl.save({ filename, data: csv }); toast("Exported " + (rows.length - 1) + " rows"); }
@@ -147,22 +165,28 @@
   }
 
   // ---------------------------------------------------------------- nav
+  // The daily loop comes first; admin screens fold under one control so the
+  // rail is about the work, not the account.
   const NAV = [
-    { g: "Command" },
+    { g: "Today" },
     { id: "overview", ic: "overview", t: "Overview" },
-    { id: "agent", ic: "agent", t: "AI Agent" },
+    { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
+    { id: "hot", ic: "hot", t: "Hot leads", badge: () => convos().filter((c) => c.hot).length },
+    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
+    { id: "meetings", ic: "meetings", t: "Meetings" },
     { g: "Prospecting" },
     { id: "companies", ic: "companies", t: "Companies" },
     { id: "people", ic: "people", t: "People" },
     { id: "segments", ic: "segments", t: "Segments" },
-    { g: "Engagement" },
-    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
-    { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
-    { id: "hot", ic: "hot", t: "Hot Leads", badge: () => convos().filter((c) => c.hot).length },
-    { id: "meetings", ic: "meetings", t: "Meetings" },
-    { g: "Operations" },
+    { id: "agent", ic: "agent", t: "AI Agent" },
+    { g: "Sending" },
     { id: "golive", ic: "shield", t: "Go live", badge: () => (ws.golive && ws.golive.blockingFailed) || 0 },
+    { id: "queue", ic: "clock", t: "Job queue", badge: () => (ws.queue && ws.queue.stats &&
+      ((ws.queue.stats.overdue || 0) + (ws.queue.stats.stalled || 0))) || 0 },
+    { id: "pages", ic: "send", t: "Personal pages", badge: () => (ws.pages && (ws.pages.data || [])
+      .filter((a) => a.status === "draft").length) || 0 },
     { id: "analytics", ic: "analytics", t: "Analytics" },
+    { g: "Admin", fold: true },
     { id: "data", ic: "data", t: "Data & Compliance" },
     { id: "billing", ic: "billing", t: "Billing" },
     { id: "api", ic: "api", t: "API" },
@@ -198,15 +222,35 @@
 
   function renderNav() {
     renderBrandSwitch();
-    const html = NAV.map((n) => {
-      if (n.g) return '<div class="group">' + esc(n.g) + "</div>";
+    // Items after a folding group sit in a list that opens on demand, and is
+    // always open while one of its screens is the current one.
+    const foldAt = NAV.findIndex((n) => n.fold);
+    const inFold = foldAt > -1 && NAV.slice(foldAt + 1).some((n) => n.id === state.view);
+    const open = !!state.adminOpen || inFold;
+    let html = "";
+    NAV.forEach((n, i) => {
+      if (n.fold) {
+        html += '<button type="button" class="admin-toggle" data-fold aria-expanded="' + open + '">' +
+          ico("settings") + "<span>" + esc(n.g) + '</span><span class="caret" aria-hidden="true"></span></button>' +
+          '<div class="admin-list"' + (open ? "" : " hidden") + ">";
+        return;
+      }
+      if (n.g) { html += '<div class="group">' + esc(n.g) + "</div>"; return; }
       const b = n.badge ? n.badge() : 0;
-      return '<button data-nav="' + n.id + '" class="' + (state.view === n.id ? "on" : "") + '">' +
+      html += '<button data-nav="' + n.id + '" class="' + (state.view === n.id ? "on" : "") + '"' +
+        (state.view === n.id ? ' aria-current="page"' : "") + ">" +
         ico(n.ic) + "<span>" + esc(n.t) + "</span>" +
         (b ? '<span class="badge num">' + b + "</span>" : "") + "</button>";
-    }).join("");
+      if (foldAt > -1 && i === NAV.length - 1) html += "</div>";
+    });
     $$(".js-nav").forEach((el) => (el.innerHTML = html));
-    $$(".js-nav button").forEach((b) => (b.onclick = () => { closeSheet(); go(b.dataset.nav); }));
+    $$(".js-nav button[data-nav]").forEach((b) => (b.onclick = () => { closeSheet(); go(b.dataset.nav); }));
+    $$(".js-nav [data-fold]").forEach((b) => (b.onclick = () => {
+      const willOpen = b.getAttribute("aria-expanded") !== "true";
+      state.adminOpen = willOpen;
+      $$(".js-nav [data-fold]").forEach((x) => x.setAttribute("aria-expanded", String(willOpen)));
+      $$(".js-nav .admin-list").forEach((l) => (l.hidden = !willOpen));
+    }));
     renderMobileBar();
 
     const c = ws.credits;
@@ -220,10 +264,10 @@
 
   // ---- mobile tab bar ----------------------------------------------------
   const TABS = [
-    { id: "overview", ic: "overview", t: "Home" },
-    { id: "companies", ic: "companies", t: "Find" },
+    { id: "overview", ic: "overview", t: "Overview" },
     { id: "inbox", ic: "inbox", t: "Inbox", badge: () => convos().filter((c) => c.status === "Need Reply").length },
-    { id: "hot", ic: "hot", t: "Hot", badge: () => convos().filter((c) => c.hot).length },
+    { id: "hot", ic: "hot", t: "Hot leads", badge: () => convos().filter((c) => c.hot).length },
+    { id: "campaigns", ic: "campaigns", t: "Campaigns" },
     { id: "__more", ic: "more", t: "More" },
   ];
   function renderMobileBar() {
@@ -254,38 +298,34 @@
    * Both are shown as a banner rather than buried in a settings page, because
    * every number on every other screen means something different depending on
    * them. */
+  /* Whether sending is armed, and how many generated contacts are in the
+   * database, is said once in the top bar strip (paintStatus), which every
+   * screen shares. What changes per screen is where its figures come from, so
+   * that is the one line said here: it names this screen's provenance first
+   * and the full live/sample split after it. A server that could not be
+   * reached is the exception and stays loud, because then nothing is saved. */
+  const LIVE_VIEWS = { golive: 1, campaigns: 1, inbox: 1, queue: 1, pages: 1, data: 1 };
+  const SAMPLE_VIEWS = { companies: 1, people: 1, segments: 1, agent: 1 };
   function modeBanner(view) {
-    const g = ws.golive;
-    const demo = (g && g.coverage && g.coverage.demoContacts) || 0;
-    const live = WS.hasApi();
-    const parts = [];
-
-    if (demo > 0) {
-      parts.push(
-        '<div class="banner bad"><span class="pill bad">SAMPLE DATA</span>' +
-        "<span><b>" + num(demo) + " generated contacts</b> are in this database. They can never be " +
-        "emailed, but every count and chart here includes them. Purge before trusting a number.</span>" +
-        '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Go live</button></div>'
-      );
+    const s = systemState();
+    if (s.unreachable) {
+      return '<div class="banner bad"><span class="pill bad">SERVER UNREACHABLE</span>' +
+        "<span>The engine could not be loaded, so everything shown is generated sample data and " +
+        "nothing you do here is saved. Reload once the server is running.</span></div>";
     }
-    if (live && g && !g.armed) {
-      parts.push(
-        '<div class="banner gold"><span class="pill gold">DISARMED</span>' +
-        "<span>Nothing is being delivered. Campaigns will queue and skip every send until sending is " +
-        "armed on the Go live screen.</span>" +
-        '<span class="grow"></span><button class="btn ghost sm" data-banner="golive">Open the gate</button></div>'
-      );
+    if (!WS.hasApi()) {
+      // The Go live screen explains the no-backend case in full.
+      if (view === "golive") return "";
+      return '<div class="notice"><span class="pill muted">LOCAL DEMO</span>' +
+        "<span>A sample dataset in this browser. Nothing can send and nothing is stored on a server.</span></div>";
     }
-    // The Go live screen explains the no-backend case in full, so the short
-    // banner would just repeat it.
-    if (!live && view !== "golive") {
-      parts.push(
-        '<div class="banner muted"><span class="pill muted">LOCAL DEMO</span>' +
-        "<span>No backend is connected, so this is a sample dataset in your browser. Nothing can send " +
-        "and nothing is stored on a server.</span></div>"
-      );
-    }
-    return parts.join("");
+    const here = LIVE_VIEWS[view] ? "This screen is live from the server."
+      : SAMPLE_VIEWS[view] ? "This screen shows generated sample data, not your imported contacts."
+      : "This screen mixes live and sample figures.";
+    const demo = s.demo ? " Counts include <b class=\"num\">" + num(s.demo) + "</b> generated contacts; purge them before trusting a number." : "";
+    return '<div class="notice" data-tone="' + (s.demo ? "bad" : "muted") + '"><span class="pill ' + (s.demo ? "bad" : "muted") + '">PARTLY SAMPLE</span>' +
+      "<span><b>" + here + "</b>" + demo + '<span class="notice-more"> Generated sample data appears on Companies, People, Search, ' +
+      "Research, the Agent feed and the brand tiles; everything else is live.</span></span></div>";
   }
 
   let shownView = null;
@@ -294,14 +334,23 @@
     shownView = view;
     state.view = view;
     renderNav();
+    paintStatus();
     const t = NAV.find((n) => n.id === view);
     $("#ptitle").textContent = t ? t.t : view;
+    // The brand scopes every pipeline screen, so it is named where the screen
+    // is: "DRDverse / Inbox", not only in a select in the rail.
+    const sc = $("#pscope"); if (sc) sc.textContent = brand().name || "";
     const fn = VIEWS[view];
+    disposeCharts();
+    // Entrance motion is for arriving at a screen. A filter, tab or toggle
+    // re-renders the same screen and must not replay it.
+    $("#page").classList.toggle("enter", changed);
     $("#page").innerHTML = modeBanner(view) + (fn ? fn() : '<div class="empty">Not found</div>');
     if (WIRE[view]) WIRE[view]();
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
     finishPage(changed);
+    drawCharts();
   }
 
   // ---------------------------------------------------------------- finish
@@ -325,7 +374,18 @@
     if (!isFinite(target) || target === 0) return;
     const dec = (m[2].split(".")[1] || "").length;
     const grouped = m[2].indexOf(",") > -1;
-    const t0 = performance.now(), dur = 700;
+    const fmt = (v) => m[1] + (grouped
+      ? v.toLocaleString("en-US", { minimumFractionDigits: dec, maximumFractionDigits: dec })
+      : v.toFixed(dec)) + m[3];
+    // Anime.js (vendor/anime.min.js) drives it when loaded; the hand-rolled
+    // loop below is the fallback if that file failed to load.
+    if (window.anime) {
+      const o = { v: 0 };
+      window.anime({ targets: o, v: target, duration: 300, easing: "easeOutExpo",
+        update: () => { el.textContent = fmt(o.v); }, complete: () => { el.textContent = text; } });
+      return;
+    }
+    const t0 = performance.now(), dur = 300;
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur);
       if (k >= 1) { el.textContent = text; return; }
@@ -335,6 +395,194 @@
         : v.toFixed(dec)) + m[3];
       requestAnimationFrame(step);
     })(t0);
+  }
+
+  // ---------------------------------------------------------------- charts
+  // Apache ECharts (vendor/echarts.common.min.js, 649 KB) is fetched the first
+  // time a screen with a chart opens, so other screens never pay for it. A
+  // view marks a chart with <div class="chart" data-chart="name"> and puts its
+  // rows in CHART_DATA; CHARTS[name] turns them into an ECharts option. Every
+  // chart is disposed before the page is replaced, or each visit would leak.
+  const CHART_DATA = {};
+  const CHARTS = {};
+  const liveCharts = [];
+  let echartsLoading = null;
+  function loadECharts() {
+    if (window.echarts) return Promise.resolve(window.echarts);
+    if (!echartsLoading) {
+      echartsLoading = new Promise((resolve, reject) => {
+        const s = document.createElement("script");
+        s.src = "vendor/echarts.common.min.js";
+        s.onload = () => (window.echarts ? resolve(window.echarts) : reject(new Error("no echarts")));
+        s.onerror = () => { echartsLoading = null; reject(new Error("charts could not load")); };
+        document.head.appendChild(s);
+      });
+    }
+    return echartsLoading;
+  }
+  function disposeCharts() {
+    while (liveCharts.length) { try { liveCharts.pop().dispose(); } catch (e) { /* already gone */ } }
+  }
+  function cssVar(name, fallback) {
+    const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    return v || fallback;
+  }
+  function chartTheme() {
+    return {
+      text: cssVar("--fg-3", "#A0A8B8"), strong: cssVar("--fg", "#F2EFE6"), rule: cssVar("--rule", "#1B2A42"),
+      surface: cssVar("--ink-2", "#122033"), accent: cssVar("--gold", "#D6AE55"), accent2: cssVar("--gold-lift", "#E8C77E"),
+      up: cssVar("--up", "#5CC79A"), mid: cssVar("--mid", "#F08A5D"),
+      font: getComputedStyle(document.body).fontFamily,
+    };
+  }
+  function chartBase(t) {
+    return {
+      animation: !REDUCED_MOTION, animationDuration: 300, animationEasing: "cubicOut",
+      textStyle: { fontFamily: t.font, color: t.text, fontSize: 12 },
+      grid: { left: 8, right: 44, top: 12, bottom: 8, containLabel: true },
+      tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.surface, borderColor: t.rule,
+        textStyle: { color: t.strong, fontFamily: t.font, fontSize: 12 } },
+    };
+  }
+  function hbar(t, names, values, opts) {
+    const o = opts || {};
+    return Object.assign(chartBase(t), {
+      xAxis: { type: "value", max: o.max, axisLabel: { color: t.text, formatter: o.unit ? "{value}" + o.unit : "{value}" },
+        splitLine: { lineStyle: { color: t.rule } } },
+      yAxis: { type: "category", inverse: true, data: names, axisTick: { show: false }, axisLine: { lineStyle: { color: t.rule } },
+        axisLabel: { color: t.strong, width: 190, overflow: "truncate" } },
+      series: [{ type: "bar", data: values, barMaxWidth: 14, itemStyle: { color: t.accent, borderRadius: [0, 4, 4, 0] },
+        label: { show: true, position: "right", color: t.strong, fontWeight: 600, formatter: o.unit ? "{c}" + o.unit : "{c}" } }],
+    });
+  }
+  CHARTS.replyRate = (t) => {
+    const rows = CHART_DATA.replyRate || [];
+    return hbar(t, rows.map((c) => c.name), rows.map((c) => c.replyRate), { unit: "%" });
+  };
+  CHARTS.segments = (t) => {
+    const rows = CHART_DATA.segments || [];
+    const opt = hbar(t, rows.map((s) => s.name), rows.map((s) => Math.round(s.fit)), { max: 100 });
+    opt.tooltip.formatter = (ps) => {
+      const s = rows[ps[0].dataIndex];
+      return esc(s.name) + "<br>Fit " + Math.round(s.fit) + " of 100<br>" + num(s.companies) + " companies · " + num(s.people) + " people";
+    };
+    return opt;
+  };
+  // The colour key is HTML (pipelineKey), drawn from this same list, so one
+  // place names each colour and screen readers get it as text.
+  const PIPELINE_SERIES = [["Leads", "leads", "--gold"], ["Replies", "replies", "--gold-lift"], ["Hot", "hot", "--up"], ["Meetings", "meetings", "--mid"]];
+  function pipelineKey() {
+    return '<div class="chart-key">' + PIPELINE_SERIES.map(([name, , token]) =>
+      '<span><i style="background:var(' + token + ')"></i>' + esc(name) + "</span>").join("") + "</div>";
+  }
+  CHARTS.pipeline = (t) => {
+    const rows = CHART_DATA.pipeline || [];
+    const series = PIPELINE_SERIES.map(([name, key, token]) => ({ name, type: "bar", data: rows.map((c) => c[key] || 0), barMaxWidth: 10,
+      itemStyle: { color: cssVar(token, t.accent), borderRadius: [0, 3, 3, 0] } }));
+    return Object.assign(chartBase(t), {
+      grid: { left: 8, right: 24, top: 8, bottom: 8, containLabel: true },
+      xAxis: { type: "value", axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
+      yAxis: { type: "category", inverse: true, data: rows.map((c) => c.name), axisTick: { show: false },
+        axisLine: { lineStyle: { color: t.rule } }, axisLabel: { color: t.strong, width: 150, overflow: "break", lineHeight: 15 } },
+      series,
+    });
+  };
+  // Conversion funnel: enrolled -> emailed -> hot -> meeting. Drawn as bars,
+  // not a funnel shape: each label carries its share of the stage before, and
+  // demo data (replies without sends) is not monotonic, which a funnel shape
+  // would misrepresent.
+  CHARTS.funnel = (t) => {
+    const rows = CHART_DATA.funnel || [];
+    const opt = hbar(t, rows.map((r) => r.stage), rows.map((r) => r.count));
+    opt.series[0].label.formatter = (p) => {
+      const prev = p.dataIndex > 0 ? rows[p.dataIndex - 1].count : null;
+      return num(p.value) + (prev == null ? "" : prev ? "  \u00b7  " + Math.round((p.value / prev) * 100) + "% of " + rows[p.dataIndex - 1].stage.toLowerCase() : "  \u00b7  \u2014");
+    };
+    opt.grid.right = 150;
+    opt.series[0].itemStyle.color = (p) => [t.accent, t.accent2, t.up, t.up][p.dataIndex] || t.accent;
+    return opt;
+  };
+  // Replies and meetings by week, from the dated records the client already
+  // holds (no lead-capture date exists in the data model).
+  CHARTS.weekly = (t) => {
+    const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [] };
+    return Object.assign(chartBase(t), {
+      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+      xAxis: { type: "category", boundaryGap: false, data: w.labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: t.text } },
+      yAxis: { type: "value", minInterval: 1, axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
+      series: [
+        { name: "Replies", type: "line", smooth: true, symbol: "none", data: w.replies, lineStyle: { width: 2.5, color: t.accent },
+          itemStyle: { color: t.accent },
+          areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: t.accent + "6B" }, { offset: 1, color: t.accent + "00" }] } } },
+        { name: "Meetings held", type: "line", smooth: true, symbol: "none", data: w.meetings,
+          lineStyle: { width: 2, color: t.up, type: [6, 6] }, itemStyle: { color: t.up } },
+      ],
+    });
+  };
+  function weeklyActivity(convs, meetings, weeks, sups) {
+    const DAY = 864e5, now = Date.now();
+    const start = new Date(); start.setHours(0, 0, 0, 0);
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7) - 7 * (weeks - 1));   // Monday, weeks-1 back
+    const t0 = start.getTime();
+    const idx = (at) => (at >= t0 && at <= now ? Math.floor((at - t0) / (7 * DAY)) : -1);
+    const out = { labels: [], replies: Array(weeks).fill(0), meetings: Array(weeks).fill(0), optouts: Array(weeks).fill(0) };
+    for (let i = 0; i < weeks; i++) out.labels.push(new Date(t0 + i * 7 * DAY).toLocaleDateString("en-CA", { month: "short", day: "numeric" }));
+    convs.forEach((c) => { const i = idx(c.at); if (i >= 0 && i < weeks) out.replies[i]++; });
+    meetings.forEach((m) => { const i = idx(m.at); if (i >= 0 && i < weeks) out.meetings[i]++; });
+    // Opt-outs: suppressions the recipient asked for (unsubscribe, opt-out,
+    // negative reply), not domains an operator blocked by hand.
+    (sups || []).filter((s) => /unsub|opt-?out|negative/i.test(s.reason || ""))
+      .forEach((s) => { const i = idx(s.at); if (i >= 0 && i < weeks) out.optouts[i]++; });
+    return out;
+  }
+  // Sparkline in a metric card: no axes, one series from CHART_DATA.weekly.
+  CHARTS.spark = (t, el) => {
+    const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [], optouts: [] };
+    const key = el.dataset.series, color = cssVar(el.dataset.color || "--gold", t.accent), bars = el.dataset.kind === "bar";
+    return Object.assign(chartBase(t), {
+      grid: { left: 0, right: 0, top: 4, bottom: 0 },
+      tooltip: Object.assign(chartBase(t).tooltip, { axisPointer: { type: bars ? "shadow" : "line", lineStyle: { color: t.rule } } }),
+      xAxis: { type: "category", data: w.labels, show: false, boundaryGap: bars },
+      yAxis: { type: "value", show: false, min: 0, minInterval: 1 },
+      series: [bars
+        ? { name: el.dataset.label, type: "bar", data: w[key], barMaxWidth: 14, itemStyle: { color, borderRadius: [4, 4, 0, 0] } }
+        : { name: el.dataset.label, type: "line", smooth: true, symbol: "none", data: w[key], lineStyle: { width: 2, color }, itemStyle: { color },
+            areaStyle: { color: { type: "linear", x: 0, y: 0, x2: 0, y2: 1, colorStops: [{ offset: 0, color: color + "6B" }, { offset: 1, color: color + "00" }] } } }],
+    });
+  };
+  function drawCharts() {
+    const els = $$("#page [data-chart]");
+    if (!els.length) return;
+    loadECharts().then((ec) => {
+      const t = chartTheme();
+      els.forEach((el) => {
+        if (!el.isConnected || !CHARTS[el.dataset.chart]) return;
+        const c = ec.init(el, null, { renderer: "canvas" });
+        c.setOption(CHARTS[el.dataset.chart](t, el));
+        liveCharts.push(c);
+      });
+    }).catch(() => {
+      els.forEach((el) => {
+        el.classList.add("chart-failed");
+        el.textContent = "The chart could not load. The figures are in the CSV export.";
+      });
+    });
+  }
+  let resizeQueued = false;
+  window.addEventListener("resize", () => {
+    if (resizeQueued) return;
+    resizeQueued = true;
+    requestAnimationFrame(() => { resizeQueued = false; liveCharts.forEach((c) => c.resize()); });
+  });
+
+  /* Form feedback (Anime.js): a short rise on success, a small nudge on an
+   * error. Under 300 ms, nothing when reduced motion is on or the library is
+   * missing. Opacity and position only: no figure changes value, so it is
+   * also safe on the Go live screen. */
+  function formFeedback(el, ok) {
+    if (!el || REDUCED_MOTION || !window.anime) return;
+    if (ok) window.anime({ targets: el, opacity: [0, 1], translateY: [6, 0], duration: 220, easing: "easeOutQuad" });
+    else window.anime({ targets: el, translateX: [0, -6, 6, -3, 3, 0], duration: 260, easing: "easeInOutSine" });
   }
 
   function finishPage(viewChanged) {
@@ -358,6 +606,14 @@
       $$("#page .stat .v").forEach((v) => { if (v.getBoundingClientRect().top < window.innerHeight) countUp(v); });
     }
 
+    // 3b. Bar fills grow to their value, staggered (Anime.js). Never on Go
+    //     live, where a bar caught mid-animation could be misread.
+    if (viewChanged && !REDUCED_MOTION && window.anime && state.view !== "golive") {
+      const fills = $$("#page .bars .track i");
+      if (fills.length) window.anime({ targets: fills, width: (el) => ["0%", el.style.width],
+        delay: window.anime.stagger(20, { start: 0 }), duration: 280, easing: "easeOutCubic" });
+    }
+
     // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
     //    this script: with JS off, or reduced motion on, everything is simply
     //    there. Items arriving together are staggered, then the animation
@@ -377,7 +633,7 @@
       entries.filter((en) => en.isIntersecting).forEach((en, i) => {
         const el = en.target;
         revealIO.unobserve(el);
-        el.style.setProperty("--rv-d", Math.min(i, 4) * 70 + "ms");
+        el.style.setProperty("--rv-d", Math.min(i, 4) * 40 + "ms");
         el.classList.add("in");
         el.addEventListener("transitionend", () => {
           el.classList.remove("rv", "in");
@@ -453,7 +709,7 @@
         "<span>This build has no server, so there is nothing to arm and nothing that can send. " +
         "Run the API locally and the checks below become live.</span></div>" +
         '<div class="card"><div class="card-h"><h3>What must pass before sending is armed</h3>' +
-          '<span class="grow"></span><span style="font-size:11px;color:var(--faint)">' +
+          '<span class="grow"></span><span style="font-size:var(--t-micro);color:var(--faint)">' +
           items.length + " blocking checks</span></div>" +
           '<div class="card-b"><div class="stack">' +
           items.map((it, i) =>
@@ -477,6 +733,20 @@
         "Running the readiness checks</div></div>";
     }
 
+    /* Where a failing check gets fixed (tester feedback UX-03). Some are fixed on
+     * this page; the rest are set up through the API following the campaign
+     * setup guide, and say so, so nobody hunts for a screen that does not exist. */
+    const FIX_HERE = { no_demo_data: "gl-import", has_real_contacts: "gl-import", consent_coverage: "gl-import",
+      consent_expiring: "gl-import", no_critical_alerts: "gl-alerts" };
+    const fixLink = (c) => {
+      if (c.status === "pass") return "";
+      if (c.key === "sender_identification")
+        return '<div style="margin-top:8px"><button class="btn ghost sm" data-fixnav="settings" data-fixfocus="identity">Fix in Settings</button></div>';
+      const target = FIX_HERE[c.key];
+      return target
+        ? '<div style="margin-top:8px"><button class="btn ghost sm" data-fix="' + target + '">Fix this below</button></div>'
+        : '<div style="margin-top:8px;font-size:var(--t-micro);color:var(--faint)">Set up outside the app: see docs/CAMPAIGN-SETUP.md</div>';
+    };
     const row = (c) => {
       const pill = c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
@@ -486,7 +756,7 @@
         '<td data-l="STATUS">' + pill + "</td>" +
         '<td data-l="WHAT TO DO">' + (c.remedy
           ? '<div style="font-size:12px;color:var(--muted);line-height:1.5;max-width:60ch">' + esc(c.remedy) + "</div>"
-          : '<span style="color:var(--faint)">nothing to do</span>') + "</td></tr>";
+          : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
     return '<div class="page-head"><div><h2>Go live</h2>' +
@@ -536,8 +806,8 @@
         advisory.map(row).join("") + "</tbody></table></div></div>" : "") +
 
       '<div class="split">' +
-        '<div class="card"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
-          '<span style="font-size:11px;color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
+        '<div class="card" id="gl-alerts" tabindex="-1"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
+          '<span style="font-size:var(--t-micro);color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
           '<div class="card-b">' + ((ws.alerts || []).length === 0
             ? '<div style="color:var(--faint);font-size:13px">Nothing outstanding.</div>'
             : (ws.alerts || []).map((a) =>
@@ -548,7 +818,8 @@
               '<span class="prime">' + esc(a.subject) + "</span>" +
               (a.count > 1 ? '<span class="chip">x' + a.count + "</span>" : "") +
               '<span class="grow"></span>' +
-              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button></div>' +
+              '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button>' +
+              '<button class="btn ghost sm" data-resolve="' + esc(a.id) + '">Resolve…</button></div>' +
               '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">' +
                 esc(a.detail || "") + "</div></div>").join("")) + "</div></div>" +
 
@@ -583,7 +854,7 @@
         "</div>" +
       "</div>" +
 
-      '<div class="card pad" style="margin-top:18px">' +
+      '<div class="card pad" id="gl-import" tabindex="-1" style="margin-top:18px">' +
         '<span class="label">Import real contacts</span>' +
         '<p style="font-size:12px;color:var(--muted);margin:8px 0 12px;max-width:72ch;line-height:1.6">' +
         "Consent provenance is required at import because it cannot be reconstructed later. Paste CSV " +
@@ -597,7 +868,7 @@
             'are rejected. Skip only when testing, or when DNS is unavailable.">' +
             '<input type="checkbox" id="imp-skipmx"' + (ws.impSkipMx ? " checked" : "") +
             '><span class="tr"></span>' +
-            '<span style="font-size:11px;color:var(--faint)">Skip deliverability check</span></label>' +
+            '<span style="font-size:var(--t-micro);color:var(--faint)">Skip deliverability check</span></label>' +
           '<span class="grow"></span>' +
           (cov.demoContacts ? '<button class="btn danger" data-act="imp-purge">' +
             ico("trash") + "Purge " + num(cov.demoContacts) + " sample contacts</button>" : "") +
@@ -619,10 +890,26 @@
         ws.golive = rd;
         ws.alerts = (al && al.data) || [];
         ws.jobs = (jb && jb.stats) || {};
+        goliveLoaded = true;
         go("golive");
       } catch (e) { toast("Could not load readiness: " + e.message); }
     };
-    if (!ws.golive && WS.hasApi()) refresh();
+    // Boot reads the readiness verdict for the status strip, but alerts and
+    // jobs are only fetched here, so the first visit always loads the full set.
+    if (!goliveLoaded && WS.hasApi()) refresh();
+    if (ws.impFeedback) { formFeedback($("#imp-out"), ws.impFeedback === "ok"); ws.impFeedback = null; }
+
+    $$("[data-fixnav]").forEach((b) => b.addEventListener("click", () => {
+      const focusId = b.dataset.fixfocus;
+      go(b.dataset.fixnav);
+      setTimeout(() => { const el = focusId && document.getElementById(focusId); if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); } }, 60);
+    }));
+    $$("[data-fix]").forEach((b) => b.addEventListener("click", () => {
+      const el = document.getElementById(b.dataset.fix);
+      if (!el) return;
+      el.scrollIntoView({ behavior: REDUCED_MOTION ? "auto" : "smooth", block: "start" });
+      el.focus({ preventScroll: true });
+    }));
 
     $$("[data-act]").forEach((b) => b.addEventListener("click", async () => {
       const act = b.dataset.act;
@@ -662,12 +949,13 @@
           // version wrote the report straight into the DOM, so the repaint
           // destroyed the one thing the operator needed to read.
           ws.lastImport = r;
+          ws.impFeedback = r && r.rejected ? "err" : "ok";
           refresh();
         } catch (e) {
           // The API attaches the parsed body to the error. Showing only
           // e.message loses the part that says what to fix.
-          if (e.body) { ws.lastImport = e.body; go("golive"); }
-          else if (out) out.innerHTML = '<div class="login-err">' + esc(e.message) + "</div>";
+          if (e.body) { ws.lastImport = e.body; ws.impFeedback = "err"; go("golive"); }
+          else if (out) { out.innerHTML = '<div class="login-err" role="alert">' + esc(e.message) + "</div>"; formFeedback(out, false); }
         }
         return;
       }
@@ -682,6 +970,187 @@
         await WS.api("POST", "/v1/alerts/" + b.dataset.ack + "/ack");
         refresh();
       } catch (e) { toast("Could not acknowledge"); }
+    }));
+    // Resolving clears the alert for the readiness gate, so it asks what was
+    // checked or fixed; the reason is audited. Acknowledging alone does not
+    // clear a critical alert.
+    $$("[data-resolve]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("What did you check or fix? (recorded in the audit log)");
+      if (reason == null) return;
+      try {
+        await WS.api("POST", "/v1/alerts/" + b.dataset.resolve + "/resolve", { reason });
+        toast("Alert resolved");
+        refresh();
+      } catch (e) { toast("Not resolved: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  };
+
+  const backendOnly = (title, what) =>
+    '<div class="page-head"><div><h2>' + esc(title) + "</h2><p>" + esc(what) + "</p></div></div>" +
+    '<div class="banner muted"><span class="pill muted">BACKEND REQUIRED</span>' +
+    "<span>This build has no server. Run the API locally and this screen becomes live.</span></div>";
+
+  /* The job queue (handoff Phase 3, item 1). The runner already computed
+   * overdue and stalled counts; nobody could see them, so a stuck queue was
+   * only ever inferred from work not happening. */
+  VIEWS.queue = function () {
+    if (!WS.hasApi()) return backendOnly("Job queue", "Scheduled sequence steps, reply polling and follow-ups.");
+    const q = ws.queue;
+    if (!q) return '<div class="page-head"><div><h2>Job queue</h2></div></div>' +
+      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading the queue</div></div>';
+    const s = q.stats || {}, by = s.byState || {};
+    const jobs = q.data || [];
+    const pill = (st) => '<span class="pill ' + ({ DONE: "good", DEAD: "bad", RUNNING: "warn", QUEUED: "muted" }[st] || "muted") +
+      '">' + esc(st) + "</span>";
+    const healthy = !s.overdue && !s.stalled && !(s.dead || []).length;
+    return '<div class="page-head"><div><h2>Job queue</h2>' +
+      "<p>Every scheduled step, reply poll and follow-up. Work survives a restart, runs once, and " +
+      "gives up loudly. This is where you see it give up.</p></div>" +
+      '<div class="head-actions"><button class="btn ghost" data-act="q-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
+      '<div class="card pad" style="margin-bottom:18px;border-left:2px solid ' + (healthy ? "var(--good)" : "var(--bad)") + '">' +
+        '<div class="rowflex"><span class="pill ' + (healthy ? "good" : "bad") + '">' + (healthy ? "HEALTHY" : "NEEDS ATTENTION") +
+        "</span><span>" + (healthy ? "Nothing overdue, stalled or given up." : [
+          s.overdue ? num(s.overdue) + " overdue: no worker is draining the queue." : "",
+          s.stalled ? num(s.stalled) + " stalled: a worker died mid-job." : "",
+          (s.dead || []).length ? "Some jobs gave up. Fix the cause below before retrying." : "",
+        ].filter(Boolean).join(" ")) +
+        "</span></div></div>" +
+      '<div class="stats">' +
+        tile("Queued", num(by.QUEUED), "waiting for their time", true) +
+        tile("Overdue", num(s.overdue), "due 5+ minutes ago") +
+        tile("Stalled", num(s.stalled), "lease expired mid-job") +
+        tile("Gave up", num(by.DEAD), "after bounded retries") +
+      "</div>" +
+      ((s.dead || []).length ? '<div class="sec"><span class="label">Gave up, by kind</span>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>Count</th><th>Last error</th></tr></thead><tbody>' +
+        s.dead.map((d) => '<tr><td data-l="KIND">' + esc(d.kind) + '</td><td data-l="COUNT">' + num(d.n) +
+          '</td><td data-l="LAST ERROR"><div class="sub">' + esc(String(d.last_error || "").slice(0, 200)) + "</div></td></tr>").join("") +
+        "</tbody></table></div></div>" : "") +
+      '<div class="sec"><span class="label">Most recent 100 jobs</span>' +
+        '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>State</th><th>Attempts</th><th>Runs at</th><th>Error</th><th></th></tr></thead><tbody>' +
+        (jobs.length ? jobs.map((j) => "<tr>" +
+          '<td data-l="KIND"><div class="prime">' + esc(j.kind) + '</div><div class="sub">' + esc(j.id) + "</div></td>" +
+          '<td data-l="STATE">' + pill(j.state) + "</td>" +
+          '<td data-l="ATTEMPTS">' + num(j.attempts) + (j.max_attempts ? " / " + num(j.max_attempts) : "") + "</td>" +
+          '<td data-l="RUNS AT">' + (j.run_at ? esc(timeStr(j.run_at)) : "-") + "</td>" +
+          '<td data-l="ERROR"><div class="sub">' + esc(String(j.error || "").slice(0, 140)) + "</div></td>" +
+          '<td data-l="">' + (j.state === "DEAD"
+            // Revive re-queues the job; a revived send step still goes through every gate check.
+            ? '<button class="btn ghost sm" data-revive="' + esc(j.id) + '" title="Fix the cause first. A revived ' +
+              'send step still goes through every gate check.">Retry</button>' : "") + "</td></tr>").join("")
+          : '<tr><td colspan="6" style="color:var(--faint)">The queue is empty.</td></tr>') +
+        "</tbody></table></div></div>";
+  };
+
+  WIRE.queue = function () {
+    const refresh = async () => {
+      if (!WS.hasApi()) return;
+      try { ws.queue = await WS.api("GET", "/v1/jobs"); go("queue"); }
+      catch (e) { toast("Could not load the queue: " + e.message); }
+    };
+    if (!ws.queue && WS.hasApi()) refresh();
+    $$("[data-act='q-refresh']").forEach((b) => (b.onclick = refresh));
+    $$("[data-revive]").forEach((b) => (b.onclick = async () => {
+      try { await WS.api("POST", "/v1/jobs/" + b.dataset.revive + "/revive"); toast("Re-queued"); refresh(); }
+      catch (e) { toast("Could not retry: " + e.message); }
+    }));
+  };
+
+  /* Personal pages: the review queue for {{asset_link}}. Nothing here sends;
+   * approving only makes a page viewable and lets the merge field resolve. */
+  VIEWS.pages = function () {
+    if (!WS.hasApi()) return backendOnly("Personal pages", "One reviewed page per prospect, linked from the email as {{asset_link}}.");
+    const p = ws.pages;
+    if (!p) return '<div class="page-head"><div><h2>Personal pages</h2></div></div>' +
+      '<div class="card pad"><div class="loading"><div class="spin"></div>Loading pages</div></div>';
+    const rows = p.data || [];
+    const drafts = rows.filter((a) => a.status === "draft");
+    const live = rows.filter((a) => a.status === "approved");
+    const card = (a) => '<div class="card" style="margin-bottom:14px"><div class="card-h">' +
+      '<span class="pill ' + ({ draft: "warn", approved: "good", revoked: "muted" }[a.status]) + '">' + esc(a.status.toUpperCase()) + "</span>" +
+      '<h3 style="margin-left:8px">' + esc(a.headline) + "</h3><span class=\"grow\"></span>" +
+      '<span style="font-size:var(--t-micro);color:var(--faint)">' + esc(a.contact_name || "") + " · " + esc(a.contact_email || "") +
+      " · " + esc(a.brand_id || "") + "</span></div>" +
+      '<div class="card-b">' +
+        (a.ai_assisted ? '<div class="sub" style="margin-bottom:8px;color:var(--gold)">Drafted from AI research. ' +
+          "Check every claim against what you actually know about this account.</div>" : "") +
+        (a.status === "draft"
+          ? '<input class="input" data-f="headline" data-id="' + esc(a.id) + '" value="' + esc(a.headline) + '" style="width:100%;margin-bottom:8px">' +
+            '<textarea class="ta" data-f="brief" data-id="' + esc(a.id) + '" data-keep style="min-height:160px">' + esc(a.brief) + "</textarea>" +
+            '<input class="input" data-f="video_url" data-id="' + esc(a.id) + '" value="' + esc(a.video_url || "") +
+              '" placeholder="https://' + esc((p.video_hosts || [])[0] || "your-domain") + '/segment-video.mp4" style="width:100%;margin-top:8px">' +
+            '<input class="input" data-f="calendar_url" data-id="' + esc(a.id) + '" value="' + esc(a.calendar_url || "") +
+              '" placeholder="https://booking link (optional)" style="width:100%;margin-top:8px">'
+          : '<div style="white-space:pre-wrap;font-size:13px;color:var(--muted);line-height:1.6">' + esc(a.brief) + "</div>" +
+            (a.video_url ? '<div class="sub" style="margin-top:8px">Video: ' + esc(a.video_url) + "</div>" : "")) +
+        '<div class="rowflex" style="margin-top:12px">' +
+          (a.status === "draft"
+            ? '<button class="btn ghost sm" data-pg-save="' + esc(a.id) + '">Save draft</button>' +
+              '<button class="btn sm" data-pg-approve="' + esc(a.id) + '">' + ico("check") + "I have read this. Approve</button>"
+            : a.status === "approved"
+              ? '<span class="sub">Approved by ' + esc(a.approved_by || "?") + " · " + esc(a.approved_at ? timeStr(a.approved_at) : "") +
+                " · page loads (upper bound, includes link scanners): " + num(a.page_loads_upper_bound) + "</span>"
+              : '<span class="sub">Revoked: ' + esc(a.revoke_reason || "") + "</span>") +
+          '<span class="grow"></span>' +
+          (a.status !== "revoked" ? '<button class="btn ghost sm" data-pg-revoke="' + esc(a.id) + '">' + ico("trash") + "Withdraw</button>" : "") +
+        "</div></div></div>";
+    return '<div class="page-head"><div><h2>Personal pages</h2>' +
+      "<p>One page per prospect, reached from a single link in a plain-text email. A page is shown " +
+      "only after a named person approves it and only while the contact could still be emailed. A " +
+      "template that uses {{asset_link}} will not send to anyone without an approved page.</p></div>" +
+      '<div class="head-actions"><button class="btn ghost" data-act="pg-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
+      '<div class="card pad" style="margin-bottom:18px"><span class="label">Draft a page for a contact</span>' +
+        '<div class="rowflex" style="margin-top:10px">' +
+          '<input class="input" id="pg-contact" placeholder="contact id (ct_...)" style="flex:1">' +
+          '<input class="input" id="pg-brand" value="' + esc(ws.activeBrand && ws.activeBrand !== "all" ? ws.activeBrand : "") + '" placeholder="brand id" style="width:160px">' +
+          '<button class="btn" data-act="pg-draft">' + ico("agent") + "Draft from research</button>" +
+        '</div><div class="sub" style="margin-top:8px">Uses the account\'s remembered research. ' +
+        "Only contacts with a live consent basis for that brand can have a page.</div></div>" +
+      '<div class="stats">' + tile("Awaiting review", num(drafts.length), "drafts", true) +
+        tile("Live", num(live.length), "approved pages") + "</div>" +
+      (rows.length ? rows.map(card).join("") : '<div class="card pad" style="color:var(--faint)">No pages yet.</div>');
+  };
+
+  WIRE.pages = function () {
+    const refresh = async () => {
+      if (!WS.hasApi()) return;
+      try { ws.pages = await WS.api("GET", "/v1/assets"); go("pages"); }
+      catch (e) { toast("Could not load pages: " + e.message); }
+    };
+    if (!ws.pages && WS.hasApi()) refresh();
+    const fieldsFor = (aid) => {
+      const f = {};
+      $$("[data-id='" + aid + "'][data-f]").forEach((el) => (f[el.dataset.f] = el.value));
+      return f;
+    };
+    const why = (e) => (e.body && (e.body.errors || [e.body.reason || e.body.error]).join("; ")) || e.message;
+    $$("[data-act='pg-refresh']").forEach((b) => (b.onclick = refresh));
+    $$("[data-act='pg-draft']").forEach((b) => (b.onclick = async () => {
+      const contact_id = (($("#pg-contact") || {}).value || "").trim();
+      const brand_id = (($("#pg-brand") || {}).value || "").trim();
+      if (!contact_id || !brand_id) return toast("Enter a contact id and a brand id");
+      try { await WS.api("POST", "/v1/assets", { contact_id, brand_id }); toast("Draft created. Review it below."); refresh(); }
+      catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-save]").forEach((b) => (b.onclick = async () => {
+      try { await WS.api("POST", "/v1/assets/" + b.dataset.pgSave, fieldsFor(b.dataset.pgSave)); toast("Saved"); refresh(); }
+      catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-approve]").forEach((b) => (b.onclick = async () => {
+      const reviewer = window.prompt("Your name, recorded as the reviewer of this page:");
+      if (!reviewer) return;
+      try {
+        // Save first, so what is approved is exactly what is on screen.
+        await WS.api("POST", "/v1/assets/" + b.dataset.pgApprove, fieldsFor(b.dataset.pgApprove));
+        await WS.api("POST", "/v1/assets/" + b.dataset.pgApprove + "/approve", { reviewer });
+        toast("Approved"); refresh();
+      } catch (e) { toast("Refused: " + why(e)); }
+    }));
+    $$("[data-pg-revoke]").forEach((b) => (b.onclick = async () => {
+      const reason = window.prompt("Why is this page being withdrawn?", "withdrawn by operator");
+      if (reason === null) return;
+      try { await WS.api("POST", "/v1/assets/" + b.dataset.pgRevoke + "/revoke", { reason }); toast("Withdrawn"); refresh(); }
+      catch (e) { toast("Could not withdraw: " + e.message); }
     }));
   };
 
@@ -720,104 +1189,147 @@
         (r.rejectedRows || []).slice(0, 50).map((x) =>
           '<tr><td data-l="LINE" class="num">' + x.line + '</td><td data-l="EMAIL">' + esc(x.email || "") +
           '</td><td data-l="REASON">' + esc(x.reason) + '</td><td data-l="DETAIL">' +
-          '<span style="font-size:11px;color:var(--faint)">' + esc(String(x.detail || "").slice(0, 160)) +
+          '<span style="font-size:var(--t-micro);color:var(--faint)">' + esc(String(x.detail || "").slice(0, 160)) +
           "</span></td></tr>").join("") + "</tbody></table></div>" +
-        (r.rejectedTruncated ? '<div style="font-size:11px;color:var(--faint);margin-top:6px">' +
+        (r.rejectedTruncated ? '<div style="font-size:var(--t-micro);color:var(--faint);margin-top:6px">' +
           "First 500 shown.</div>" : "") : "");
   }
 
   // ---------------------------------------------------------- OVERVIEW
+  /* Overview answers "what needs me today?" before anything else: replies
+   * waiting, leads that warmed up, and what is blocking sending, each one a
+   * row you can act on. The figures follow as one ruled ledger line, and the
+   * agent feed is labelled for what it is. */
   VIEWS.overview = function () {
     const a = E.analytics({ campaigns: camps() });
-    const hot = convos().filter((c) => c.hot).slice(0, 5);
+    const hotAll = convos().filter((c) => c.hot);
+    const hot = hotAll.slice(0, 5);
+    const needReply = convos().filter((c) => c.status === "Need Reply");
+    const hotWaiting = needReply.filter((c) => c.hot).length;
     const upcoming = meets().filter((m) => m.at > Date.now()).sort((x, y) => x.at - y.at).slice(0, 4);
-    const companiesFound = camps().reduce((s, c) => s + new Set(c.leadIds.map((id) => (E.personById(id) || {}).companyId)).size, 0);
+    const s = systemState();
+    const g = ws.golive;
 
-    const rollup = isRollup() ? '<div class="card" style="margin-bottom:16px">' +
-      '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
-      '<span style="font-size:12px;color:var(--faint)">DRDverse is the roll-up, not a pipeline</span></div>' +
-      '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
-      '<th>Brand</th><th>Outbound fit</th><th class="right">ICPs</th><th class="right">Campaigns</th>' +
-      '<th class="right">Sent</th><th class="right">Replies</th><th class="right">Hot</th><th class="right">Meetings</th>' +
-      "</tr></thead><tbody>" +
-      brandList().filter((b) => b.role !== "portfolio").map((b) => {
+    // ---- what needs you
+    const todo = [];
+    if (needReply.length) todo.push({ n: needReply.length, go: "inbox", tone: hotWaiting ? "hot" : "",
+      t: needReply.length === 1 ? "reply is waiting on you" : "replies are waiting on you",
+      d: hotWaiting ? hotWaiting + " of them from hot leads. Drafts are ready to review." : "Each has a draft ready to review." });
+    if (s.backend && g && g.blockingFailed) todo.push({ n: g.blockingFailed, go: "golive", tone: "risk",
+      t: g.blockingFailed === 1 ? "check is blocking sending" : "checks are blocking sending",
+      d: "Nothing can be delivered until every blocking check passes and sending is armed." });
+    if (s.demo) todo.push({ n: num(s.demo), go: "golive", tone: "risk", t: "generated contacts to purge",
+      d: "They can never be emailed, but every count on this page includes them." });
+    if (hotAll.length) todo.push({ n: hotAll.length, go: "hot", tone: "",
+      t: hotAll.length === 1 ? "hot lead to follow up" : "hot leads to follow up",
+      d: "Ranked by how sure the classifier is, each with its next step." });
+    if (upcoming.length) todo.push({ n: upcoming.length, go: "meetings", tone: "",
+      t: upcoming.length === 1 ? "meeting coming up" : "meetings coming up",
+      d: "Next: " + esc((E.companyById(upcoming[0].companyId) || {}).name || "") + ", " + timeStr(upcoming[0].at) + "." });
+    const todoHtml = '<section class="todo" aria-labelledby="todo-h"><h3 id="todo-h" class="todo-h">What needs you</h3>' +
+      (todo.length ? '<ol class="todo-list">' + todo.map((x) =>
+        '<li><button class="todo-row' + (x.tone ? " " + x.tone : "") + '" data-nav2="' + x.go + '">' +
+          '<span class="todo-n num">' + x.n + "</span>" +
+          '<span class="todo-t"><b>' + esc(x.t) + "</b><span>" + x.d + "</span></span>" +
+          '<span class="todo-go" aria-hidden="true"></span></button></li>').join("") + "</ol>"
+        : '<p class="todo-clear">Nothing is waiting on you. New replies and blocking checks will appear here.</p>') +
+      "</section>";
+
+    // ---- roll-up: columns that are zero for every brand say nothing, so they go
+    let rollup = "";
+    if (isRollup()) {
+      const rows = brandList().filter((b) => b.role !== "portfolio").map((b) => {
         const cs = ws.campaigns.filter((c) => c.brandId === b.id);
         const cv = ws.conversations.filter((c) => c.brandId === b.id);
-        const mt = ws.meetings.filter((m) => m.brandId === b.id);
-        return '<tr data-gobrand="' + b.id + '">' +
+        return { b, v: { icps: (b.icps || []).length, camps: cs.length, sent: cs.reduce((t, c) => t + c.sent, 0),
+          replies: cv.length, hot: cv.filter((c) => c.hot).length, meets: ws.meetings.filter((m) => m.brandId === b.id).length } };
+      });
+      const COLS = [["icps", "ICPs"], ["camps", "Campaigns"], ["sent", "Sent"], ["replies", "Replies"], ["hot", "Hot"], ["meets", "Meetings"]]
+        .filter(([k]) => rows.some((r) => r.v[k]));
+      rollup = '<div class="card" style="margin-bottom:24px">' +
+        '<div class="card-h"><h3>Across every brand</h3><span class="grow"></span>' +
+        '<span style="font-size:var(--t-fine);color:var(--faint)">The portfolio roll-up; pick a brand to work its pipeline</span></div>' +
+        '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr>' +
+        "<th>Brand</th><th>Outbound fit</th>" + COLS.map(([, h]) => '<th class="right">' + h + "</th>").join("") +
+        "</tr></thead><tbody>" +
+        rows.map(({ b, v }) => '<tr data-gobrand="' + b.id + '">' +
           '<td><div class="prime">' + esc(b.name) + '</div><div class="sub">' + esc(b.tagline) + "</div></td>" +
           '<td><span class="pill ' + (b.fit === "Strong" ? "good" : b.fit === "Partial" ? "warn" : "muted") + '">' + esc(b.fit) + "</span></td>" +
-          '<td class="right num">' + (b.icps || []).length + "</td>" +
-          '<td class="right num">' + cs.length + "</td>" +
-          '<td class="right num">' + num(cs.reduce((a, c) => a + c.sent, 0)) + "</td>" +
-          '<td class="right num">' + num(cv.length) + "</td>" +
-          '<td class="right num">' + num(cv.filter((c) => c.hot).length) + "</td>" +
-          '<td class="right num">' + num(mt.length) + "</td></tr>";
-      }).join("") + "</tbody></table></div></div>" : "";
+          COLS.map(([k]) => '<td class="right num">' + num(v[k]) + "</td>").join("") + "</tr>").join("") +
+        "</tbody></table></div></div>";
+    }
 
+    const feedSample = !!ws.backend || !WS.hasApi();
     return '<div class="page-head"><div>' +
-      "<h2>" + (isRollup() ? "Every brand, at a glance" : esc(brand().name) + " \u00b7 at a glance") + "</h2>" +
-      "<p>What the agent did, who replied, who is hot, and what it is learning.</p>" +
+      "<h2>" + (isRollup() ? "Across the portfolio" : esc(brand().name)) + "</h2>" +
+      "<p>" + (todo.length ? "Start at the top: replies first, then whatever is keeping mail from going out."
+        : "A quiet day. Figures, the agent log and upcoming meetings are below.") + "</p>" +
       '</div><div class="head-actions">' +
-      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + 'Run agent cycle</button>' +
-      '<button class="btn" data-nav2="campaigns">View campaigns</button></div></div>' +
+      '<button class="btn ghost" data-act="tour">' + ico("guide") + "Take the tour</button>" +
+      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>" +
+      (needReply.length ? '<button class="btn" data-nav2="inbox">' + ico("inbox") + "Open inbox</button>"
+        : '<button class="btn" data-nav2="campaigns">View campaigns</button>') + "</div></div>" +
 
+      todoHtml +
       rollup +
       '<div class="stats">' +
-      tile("Companies found", num(companiesFound), "across active ICPs") +
-      tile("People contacted", num(a.sent), "personalized sends") +
-      tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
-      tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
-      tile("Meetings booked", num(meets().length), "confirmed + completed") +
-      tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " / meeting" : "—") +
+      tile("Sent", num(a.sent), a.sent ? "personalised, through the gate" : "nothing has been sent yet") +
+      tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", a.replies ? "includes sample threads" : "none yet")) +
+      tile("Hot leads", num(hotAll.length), "meaningful interest", true) +
+      tile("Meetings", num(meets().length), "confirmed + completed") +
+      tile("Spend", money(a.spend), a.costPerMeeting ? money(a.costPerMeeting) + " per meeting" : "no meetings to divide by") +
       "</div>" +
 
       '<div class="split">' +
         '<div class="stack">' +
-          '<div class="card"><div class="card-h"><h3>What the agent is doing</h3>' +
-            '<span class="grow"></span><span class="pill ' + (ws.autopilot ? "good" : "muted") + '">Autopilot ' + (ws.autopilot ? "ON" : "OFF") + "</span></div>" +
-            '<div class="card-b"><div class="feed">' +
-              ws.activity.slice(0, 7).map((f) =>
-                '<div class="it"><div class="st">' + esc(f.state) + "</div>" +
-                '<div><div class="tx">' + esc(f.text) + '</div><div class="tm">' + ago(f.at) + "</div></div></div>").join("") +
-            "</div></div></div>" +
-
-          '<div class="card"><div class="card-h"><h3>Campaign performance</h3></div><div class="card-b"><div class="bars">' +
+          '<div class="card"><div class="card-h"><h3>Agent log</h3><span class="grow"></span>' +
+            (feedSample ? '<span class="pill muted" title="Generated by the sample workspace. It is not a record of real sends.">SAMPLE</span>' : "") +
+            "</div>" +
+            '<div class="card-b">' +
+              (feedSample ? '<p class="feed-note">Generated by the sample workspace to show how the agent reports its work. It is not a record of anything sent.</p>' : "") +
+              '<div class="feed">' + feedRows(7) + "</div></div></div>" +
+          (a.byCampaign.some((c) => c.sent) ?
+          '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
             a.byCampaign.filter((c) => c.sent).map((c) => {
-              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate).concat([1]));
-              return '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent</div>" +
+              const max = Math.max.apply(null, a.byCampaign.map((x) => x.replyRate || 0).concat([1]));
+              return '<div class="b"><div><div class="lbl">' + esc(c.name) + ' · <span class="num">' + num(c.sent) + "</span> sent</div>" +
                 '<div class="track"><i style="width:' + Math.round((c.replyRate / max) * 100) + '%"></i></div></div>' +
-                '<div class="val">' + c.replyRate + "%</div></div>";
+                '<div class="val num">' + c.replyRate + "%</div></div>";
             }).join("") +
-          "</div></div></div>" +
+          "</div></div></div>" : "") +
         "</div>" +
 
         '<div class="stack">' +
-          '<div class="card"><div class="card-h"><h3>What it is learning</h3></div><div class="card-b stack">' +
-            a.insights.map((i) => '<div style="font-size:12.5px;color:var(--muted);display:flex;gap:9px"><span class="tick"></span><span>' + esc(i) + "</span></div>").join("") +
-          "</div></div>" +
-
           '<div class="card"><div class="card-h"><h3>Hot leads</h3><span class="grow"></span>' +
-            '<button class="btn ghost sm" data-nav2="hot">All</button></div><div class="card-b stack">' +
+            '<button class="btn ghost sm" data-nav2="hot">All ' + (hotAll.length ? '<span class="num">' + hotAll.length + "</span>" : "") + "</button></div>" +
+            '<div class="card-b"><ul class="plainlist">' +
             (hot.length ? hot.map((c) => {
               const p = E.personById(c.personId), co = E.companyById(c.companyId);
-              return '<div class="rowflex" style="justify-content:space-between;gap:8px">' +
-                "<div><div style=\"font-size:13px;font-weight:600\">" + esc(p.name) + "</div>" +
-                '<div style="font-size:11.5px;color:var(--faint)">' + esc(co.name) + "</div></div>" +
-                '<span class="pill good">' + esc(c.intent) + "</span></div>";
-            }).join("") : '<div style="color:var(--faint);font-size:12.5px">No hot leads yet.</div>') +
-          "</div></div>" +
+              return '<li><div><div class="pl-name">' + esc(p.name) + '</div><div class="pl-sub">' + esc(co.name) + "</div></div>" +
+                '<span class="pill good">' + esc(c.intent) + "</span></li>";
+            }).join("") : '<li class="pl-empty">No hot leads yet. They appear when a reply reads as interested, asks about price or asks to meet.</li>') +
+          "</ul></div></div>" +
 
-          '<div class="card"><div class="card-h"><h3>Upcoming meetings</h3></div><div class="card-b stack">' +
+          '<div class="card"><div class="card-h"><h3>Upcoming meetings</h3></div><div class="card-b"><ul class="plainlist">' +
             (upcoming.length ? upcoming.map((m) => {
               const co = E.companyById(m.companyId), p = E.personById(m.personId);
-              return '<div><div style="font-size:12.5px;font-weight:600">' + esc(co.name) + "</div>" +
-                '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.name) + " · " + timeStr(m.at) + "</div></div>";
-            }).join("") : '<div style="color:var(--faint);font-size:12.5px">Nothing scheduled.</div>') +
-          "</div></div>" +
+              return '<li><div><div class="pl-name">' + esc(co.name) + '</div><div class="pl-sub">' + esc(p.name) + "</div></div>" +
+                '<span class="pl-when num">' + timeStr(m.at) + "</span></li>";
+            }).join("") : '<li class="pl-empty">Nothing scheduled. Booking from a reply puts the meeting here.</li>') +
+          "</ul></div></div>" +
         "</div>" +
       "</div>";
   };
+  /* The agent log, newest first: when, what kind of step, what happened. */
+  function feedRows(n) {
+    return ws.activity.slice(0, n).map((f) =>
+      '<div class="it"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
+      '<div class="tx">' + esc(f.text) + "</div></div>").join("");
+  }
+  /* A figure with nothing to divide by reads as such, never as 0. */
+  const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
+  const moneyOr = (v, none) => (v == null ? none : money(v));
+  function emptyBars(text) { return '<div class="bars-empty">' + esc(text) + "</div>"; }
   function tile(k, v, d, accent) {
     return '<div class="stat' + (accent ? " accent" : "") + '"><div class="k">' + esc(k) + '</div><div class="v">' + esc(v) + '</div><div class="d">' + esc(d) + "</div></div>";
   }
@@ -829,6 +1341,7 @@
       save(); renderBrandSwitch(); toast("Switched to " + brand().name); go("overview");
     }));
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
+    const tb = $("[data-act='tour']"); if (tb) tb.onclick = startTour;
   };
 
   // Simulate one autonomous agent cycle: find → research → write → send.
@@ -843,12 +1356,12 @@
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
-    toast("Agent cycle started");
+    localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
         state.agentBusy = false;
         audit("agent.cycle", "Completed one autonomous cycle");
-        toast("Agent cycle complete");
+        localOnlyToast("Simulated agent cycle finished. Nothing was sent");
         if (state.view === "overview" || state.view === "agent") go(state.view);
         return;
       }
@@ -891,7 +1404,7 @@
           '<span class="label">Who purchases, and how we reach them</span>' +
           b.buyerTypes.map((t) =>
             '<div class="row2"><div class="who">' + esc(t.who) +
-            (t.product ? '<div style="font-size:11px;color:var(--faint);font-weight:500">' + esc(t.product) + "</div>" : "") +
+            (t.product ? '<div style="font-size:var(--t-micro);color:var(--faint);font-weight:500">' + esc(t.product) + "</div>" : "") +
             '</div><div class="how">' + esc(t.buys) + '<div style="color:var(--faint);margin-top:3px">' + esc(t.reach) + "</div></div>" +
             '<span class="pill ' + (t.motion === "outbound" ? "gold" : "muted") + '">' + esc(t.motion) + "</span></div>").join("") +
           "</div>" : "") +
@@ -921,8 +1434,7 @@
         "</div></div>" +
 
         '<div class="card"><div class="card-h"><h3>Agent state</h3></div><div class="card-b">' +
-          '<div class="feed">' + ws.activity.slice(0, 9).map((f) =>
-            '<div class="it"><div class="st">' + esc(f.state) + '</div><div><div class="tx">' + esc(f.text) + '</div><div class="tm">' + ago(f.at) + "</div></div></div>").join("") +
+          '<div class="feed">' + feedRows(9) +
           "</div></div></div>" +
       "</div>" +
 
@@ -955,7 +1467,7 @@
     const r = $("[data-act='run-agent']"); if (r) r.onclick = runAgentCycle;
     const ra = $("[data-act='reanalyze']"); if (ra) ra.onclick = () => {
       ws.activity.unshift({ state: "ANALYZING", text: "Re-analyzed " + brand().profile.website + " and refreshed the business profile.", at: Date.now() });
-      save(); toast("Website re-analyzed"); go("agent");
+      save(); localOnlyToast("Website re-analyzed"); go("agent");
     };
     const ia = $("#icpadd"), idesc = $("#icpdesc");
     if (ia) {
@@ -982,7 +1494,7 @@
         };
         b2.icps.push(icp);
         save(); audit("icp.created", b2.name + ": " + icp.name);
-        toast("ICP added to " + b2.name);
+        localOnlyToast("ICP added to " + b2.name);
         go("agent");
       };
       ia.onclick = addIcp;
@@ -992,7 +1504,7 @@
     $$("[data-icp]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icp);
       i.approved = !i.approved; save(); wt(function () { return WS.push.icp(i.id, i.approved); }); audit("icp." + (i.approved ? "approved" : "rejected"), i.name);
-      toast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
+      localOnlyToast(i.name + (i.approved ? " approved" : " rejected")); go("agent");
     }));
     $$("[data-icpsearch]").forEach((b) => (b.onclick = () => {
       const i = bIcps().find((x) => x.id === b.dataset.icpsearch);
@@ -1106,7 +1618,7 @@
       if (!target.leadIds.includes(p.id)) { target.leadIds.push(p.id); added++; }
     }));
     save(); audit("campaign.leads_added", added + " leads → " + target.name);
-    toast("Added " + added + " leads to " + target.name);
+    localOnlyToast("Added " + added + " leads to " + target.name);
   }
 
   // ------------------------------------------------------------ PEOPLE
@@ -1224,25 +1736,33 @@
     $("[data-act='new-camp']").onclick = () => {
       const approved = bIcps().filter((i) => i.approved);
       const icp = approved[0] || bIcps()[0];
+      // On an empty live database there is no ICP, and this threw (UI audit).
+      // Live campaigns are created on the server, not here.
+      if (!icp || ws.backend) {
+        toast(ws.backend
+          ? "Not saved to the server: live campaigns are created on the server (npm run load:drdsports, " +
+            "or POST /v1/campaigns), then contacts are enrolled. This screen cannot create one yet."
+          : "Add an ICP first");
+        return;
+      }
       const c = { id: "cmp_" + (ws.campaigns.length + 1) + "_" + Date.now().toString(36), brandId: ws.activeBrand,
         name: icp.name + " — new campaign", icpId: icp.id, goal: "Book a short call", tone: "consultative",
         status: "Draft", autopilot: false, budget: 300, spend: 0, leadIds: [], sent: 0, replies: 0, positive: 0, hot: 0, meetings: 0,
         createdAt: Date.now(), sequence: [{ step: 1, day: 0, label: "Personalized opener" }, { step: 2, day: 3, label: "Follow-up" }, { step: 3, day: 8, label: "Close the loop" }] };
       ws.campaigns.push(c); save(); audit("campaign.created", c.name);
-      toast("Campaign created"); go("campaigns"); openCampaign(c.id);
+      localOnlyToast("Campaign created"); go("campaigns"); openCampaign(c.id);
     };
   };
 
   // ------------------------------------------------------------- INBOX
   VIEWS.inbox = function () {
-    const filters = ["Need Reply", "Replied", "All"];
     const list = inboxList();
     if (!state.inbox.active && list.length) state.inbox.active = list[0].id;
     const act = ws.conversations.find((c) => c.id === state.inbox.active) || list[0];
     return '<div class="page-head"><div><h2>Inbox</h2>' +
       "<p>Every reply is classified by intent, given a recommended action, and routed. Compliance intents suppress automatically.</p></div>" +
-      '<div class="head-actions">' + filters.map((f) =>
-        '<button class="btn ' + (state.inbox.filter === f ? "" : "ghost") + ' sm" data-fil="' + f + '">' + f + "</button>").join("") + "</div></div>" +
+      '<div class="head-actions" id="inbox-tabs"></div></div>' +
+      '<div class="inbox-filters" id="inbox-intents"></div>' +
       '<div class="inbox"><div class="thread-list">' +
         (list.length ? list.map((c) => {
           const p = E.personById(c.personId), co = E.companyById(c.companyId);
@@ -1263,22 +1783,29 @@
     return c.preview || "";
   }
 
-  function inboxList() {
+  function inboxByStatus(filter) {
     let l = convos().slice().sort((a, b) => b.at - a.at);
-    if (state.inbox.filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
-    if (state.inbox.filter === "Replied") l = l.filter((c) => c.status === "Replied");
+    if (filter === "Need Reply") l = l.filter((c) => c.status === "Need Reply");
+    if (filter === "Replied") l = l.filter((c) => c.status === "Replied");
     return l;
   }
+  function inboxList() {
+    const l = inboxByStatus(state.inbox.filter), want = state.inbox.intents || [];
+    return want.length ? l.filter((c) => want.indexOf(c.intent) > -1) : l;
+  }
   function threadView(c) {
-    if (c.messages === null) return '<div class="loading"><div class="spin"></div>Loading conversation\u2026</div>';
+    // The shape of a thread is known before it lands, so show that shape.
+    if (c.messages === null) return '<div class="thread-sk" role="status" aria-label="Loading conversation">' +
+      '<div class="sk title"></div><div class="sk line short"></div><div class="sk block"></div>' +
+      '<div class="sk block"></div><div class="sk block tall"></div></div>';
     const p = E.personById(c.personId), co = E.companyById(c.companyId);
     const m = c.intentMeta;
     const camp = ws.campaigns.find((x) => x.id === c.campaignId);
     const booked = ws.meetings.find((x) => x.personId === c.personId);
     return '<div class="rowflex" style="justify-content:space-between;margin-bottom:14px">' +
-      "<div><div style=\"font-size:16px;font-weight:700\">" + esc(p.name) + "</div>" +
+      '<div><div class="thread-name">' + esc(p.name) + "</div>" +
       '<div style="font-size:12.5px;color:var(--muted)">' + esc(p.title) + " · " + esc(co.name) + "</div>" +
-      '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.email) + (camp ? " · " + esc(camp.name) : "") + "</div></div>" +
+      '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.email) + (camp ? " · " + esc(camp.name) : "") + "</div></div>" +
       '<button class="btn ghost sm" data-open-co="' + co.id + '">View account</button></div>' +
 
       '<div class="card pad" style="margin-bottom:14px">' +
@@ -1296,18 +1823,28 @@
         '<span class="who2">' + (msg.dir === "in" ? esc(p.name) : "You (AI-generated)") + "</span>" +
         '<span class="when">' + timeStr(msg.at) + "</span></div><pre>" + esc(msg.text) + "</pre></div>").join("") +
 
-      '<div class="card pad" style="margin-top:6px">' +
-        '<div class="label" style="margin-bottom:8px">AI reply draft</div>' +
+      // The draft says what will happen before the click, not in a toast after
+      // it: who it is to, who it is from, whether autopilot may send it, and
+      // that the button saves to the thread rather than emailing anyone.
+      '<div class="card pad draft" style="margin-top:6px">' +
+        '<div class="draft-status ' + (m.autoReplySafe ? "safe" : "held") + '">' +
+          (m.autoReplySafe
+            ? '<span class="pill good">AUTOPILOT MAY SEND</span><span>Safe to go without review.</span>'
+            : '<span class="pill warn">HELD FOR REVIEW</span><span>Autopilot will not send this one. A person decides.</span>') +
+        "</div>" +
+        '<dl class="envelope"><div><dt>To</dt><dd>' + esc(p.name) + ' <span class="num">&lt;' + esc(p.email) + "&gt;</span></dd></div>" +
+          "<div><dt>From</dt><dd>" + esc(D.operator.name) + " · " + esc(brandOf(c.brandId || ws.activeBrand).name) + "</dd></div></dl>" +
+        '<label class="label" for="replybox" style="display:block;margin-bottom:6px">Draft reply</label>' +
         '<textarea class="ta" id="replybox">' + esc(draftReply(c, p, co)) + "</textarea>" +
         '<div class="rowflex" style="margin-top:10px">' +
-          '<button class="btn" data-send="' + c.id + '">Send reply</button>' +
+          '<button class="btn" data-send="' + c.id + '">' + (ws.backend ? "Save reply to thread" : "Add reply (demo)") + "</button>" +
           '<button class="btn ghost" data-book="' + c.id + '">' + ico("meetings") + 'Book meeting</button>' +
-          '<button class="btn ghost" data-regen="' + c.id + '">' + ico("agent") + 'Regenerate</button>' +
+          '<button class="btn ghost" data-regen="' + c.id + '">' + ico("refresh") + 'Regenerate</button>' +
           '<span class="grow"></span>' +
-          '<button class="btn danger sm" data-supp="' + c.id + '">Suppress</button>' +
+          '<button class="btn danger sm" data-supp="' + c.id + '" aria-describedby="supp-note">Suppress</button>' +
         "</div>" +
-        (m.autoReplySafe ? '<div style="font-size:11.5px;color:var(--good);margin-top:9px">' + ico("check", 13) + ' Safe for autopilot to send without review.</div>'
-          : '<div style="font-size:11.5px;color:var(--warn);margin-top:9px">Held for human review — autopilot will not send this one.</div>') +
+        '<p class="draft-foot">' + (ws.backend ? "Saving records the reply on this thread. Nothing is emailed from here: send it from the mailbox." : "Demo mode: nothing is saved to a server or emailed.") +
+          ' <span id="supp-note">Suppress stops all mail to ' + esc(p.email) + " on every brand, permanently.</span></p>" +
       "</div>";
   }
   function draftReply(c, p, co) {
@@ -1327,7 +1864,26 @@
     }
   }
   WIRE.inbox = function () {
-    $$("[data-fil]").forEach((b) => (b.onclick = () => { state.inbox.filter = b.dataset.fil; state.inbox.active = null; go("inbox"); }));
+    // Status tabs (FluidTabs) and the intent filter (FilterDisclosure), components.js.
+    if (window.DRDUI && $("#inbox-tabs")) {
+      window.DRDUI.fluidTabs($("#inbox-tabs"), {
+        key: "inbox-status", label: "Conversations", active: state.inbox.filter,
+        tabs: ["Need Reply", "Replied", "All"].map((f) => ({ id: f, label: f, count: inboxByStatus(f).length })),
+        onChange: (id) => { state.inbox.filter = id; state.inbox.active = null; go("inbox"); },
+      });
+      const base = inboxByStatus(state.inbox.filter);
+      window.DRDUI.filterDisclosure($("#inbox-intents"), {
+        key: "inbox-intents", label: "Filter by intent", selected: state.inbox.intents,
+        // The classifier's intents, plus any label on a conversation that is not
+        // one of them ("Neutral" for replies it could not place), so every
+        // conversation can be reached by a chip.
+        items: E.INTENTS.map((i) => ({ id: i.key, label: i.key, tone: i.color }))
+          .concat([...new Set(base.map((c) => c.intent))].filter((k) => k && !E.INTENTS.some((i) => i.key === k))
+            .map((k) => ({ id: k, label: k, tone: "muted" })))
+          .map((it) => Object.assign(it, { count: base.filter((c) => c.intent === it.id).length })),
+        onChange: (ids) => { state.inbox.intents = ids; state.inbox.active = null; go("inbox"); },
+      });
+    }
     $$("[data-th]").forEach(function (d) {
       d.onclick = async function () {
         state.inbox.active = d.dataset.th;
@@ -1338,7 +1894,7 @@
             const full = await WS.push.conversation(conv.id);
             conv.messages = full.data.messages.map(function (m) { return { dir: m.direction, text: m.body, at: m.at }; });
             conv.intentMeta = Object.assign({}, conv.intentMeta, full.data.intent_meta || {});
-          } catch (e) { conv.messages = []; toast("Could not load conversation"); }
+          } catch (e) { conv.messages = []; toast("Could not load this conversation" + (e.message ? " (" + e.message + ")" : "") + ". Select it again to retry."); }
           if (state.view === "inbox" && state.inbox.active === conv.id) go("inbox");
         }
       };
@@ -1351,14 +1907,16 @@
       if (ws.backend) {
         try { await WS.push.reply(c.id, text); }
         catch (e) {
-          toast(e.status === 409 ? "Blocked: this contact is suppressed" : "Server rejected the reply");
+          toast(e.status === 409 ? "Not saved: this contact is suppressed, so no reply can go to them."
+            : "Not saved: the server refused the reply" + (e.message ? " (" + e.message + ")" : "") + ". Your draft is still in the box; try again.");
           return;
         }
       }
       if (!c.messages) c.messages = [];
       c.messages.push({ dir: "out", text: text, at: Date.now() });
       c.status = "Replied"; save(); audit("inbox.reply", c.id);
-      toast("Reply sent"); go("inbox");
+      toast(ws.backend ? "Reply saved to the thread. Nothing was emailed: send it from the mailbox."
+        : "Reply added (demo)"); go("inbox");
     };
     const bk = $("[data-book]");
     if (bk) bk.onclick = async () => {
@@ -1368,17 +1926,17 @@
       let mid = "mtg_" + Date.now().toString(36);
       if (ws.backend) {
         try { const r = await WS.push.bookMeeting(c.personId, c.campaignId); mid = r.data.id; }
-        catch (e) { toast(e.status === 409 ? "Meeting already booked" : "Server rejected the booking"); return; }
+        catch (e) { toast(e.status === 409 ? "Meeting already booked" : "Not booked: the server refused it" + (e.message ? " (" + e.message + ")" : "") + ". Try again."); return; }
       }
       ws.meetings.push({ id: mid, brandId: c.brandId || ws.activeBrand, personId: c.personId, companyId: c.companyId,
         campaignId: c.campaignId, at: Date.now() + 5 * 86400000, duration: 30, status: "Confirmed",
         title: co.name + " — AI readiness intro" });
       const camp = ws.campaigns.find((x) => x.id === c.campaignId); if (camp) camp.meetings++;
       c.status = "Replied"; save(); audit("meeting.booked", co.name);
-      toast("Meeting booked"); go("inbox");
+      toast(ws.backend ? "Meeting noted. No calendar invite was sent." : "Meeting added (demo)"); go("inbox");
     };
     const rg = $("[data-regen]");
-    if (rg) rg.onclick = () => { toast("Draft regenerated"); $("#replybox").value = draftReply(
+    if (rg) rg.onclick = () => { localOnlyToast("Sample draft regenerated"); $("#replybox").value = draftReply(
       ws.conversations.find((x) => x.id === rg.dataset.regen),
       E.personById(ws.conversations.find((x) => x.id === rg.dataset.regen).personId),
       E.companyById(ws.conversations.find((x) => x.id === rg.dataset.regen).companyId)); };
@@ -1386,11 +1944,25 @@
     if (sp) sp.onclick = async () => {
       const c = ws.conversations.find((x) => x.id === sp.dataset.supp);
       const p = E.personById(c.personId);
+      // Suppression is permanent and global, so it takes a second, deliberate
+      // press on a button that now says exactly that. It reverts on its own.
+      if (sp.dataset.confirm !== "1") {
+        sp.dataset.confirm = "1";
+        sp.textContent = "Confirm: suppress " + p.email + " everywhere";
+        sp.classList.add("confirming");
+        clearTimeout(sp._revert);
+        sp._revert = setTimeout(() => {
+          if (!sp.isConnected) return;
+          sp.dataset.confirm = ""; sp.textContent = "Suppress"; sp.classList.remove("confirming");
+        }, 5000);
+        return;
+      }
+      clearTimeout(sp._revert);
       if (!ws.suppressions.some((s) => s.value === p.email)) {
         let sid = "sup_" + Date.now().toString(36);
         if (ws.backend) {
           try { const r = await WS.push.addSuppression(p.email, "Manually suppressed from inbox"); sid = r.id; }
-          catch (e) { if (e.status !== 409) { toast("Server rejected the suppression"); return; } }
+          catch (e) { if (e.status !== 409) { toast("Not suppressed: the server refused it" + (e.message ? " (" + e.message + ")" : "") + ". Try again."); return; } }
         }
         ws.suppressions.push({ id: sid, type: "Person", value: p.email,
           reason: "Manually suppressed from inbox", scope: "Global", at: Date.now() });
@@ -1420,7 +1992,7 @@
             "<td>" + (m ? '<span class="pill good">' + esc(m.status) + "</span>" : '<span class="pill warn">Not booked</span>') + "</td>" +
             "</tr>";
         }).join("") + "</tbody></table></div>"
-        : '<div class="empty"><div class="big">' + ico("star", 30) + '</div><b>No hot leads yet</b><div>They appear here as soon as a reply classifies as interested, pricing or a meeting request.</div></div>');
+        : '<div class="empty"><div class="big">' + ico("hot", 30) + '</div><b>No hot leads yet</b><div>They appear here as soon as a reply classifies as interested, pricing or a meeting request.</div></div>');
   };
   WIRE.hot = function () {
     $$("[data-hot]").forEach((tr) => (tr.onclick = () => { state.inbox.active = tr.dataset.hot; state.inbox.filter = "All"; go("inbox"); }));
@@ -1465,35 +2037,82 @@
   // --------------------------------------------------------- ANALYTICS
   VIEWS.analytics = function () {
     const a = E.analytics({ campaigns: camps() });
-    const maxR = Math.max.apply(null, a.byCampaign.map((c) => c.replyRate).concat([1]));
+    const sentCamps = a.byCampaign.filter((c) => c.sent > 0);
+    CHART_DATA.replyRate = sentCamps;
+    CHART_DATA.segments = a.segments;
+    CHART_DATA.pipeline = a.byCampaign;
+    const hotCount = convos().filter((c) => c.hot).length, meetCount = meets().filter((m) => m.at <= Date.now()).length;
+    CHART_DATA.funnel = [
+      { stage: "Enrolled", count: a.byCampaign.reduce((t, c) => t + (c.leads || 0), 0) },
+      { stage: "Emailed", count: a.sent },
+      { stage: "Hot", count: hotCount },
+      { stage: "Meeting", count: meetCount },
+    ];
+    CHART_DATA.weekly = weeklyActivity(convos(), meets(), 8, ws.suppressions || []);
+    const wk = CHART_DATA.weekly;
+    const chartBox = (name, height, label) =>
+      '<div class="chart" data-chart="' + name + '" style="height:' + height + 'px" role="img" aria-label="' + esc(label) + '"></div>';
     return '<div class="page-head"><div><h2>Analytics</h2>' +
       "<p>Outcome metrics, not vanity metrics: what it costs to produce a reply, a hot lead and a meeting.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="exp-an">' + ico("down") + 'Export CSV</button></div></div>' +
-      '<div class="stats">' +
+      '<div class="stats four">' +
         tile("Emails sent", num(a.sent), "across all campaigns") +
-        tile("Replies", num(a.replies), a.replyRate + "% reply rate") +
-        tile("Positive replies", num(a.positive), a.positiveRate + "% of replies") +
+        tile("Replies", num(a.replies), rateNote(a.replyRate, "% reply rate", "no sends yet")) +
+        tile("Positive replies", num(a.positive), rateNote(a.positiveRate, "% of replies", "no replies yet")) +
         tile("Hot leads", num(convos().filter((c) => c.hot).length), "meaningful interest", true) +
         tile("Meetings", num(meets().length), "booked") +
         tile("Spend", money(a.spend), "total") +
-        tile("Cost / reply", money(a.costPerLead), "blended") +
-        tile("Cost / meeting", money(a.costPerMeeting), "blended", true) +
+        tile("Cost / reply", moneyOr(a.costPerLead, "\u2014"), a.costPerLead == null ? "no replies yet" : "blended") +
+        tile("Cost / meeting", moneyOr(a.costPerMeeting, "\u2014"), a.costPerMeeting == null ? "no meetings yet" : "blended", true) +
+      "</div>" +
+      '<div class="metric-row">' +
+        [["Replies", "replies", "area", "--gold", "received"], ["Meetings held", "meetings", "bar", "--up", "held so far"], ["Opt-outs", "optouts", "area", "--down", "asked to be removed"]]
+          .map(([label, key, kind, color, what]) => {
+            const total = wk[key].reduce((x, y) => x + y, 0), last = wk[key][wk[key].length - 1];
+            return '<div class="card metric-card"><div class="metric-h">' + esc(label) + "</div>" +
+              '<div class="metric-v">' + num(total) + "</div>" +
+              '<div class="metric-d">' + esc(what) + ", last 8 weeks \u00b7 " + num(last) + " this week</div>" +
+              '<div class="chart metric-spark" data-chart="spark" data-series="' + key + '" data-kind="' + kind + '" data-color="' + color +
+                '" data-label="' + esc(label) + '" role="img" aria-label="' + esc(label + " by week, oldest first: " + wk[key].join(", ")) + '"></div></div>';
+          }).join("") +
+      "</div>" +
+      '<div class="split" style="margin-bottom:16px">' +
+        '<div class="card"><div class="card-h"><h3>Conversion funnel</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">each stage as a share of the one before</span></div><div class="card-b">' +
+          chartBox("funnel", 210, "Conversion funnel: " + CHART_DATA.funnel.map((r) => r.stage + " " + r.count).join(", ")) +
+        "</div></div>" +
+        '<div class="card"><div class="card-h"><h3>Replies and meetings by week</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">last 8 weeks</span></div><div class="card-b">' +
+          '<div class="chart-key"><span><i style="background:var(--gold)"></i>Replies</span><span><i class="dash" style="color:var(--up)"></i>Meetings held</span></div>' +
+          '<div class="dot-grid">' + chartBox("weekly", 180, "Replies and meetings by week, oldest first: " +
+            wk.labels.map((l, i) => l + " " + wk.replies[i] + " replies, " + wk.meetings[i] + " meetings").join("; ")) + "</div>" +
+        "</div></div>" +
       "</div>" +
       '<div class="split">' +
-        '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b"><div class="bars">' +
-          a.byCampaign.filter((c) => c.sent).map((c) =>
-            '<div class="b"><div><div class="lbl">' + esc(c.name) + " · " + num(c.sent) + " sent · " + num(c.meetings) + " meetings</div>" +
-            '<div class="track"><i style="width:' + Math.round((c.replyRate / maxR) * 100) + '%"></i></div></div>' +
-            '<div class="val">' + c.replyRate + "%</div></div>").join("") +
-        "</div></div></div>" +
+        '<div class="card"><div class="card-h"><h3>Reply rate by campaign</h3></div><div class="card-b">' +
+          (sentCamps.length
+            ? chartBox("replyRate", Math.max(140, 44 * sentCamps.length + 30),
+                "Reply rate by campaign: " + sentCamps.map((c) => c.name + " " + c.replyRate + "%").join(", "))
+            : emptyBars("No campaign has sent anything yet. Reply rates appear here after the first sends.")) +
+        "</div></div>" +
         '<div class="card"><div class="card-h"><h3>AI recommendations</h3></div><div class="card-b stack">' +
           a.insights.map((i) => '<div style="font-size:12.5px;color:var(--muted);display:flex;gap:9px"><span class="tick"></span><span>' + esc(i) + "</span></div>").join("") +
         "</div></div>" +
       "</div>" +
-      '<div class="card" style="margin-top:16px"><div class="card-h"><h3>Segment fit</h3></div><div class="card-b"><div class="bars">' +
-        a.segments.map((s) => '<div class="b"><div><div class="lbl">' + esc(s.name) + " · " + num(s.companies) + " companies · " + num(s.people) + " people</div>" +
-          '<div class="track"><i style="width:' + Math.round(s.fit) + '%"></i></div></div><div class="val">' + Math.round(s.fit) + "</div></div>").join("") +
-      "</div></div></div>";
+      '<div class="split" style="margin-top:16px">' +
+        '<div class="card"><div class="card-h"><h3>Segment fit</h3><span class="grow"></span>' +
+          '<span style="font-size:12px;color:var(--faint)">fit score out of 100</span></div><div class="card-b">' +
+          chartBox("segments", Math.max(160, 40 * a.segments.length + 30),
+            "Segment fit out of 100: " + a.segments.map((s) => s.name + " " + Math.round(s.fit)).join(", ")) +
+        "</div></div>" +
+        '<div class="card"><div class="card-h"><h3>Pipeline by campaign</h3></div><div class="card-b">' +
+          (a.byCampaign.length
+            ? pipelineKey() + chartBox("pipeline", Math.max(200, 64 * a.byCampaign.length + 50),
+                "Leads, replies, hot leads and meetings by campaign: " +
+                a.byCampaign.map((c) => c.name + " " + c.leads + " leads, " + c.replies + " replies, " + c.hot + " hot, " + c.meetings + " meetings").join("; "))
+            : emptyBars("No campaigns yet.")) +
+        "</div></div>" +
+      "</div>";
   };
   WIRE.analytics = function () {
     const e = $("[data-act='exp-an']");
@@ -1650,7 +2269,7 @@
           ws.apiKeys.map((k) => '<div class="rowflex" style="justify-content:space-between">' +
             "<div><div style=\"font-size:13px;font-weight:600\">" + esc(k.name) + "</div>" +
             '<code class="k">' + esc(k.prefix) + "…</code></div>" +
-            '<span style="font-size:11.5px;color:var(--faint)">used ' + ago(k.lastUsed) + "</span></div>").join("") +
+            '<span style="font-size:var(--t-micro);color:var(--faint)">used ' + ago(k.lastUsed) + "</span></div>").join("") +
           '<button class="btn ghost sm" id="newkey">' + ico("plus") + 'Create key</button></div></div>' +
         '<div class="card"><div class="card-h"><h3>Webhooks</h3></div><div class="card-b stack">' +
           ws.webhooks.map((w) => '<div><div style="font-size:12px;word-break:break-all;color:var(--muted)">' + esc(w.url) + "</div>" +
@@ -1666,13 +2285,14 @@
     if (b) b.onclick = () => {
       ws.apiKeys.push({ id: "key_" + Date.now().toString(36), name: "Key " + (ws.apiKeys.length + 1),
         prefix: "drd_live_" + Math.random().toString(36).slice(2, 6), created: Date.now(), lastUsed: Date.now() });
-      save(); toast("API key created"); go("api");
+      save(); localOnlyToast("Example API key shown (it does not work)"); go("api");
     };
   };
 
   // ---------------------------------------------------------- SETTINGS
   VIEWS.settings = function () {
     return '<div class="page-head"><div><h2>Settings</h2><p>Sending posture, defaults and workspace controls.</p></div></div>' +
+      '<div class="card pad" id="identity" tabindex="-1" style="margin-bottom:16px"><div class="loading"><div class="spin"></div>Loading sender identity</div></div>' +
       '<div class="split"><div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:12px">Business profile</div>' +
           '<label class="field"><span>Website</span><input class="input" id="s_site" value="' + esc(brand().profile.website) + '"></label>' +
@@ -1695,10 +2315,48 @@
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
       "</div></div>";
   };
+  /* Sender identity (CASL) as an inline-edit card (components.js), on the
+   * existing GET/PATCH /v1/org. Each field saves on its own, validated and
+   * audited by the server; the preview is the identity block every message's
+   * footer carries. */
+  async function mountIdentity() {
+    const host = $("#identity");
+    if (!host || !window.DRDUI) return;
+    const fields = [
+      { key: "legal_name", label: "Legal name", placeholder: "Dr. D Learning Inc.", hint: "The registered name of the business that sends." },
+      { key: "mailing_address", label: "Mailing address", placeholder: "Street, city, province, postal code", hint: "A real address where mail is received." },
+      { key: "contact_email", label: "Contact email", type: "email", placeholder: "hello@example.com", hint: "An email or a phone number is required." },
+      { key: "contact_phone", label: "Contact phone", type: "tel", placeholder: "+1 416 555 0100" },
+    ];
+    const preview = (d) => {
+      const lines = [d.legal_name, d.mailing_address, d.contact_email, d.contact_phone].filter(Boolean);
+      const ok = d.legal_name && d.mailing_address && (d.contact_email || d.contact_phone);
+      return '<div class="iecard-preview-h">' + (ok ? '<span class="pill good">COMPLETE</span>' : '<span class="pill bad">INCOMPLETE</span>') +
+        "<span>How it appears in every email footer</span></div>" +
+        '<pre class="iecard-footer">' + (lines.length ? esc(lines.join("\n")) : "Nothing set yet: sending stays blocked until it is.") + "</pre>";
+    };
+    const card = (data, disabled) => window.DRDUI.inlineEditCard(host, {
+      title: "Sender identity", subtitle: "Required in every commercial message (CASL). Click a value to edit it.",
+      fields, data, preview, disabled,
+      onSave: async (key, value) => {
+        try { return await WS.api("PATCH", "/v1/org", { [key]: value }); }
+        catch (e) {
+          const code = e.body && e.body.error;
+          const plain = { contact_email_invalid: "That isn't a valid email address.", contact_phone_invalid: "A phone number needs digits." }[code];
+          throw new Error(plain || (e.body && e.body.detail) || e.message);
+        }
+      },
+    });
+    host.classList.remove("pad");
+    if (!WS.hasApi()) return card({}, "This browser-only demo has no server to save to. Run the app with npm run demo to edit the sender identity.");
+    try { card(await WS.api("GET", "/v1/org")); }
+    catch (e) { host.innerHTML = '<div class="login-err" role="alert" style="margin:16px">Could not load the sender identity: ' + esc(e.message) + "</div>"; }
+  }
   WIRE.settings = function () {
+    mountIdentity();
     $("#s_save").onclick = () => {
       brand().profile.website = $("#s_site").value; brand().profile.company = $("#s_co").value; brand().profile.product = $("#s_prod").value;
-      save(); audit("profile.updated", brand().profile.company); toast("Profile saved");
+      save(); audit("profile.updated", brand().profile.company); localOnlyToast("Profile updated");
     };
     $("#s_reset").onclick = () => {
       if (!confirm("Reset the demo workspace to its seeded state?")) return;
@@ -1707,12 +2365,21 @@
   };
 
   // ============================================================ DRAWERS
+  let drawerOpener = null;
   function openDrawer(html, footer) {
+    // Keyboard users: move focus into the drawer and give it back on close
+    // (UI audit: focus stayed behind the drawer and was lost on close).
+    drawerOpener = document.activeElement;
     $("#drawer").innerHTML = html + (footer ? '<div class="drawer-f">' + footer + "</div>" : "");
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
-    const x = $("#drawer .x"); if (x) x.onclick = closeDrawer;
+    const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
   }
-  function closeDrawer() { $("#drawer").classList.remove("on"); $("#veil").classList.remove("on"); }
+  function closeDrawer() {
+    const wasOpen = $("#drawer").classList.contains("on");
+    $("#drawer").classList.remove("on"); $("#veil").classList.remove("on");
+    if (wasOpen && drawerOpener && drawerOpener.focus) { try { drawerOpener.focus(); } catch (e) {} }
+    drawerOpener = null;
+  }
 
   function openCompany(id) {
     const co = E.companyById(id); if (!co) return;
@@ -1722,7 +2389,7 @@
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(co.name) + "</h3>" +
         '<div class="sub">' + esc(co.sub) + " · " + esc(co.domain) + "</div></div>" +
-        '<button class="x">×</button></div>' +
+        '<button class="x" aria-label="Close">×</button></div>' +
       '<div class="drawer-b">' +
         '<div class="rowflex" style="justify-content:space-between;margin-bottom:18px">' +
           '<span class="score ' + scoreCls(sc.total) + '"><b style="font-size:28px">' + sc.total + '</b><span>/100</span></span>' +
@@ -1763,13 +2430,13 @@
         '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
         '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
         '<textarea class="ta">' + esc(em.body) + "</textarea>" +
-        '<div style="font-size:11.5px;color:var(--muted);margin-top:8px">Personalization: ' + esc(em.strength) + "</div></div>";
+        '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Personalization: ' + esc(em.strength) + "</div></div>";
       $("#draftzone").scrollIntoView({ behavior: "smooth", block: "nearest" });
     }));
     $("[data-research]").onclick = () => openResearch(co.id);
     $("[data-look]").onclick = () => { closeDrawer(); state.company.query = "Companies like " + co.name;
       const r = E.lookalikes(co); state.company.results = r; state.company.criteria = E.parseQuery(co.industry);
-      state.company.sel = new Set(); go("companies"); toast("Found " + r.length + " lookalikes of " + co.name); };
+      state.company.sel = new Set(); go("companies"); localOnlyToast("Found " + r.length + " sample lookalikes of " + co.name); };
     $("[data-addco]").onclick = () => { state.company.sel = new Set([co.id]); addSelectedToCampaign(); };
   }
   function bdRow(n, v, max) {
@@ -1784,7 +2451,7 @@
     ws.credits.used += 4; save(); audit("research.generated", co.name);
     openDrawer(
       '<div class="drawer-h"><div><h3>Deep research — ' + esc(co.name) + "</h3>" +
-        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         sec("Company overview", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
         sec("Buying signals", r.buyingSignals.map((b) => '<div class="rowflex" style="justify-content:space-between;padding:6px 0">' +
@@ -1803,7 +2470,7 @@
       '<button class="btn ghost" data-back="' + co.id + '">← Back to account</button>'
     );
     $("[data-back]").onclick = () => openCompany(co.id);
-    toast("Research complete");
+    localOnlyToast("Sample research complete");
   }
   function sec(t, body) { return '<div class="sec"><span class="label">' + esc(t) + "</span>" + body + "</div>"; }
 
@@ -1813,7 +2480,7 @@
     const em = E.generateEmail(co, p, { tone: "consultative" });
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(p.name) + "</h3>" +
-        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(p.title) + " · " + esc(co.name) + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="sec"><div class="kv">' +
           kv("Seniority", p.seniority) + kv("Department", p.department) +
@@ -1826,7 +2493,7 @@
         sec("AI outreach draft", '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
           '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
           '<textarea class="ta" id="pdraft">' + esc(em.body) + "</textarea>" +
-          '<div style="font-size:11.5px;color:var(--muted);margin-top:8px">Strength: ' + esc(em.strength) + "</div>") +
+          '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Strength: ' + esc(em.strength) + "</div>") +
       "</div>",
       '<button class="btn" data-openco2="' + co.id + '">View account</button>' +
       '<button class="btn ghost" data-copy="1">' + ico("copy") + 'Copy email</button>'
@@ -1835,13 +2502,52 @@
     $("[data-copy]").onclick = () => { const t = $("#pdraft").value; if (navigator.clipboard) navigator.clipboard.writeText(t).catch(() => {}); toast("Copied"); };
   }
 
+  /* Stopped leads (Blocked / NeedsReview) for a campaign, live from the
+   * server, each with a Resume button. Resume asks for a reason and, when an
+   * earlier attempt is unclear, what the mailbox shows. The server re-applies
+   * every check (Active, armed, consent, suppression) and the step still goes
+   * through the send gate. */
+  async function loadStoppedLeads(c) {
+    const box = $("#stopped-leads"); if (!box) return;
+    let rows = [];
+    try {
+      rows = ((await WS.api("GET", "/v1/leads?campaign_id=" + encodeURIComponent(c.id))).data || [])
+        .filter((l) => l.status === "Blocked" || l.status === "NeedsReview");
+    } catch (e) {
+      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:12px;color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
+      return;
+    }
+    box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
+      '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
+        '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
+        '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
+        '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
+      : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
+    $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
+      const reason = window.prompt("Why is it safe to resume this lead? (recorded in the audit log)");
+      if (reason == null) return;
+      const body = { contact_ids: [b.dataset.resume], reason };
+      if (b.dataset.resumeStatus === "NeedsReview") {
+        const seen = window.prompt("The earlier attempt is unclear. Check the mailbox's Sent folder, then type delivered or not_delivered.");
+        if (seen == null) return;
+        body.prior_attempt = seen.trim();
+      }
+      try {
+        const r = await WS.api("POST", "/v1/campaigns/" + encodeURIComponent(c.id) + "/resume", body);
+        const res = (r.results || [])[0] || {};
+        toast(res.ok ? "Resumed: " + String(res.decision).replace(/_/g, " ") : "Not resumed: " + (res.message || res.error));
+        loadStoppedLeads(c);
+      } catch (e) { toast("Not resumed: " + ((e.body && (e.body.message || e.body.error)) || e.message)); }
+    }));
+  }
+
   function openCampaign(id) {
     const c = ws.campaigns.find((x) => x.id === id); if (!c) return;
     const icp = allIcps().find((i) => i.id === c.icpId);
     const leads = c.leadIds.map((lid) => E.personById(lid)).filter(Boolean).slice(0, 12);
     openDrawer(
       '<div class="drawer-h"><div><h3>' + esc(c.name) + "</h3>" +
-        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\">×</button></div>" +
+        '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
         '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">' +
           tile("Sent", num(c.sent), "") + tile("Replies", num(c.replies), c.sent ? (c.replies / c.sent * 100).toFixed(1) + "%" : "—") +
@@ -1858,26 +2564,29 @@
         '<div class="sec"><span class="label">Sequence</span>' +
           c.sequence.map((s) => '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
             '<div><div style="font-size:13px;font-weight:600">Step ' + s.step + " · " + esc(s.label) + "</div>" +
-            '<div style="font-size:11.5px;color:var(--faint)">' + (s.day === 0 ? "Sent immediately" : "Day " + s.day) + "</div></div>" +
+            '<div style="font-size:var(--t-micro);color:var(--faint)">' + (s.day === 0 ? "Sent immediately" : "Day " + s.day) + "</div></div>" +
             '<span class="pill muted">' + (c.status === "Active" ? "Running" : "Idle") + "</span></div>").join("") + "</div>" +
         '<div class="sec"><span class="label">Leads (' + c.leadIds.length + ")</span>" +
           leads.map((p) => { const co = E.companyById(p.companyId);
             return '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
               "<div><div style=\"font-size:12.5px;font-weight:600\">" + esc(p.name) + "</div>" +
-              '<div style="font-size:11.5px;color:var(--faint)">' + esc(p.title) + " · " + esc(co.name) + "</div></div>" +
+              '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.title) + " · " + esc(co.name) + "</div></div>" +
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
           (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
+        (ws.backend ? '<div class="sec" id="stopped-leads"><span class="label">Stopped leads</span>' +
+          '<div style="font-size:12px;color:var(--faint)">Loading…</div></div>' : "") +
       "</div>",
       '<button class="btn ghost" data-expcamp="' + c.id + '">' + ico("down") + 'Export leads</button>'
     );
+    if (ws.backend) loadStoppedLeads(c);
     $("[data-toggle]").onclick = () => {
       c.status = c.status === "Active" ? "Paused" : "Active";
       save(); wt(function () { return WS.push.campaignStatus(c.id, c.status); });
       audit("campaign." + c.status.toLowerCase(), c.name);
       toast(c.name + " " + c.status.toLowerCase()); go("campaigns"); openCampaign(c.id);
     };
-    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); toast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
+    $("#campauto").onchange = (e) => { c.autopilot = e.target.checked; save(); localOnlyToast("Autopilot " + (c.autopilot ? "on" : "off") + " for this campaign"); };
     $("[data-expcamp]").onclick = () => {
       const rows = [["Name", "Title", "Email", "Email status", "Company", "Domain", "Industry", "Employees", "City", "Country"]];
       c.leadIds.forEach((lid) => { const p = E.personById(lid); if (!p) return; const co = E.companyById(p.companyId);
@@ -1887,22 +2596,64 @@
   }
 
   // ============================================================== INIT
+  /* One reading of the system's state, used by the top bar strip and by the
+   * page notice so the two can never disagree. The tone is the worst thing
+   * true right now: it is only ever "good" when sending is armed AND the
+   * database holds no generated contacts. Nothing else earns green. */
+  function systemState() {
+    const g = ws.golive || null;
+    const checks = (g && g.checks) || [];
+    const blocking = checks.filter((c) => c.blocking);
+    const s = {
+      backend: !!ws.backend && !serverUnreachable,
+      unreachable: serverUnreachable,
+      known: !!g,
+      armed: !!(g && g.armed),
+      demo: (g && g.coverage && g.coverage.demoContacts) || 0,
+      passing: blocking.filter((c) => c.status === "pass").length,
+      total: blocking.length,
+    };
+    s.tone = s.unreachable || s.demo > 0 ? "bad"
+      : !s.backend ? "muted"
+      : s.armed ? "good" : "warn";
+    return s;
+  }
   function paintStatus() {
-    const ap = $("#agentstatus");
-    ap.className = "agent-pill" + (ws.autopilot ? "" : " off");
-    ap.innerHTML = '<span class="dot"></span>' + (ws.autopilot ? "Agent active \u00b7 Autopilot on" : "Agent idle \u00b7 Autopilot off");
-    const mode = $("#modepill");
-    if (mode) {
-      mode.textContent = ws.backend ? "Live backend" : "Local demo";
-      mode.className = "pill " + (ws.backend ? "good" : "muted");
-      mode.title = ws.backend
-        ? "Reading and writing the API and database."
-        : "Running on seeded data in this browser. Start the server for live mode.";
+    const s = systemState();
+    const strip = $("#sysstate");
+    if (!strip) return;
+    const mode = $("#modepill"), rest = $("#ssrest");
+    strip.dataset.tone = s.tone;
+    mode.textContent = s.unreachable ? "Server unreachable" : s.backend ? "Partly sample" : "Local demo";
+    const bits = [], words = [mode.textContent];
+    const add = (cls, text) => { bits.push('<span class="' + cls + '">' + esc(text) + "</span>"); words.push(text); };
+    if (s.backend) {
+      add("ss-send", s.armed ? "Sending on" : "Sending off");
+      if (s.known && s.total) add("ss-sub num", s.passing + "/" + s.total + " checks");
+      if (s.demo) add("ss-sub num", num(s.demo) + " sample contacts");
+    } else {
+      add("ss-send", "Nothing can send");
     }
+    rest.innerHTML = bits.join("");
+    const said = words.join(", ") + ".";
+    strip.title = s.unreachable
+      ? "The server could not be loaded. Showing generated sample data; nothing is saved."
+      : s.backend
+      ? "Go live, campaigns, inbox replies, jobs, pages and suppressions are live. Some screens still show generated sample data. Open Go live for the full gate."
+      : "Running on seeded data in this browser. Start the server for live mode.";
+    strip.setAttribute("aria-label", said + (s.backend ? " Open Go live." : ""));
+    strip.onclick = () => { if (WS.hasApi()) go("golive"); };
+    strip.disabled = !WS.hasApi();
   }
 
+  // The sign-in hero (techtext.js). One instance at a time: destroyed before
+  // the screen is redrawn (a wrong password redraws it) and after sign-in, so
+  // its animation loop never runs behind the app.
+  let loginHero = null;
+  function stopLoginHero() { if (loginHero) { loginHero.destroy(); loginHero = null; } }
   function renderLogin(message) {
     document.querySelector(".app").style.display = "none";
+    stopLoginHero();
     let el = $("#loginscreen");
     if (!el) {
       el = document.createElement("div");
@@ -1910,20 +2661,31 @@
       document.body.appendChild(el);
     }
     el.innerHTML =
-      '<div class="login-wrap"><form class="login-card" id="loginform">' +
+      '<div class="login-wrap"><div class="login-hero" id="loginhero" aria-hidden="true"></div>' +
+      '<form class="login-card" id="loginform">' +
         '<div class="login-brand"><span class="mono">DD</span></div>' +
         "<h1>Dr.&nbsp;D Lead Engineering System</h1>" +
         "<p>Sign in to reach the engine.</p>" +
         '<label class="field"><span>Password</span>' +
         '<input class="input" type="password" id="loginpw" autocomplete="current-password" autofocus></label>' +
-        (message ? '<div class="login-err">' + esc(message) + "</div>" : "") +
+        (message ? '<div class="login-err" role="alert">' + esc(message) + "</div>" : "") +
         '<button class="btn" type="submit" style="width:100%;justify-content:center">Sign in</button>' +
       "</form></div>";
+    if (message) formFeedback(el.querySelector(".login-err"), false);
+    if (window.TechText) {
+      loginHero = window.TechText($("#loginhero"), {
+        text: "Lead Engine", fontWeight: 600, fontSize: 150, reveal: "letter", dashLength: 4, dashGap: 2,
+        specks: 15, clickKick: true, letterSpacing: -0.05, reach: 200, softness: 0.7, lineStyle: "dashed",
+        strokeWidth: 1.5, speed: 1, bounce: 0.4, selection: true, labels: true, align: "center",
+        draggable: true, sweep: true, color: "currentColor", accentColor: "var(--gold)",
+      });
+    }
     $("#loginform").onsubmit = async (e) => {
       e.preventDefault();
       const pw = $("#loginpw").value;
       try {
         await WS.auth.login(pw);
+        stopLoginHero();
         el.remove();
         document.querySelector(".app").style.display = "";
         await boot();
@@ -1933,17 +2695,76 @@
     };
   }
 
+  // "Find..." command palette (components.js), mounted once. Its items are the
+  // sidebar's own groups and screens, plus words people search by.
+  let palette = null;
+  // The engine tour (components.js featureTour). Opened from Overview or Find;
+  // it never opens by itself.
+  function startTour() {
+    if (!window.DRDUI) return;
+    const focusAfter = (view, id) => () => {
+      go(view);
+      if (id) setTimeout(() => { const el = document.getElementById(id); if (el) { el.scrollIntoView({ block: "start" }); el.focus({ preventScroll: true }); } }, 60);
+    };
+    window.DRDUI.featureTour({ steps: [
+      { id: "gate", title: "Nothing sends until you arm it", icon: ico("shield", 44), badge: ico("check", 20),
+        description: "Every message passes one gate: consent, suppression, daily caps and sender identity. Sending stays off until the Go live checks pass and you arm it.",
+        learnMore: { label: "Show me Go live", action: focusAfter("golive") } },
+      { id: "import", title: "Import contacts with consent", icon: ico("up", 44), badge: ico("list", 20),
+        description: "Each contact needs a consent record: where the address was published, when, and why it fits. Rows without one are refused, each with its reason.",
+        learnMore: { label: "Show me the import", action: focusAfter("golive", "gl-import") } },
+      { id: "campaigns", title: "Campaigns run sequences", icon: ico("campaigns", 44), badge: ico("clock", 20),
+        description: "Enrol contacts and each step goes through the gate on schedule, as a Gmail draft a person reviews before anything is sent.",
+        learnMore: { label: "Show me campaigns", action: focusAfter("campaigns") } },
+      { id: "inbox", title: "Replies sort themselves", icon: ico("inbox", 44), badge: ico("hot", 20),
+        description: "Replies are classified by intent. Opt-outs suppress the address everywhere at once; interested replies are flagged as hot.",
+        learnMore: { label: "Show me the inbox", action: focusAfter("inbox") } },
+      { id: "find", title: "Find anything", icon: ico("search", 44), badge: "F",
+        description: "Press F, or Ctrl+K, to jump to any screen by typing its name or what it does.",
+        learnMore: { label: "Open Find", action: () => palette && palette.open() } },
+    ] });
+  }
+  const FIND_WORDS = {
+    golive: "readiness arm disarm gate clearance checks", data: "suppression unsubscribe opt-out import consent compliance",
+    queue: "jobs runner retries dead", pages: "personal page asset brief", inbox: "replies conversations",
+    hot: "interested leads", analytics: "charts funnel reply rate", campaigns: "sequence enrol leads",
+  };
+  function mountPalette() {
+    if (palette || !window.DRDUI || !$("#cmdk")) return;
+    palette = window.DRDUI.commandPalette({
+      mount: $("#cmdk"), icon: ico("search", 16),
+      items: () => {
+        let group = "";
+        return NAV.map((n) => {
+          if (n.g) { group = n.g; return null; }
+          return { id: n.id, title: n.t, section: group, icon: ico(n.ic, 16), keywords: FIND_WORDS[n.id] || "", action: () => go(n.id) };
+        }).filter(Boolean).concat([
+          { id: "tour", title: "Take the tour", section: "Help", icon: ico("guide", 16), keywords: "help guide onboarding how", action: startTour },
+        ]);
+      },
+    });
+  }
   async function boot() {
     try {
       $("#page").innerHTML = '<div class="loading"><div class="spin"></div>Connecting to the engine\u2026</div>';
       ws = await WS.hydrate();
     } catch (e) {
-      toast("Backend unreachable, using local demo data");
+      // A toast disappeared after 2.8 s and the app then looked live (UI-1).
+      serverUnreachable = true;
+      toast("Server unreachable. Showing sample data; nothing will be saved.");
+    }
+    // The gate's state is read before the first screen paints. It used to load
+    // only when Go live was opened, so every other screen showed a green
+    // "live" state with no word of sample data or disarmed sending until the
+    // operator happened to visit it.
+    if (!serverUnreachable && WS.hasApi()) {
+      try { ws.golive = await WS.api("GET", "/v1/readiness"); } catch (e) { /* Go live retries and says why */ }
     }
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 
   async function init() {
@@ -1967,8 +2788,9 @@
 
     renderNav();
     paintStatus();
+    mountPalette();
     go("overview");
-    window.__drd = { ws, state, go, E, D, WS };
+    window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
   document.addEventListener("DOMContentLoaded", init);
 })();

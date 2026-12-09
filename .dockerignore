@@ -1,9 +1,33 @@
+# Version control, CI and local tooling
 .git
 .github
 .coderabbit.yaml
 node_modules
-server/drd.db
-server/drd.db-wal
-server/drd.db-shm
+scripts
+
+# Secrets and local configuration: never baked into an image
+.env
+.env.*
 server/.dev-token
+
+# Databases and scratch: throwaway test DBs, logs, screenshots, stray files
+tmp
+*.db
+*.db-wal
+*.db-shm
+undefined*
+
+# Tests and test-only fixtures are not needed at runtime
+server/*.test.js
+server/test.js
+server/stress.js
+server/e2e.js
+server/ui
+server/testing
+
+# Documentation, research and design exports
 *.md
+docs
+reports
+research_notes
+lovable

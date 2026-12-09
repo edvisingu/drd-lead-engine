@@ -4,6 +4,20 @@
 **Date:** November 2026
 **Priority:** P1 for Phase 1, P2 for Phases 2 and 3
 **Owner:** student build (volunteer mentorship / learning placement)
+
+> **Status note, 20 November 2026 (added by the student build; the brief
+> below is left as written).**
+> - The suite is now **14 suites and 930 checks**, not 11 and 548.
+> - Frozen files were changed in a few places, each approved in the session
+>   that made it:
+>   - `sending.js` and `readiness.js` (commits `71a1360` and `10a4272`);
+>   - `db.js` and `sending.js` for the duplicate-send index and lock wait
+>     (`7054c6c`).
+> - Those need Andre's review.
+> - `consent.js` is unchanged.
+> - What changed and why: `docs/STUDENT-BUILD-REPORT.md` and
+>   `docs/PILOT-READINESS-AUDIT.md`.
+> - Sending is still **not activated**.
 **Outcome:** when this is done, the system runs a real campaign for Dr. D's own
 brands, and any other student can point it at their own brand and mission
 without touching code.

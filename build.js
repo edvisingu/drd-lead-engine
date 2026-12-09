@@ -18,8 +18,13 @@ const path = require("path");
 const dir = __dirname;
 const read = (f) => fs.readFileSync(path.join(dir, f), "utf8");
 
-const FONTS = "https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800&display=swap";
-const MODULES = ["data.js", "engine.js", "workspace.js", "app.js"];
+// Must match the font link in index.html, or the single-file build renders
+// in a different face from the served app.
+const FONTS = "https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,600;8..60,700&display=swap";
+// The vendored libraries are inlined too (vendor/README.md). ECharts is loaded
+// on demand by the served app; here it is present up front, which the loader
+// detects, because the single file has no server to fetch it from.
+const MODULES = ["data.js", "engine.js", "workspace.js", "vendor/anime.min.js", "vendor/echarts.common.min.js", "techtext.js", "components.js", "app.js"];
 
 // Body markup: everything between <body> and the first <script>.
 const index = read("index.html");

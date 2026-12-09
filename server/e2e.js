@@ -9,6 +9,7 @@
  * to the static file server, so the public unsubscribe link in every outgoing
  * message 404'd. Nothing below the HTTP layer could have found that.
  */
+const { finish } = require("./testing/exit.js");
 const os=require("os"),fs=require("fs"),nodePath=require("path");
 const path=nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-")),"e2e.db");
 process.env.DRD_DB_PATH=path;
@@ -117,7 +118,115 @@ srv.listen(0,"127.0.0.1",async()=>{
   const bad=await fetch(base+"/v1/readiness");
   ok("readiness requires auth",bad.status===401||bad.status===403,bad.status);
 
+  console.log("\n10. Reply polling is scheduled for a Gmail mailbox, and callers cannot pick the credential");
+  r=await call("POST","/v1/mailboxes",{address:"replies@example.invalid",provider:"gmail-draft",status:"Active",credential_env:"GMAIL_REFRESH_E2E",daily_cap:20,min_gap_seconds:0});
+  ok("gmail mailbox created",r.status===201,r.status);
+  const gmb=r.body&&r.body.id;
+  const db4=open(path);
+  const pj=db4.prepare("SELECT * FROM jobs WHERE kind='replies.poll' AND payload_json LIKE ?").all("%"+gmb+"%");
+  db4.close();
+  ok("creating it scheduled one recurring reply poll",pj.length===1&&pj[0].repeat_every_ms>=60000,JSON.stringify(pj.map(j=>j.repeat_every_ms)));
+  r=await call("POST","/v1/replies/poll",{mailbox_id:gmb,credentialEnv:"PATH"});
+  ok("a manual poll uses the mailbox's credential, not one named in the body",
+    r.status===503&&/GMAIL_REFRESH_E2E/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
+  r=await call("POST","/v1/replies/poll",{credentialEnv:"PATH"});
+  ok("a manual poll with no mailbox ignores a credential named in the body",
+    r.status===503&&/GMAIL_REFRESH_TOKEN/.test(r.body.message)&&!/PATH/.test(r.body.message),JSON.stringify(r.body));
+
+  console.log("\n11. Request size and job bounds");
+  // The body declares 6 MB but only a few bytes are written: the cap refuses
+  // on Content-Length before reading anything, so this is the same code path.
+  // Pushing the full 6 MB from inside the server's own process lost the 413 on
+  // Windows (the client is still writing when the server closes the socket, so
+  // it reads nothing; docs/HANDOFF-windows-parity.md section 5, option 1).
+  // Bytes that actually stream past the cap are covered in test:exposure.
+  const declared=await new Promise((resolve)=>{
+    const rq=require("http").request(base+"/v1/import",{method:"POST",
+      headers:Object.assign({},H,{"content-length":String(6*1024*1024)})},(res)=>{res.resume();resolve(res.statusCode);});
+    rq.on("error",()=>resolve(0));
+    rq.setTimeout(5000,()=>{rq.destroy();resolve(-1);});
+    rq.write("{\"csv\":\"");
+  });
+  ok("a body declaring 6 MB is refused with 413 before it is read",declared===413,declared);
+  r=await call("POST","/v1/jobs",{kind:"replies.poll",repeat_every_ms:1});
+  ok("a 1 ms repeating job is refused",r.status===400&&r.body.error==="invalid_repeat_every_ms",JSON.stringify(r.body));
+  r=await call("POST","/v1/jobs",{kind:"replies.poll",max_attempts:100000});
+  ok("an unbounded attempt count is refused",r.status===400&&r.body.error==="invalid_max_attempts",JSON.stringify(r.body));
+
+  console.log("\n12. Mailbox and job inputs are validated at the boundary");
+  r=await call("POST","/v1/mailboxes",{address:"x1@example.invalid",provider:"gmail-draft",credential_env:"DRD_SESSION_SECRET"});
+  ok("credential_env naming a non-Gmail variable is refused",r.status===400&&r.body.error==="invalid_credential_env",JSON.stringify(r.body));
+  r=await call("POST","/v1/mailboxes",{address:"x2@example.invalid",daily_cap:"abc"});
+  ok("a non-numeric daily_cap is refused (it used to mean no cap)",r.status===400&&r.body.error==="invalid_daily_cap",JSON.stringify(r.body));
+  r=await call("POST","/v1/mailboxes",{address:"x3@example.invalid",provider:"google"});
+  ok("an unknown provider is refused",r.status===400&&r.body.error==="invalid_provider",JSON.stringify(r.body));
+  r=await call("POST","/v1/jobs",{kind:"sequence.step",payload:{campaignId:"c",contactId:"x",step:1},idempotency_key:"manual-1"});
+  ok("sequence.step cannot be enqueued by hand",r.status===400&&r.body.error==="internal_kind",JSON.stringify(r.body));
+
+  console.log("\n13. A critical alert can be resolved by a person, with a reason (A3)");
+  const dba=open(path);
+  dba.prepare("INSERT INTO alerts (id,org_id,kind,severity,subject,detail,state,count,first_at,last_at) VALUES ('al_e2e','org_root','send_needs_review','critical','e2e','test alert','OPEN',1,?,?)").run(Date.now(),Date.now());
+  dba.close();
+  const crit=async()=>((await call("GET","/v1/readiness?skip_dns=1")).body.checks||[]).find(c=>c.key==="no_critical_alerts");
+  ok("an open critical alert fails readiness",(await crit()).status==="fail");
+  await call("POST","/v1/alerts/al_e2e/ack");
+  ok("acknowledging it does not clear readiness (by design)",(await crit()).status==="fail");
+  r=await call("POST","/v1/alerts/al_e2e/resolve",{});
+  ok("resolving without a reason is refused",r.status===400&&r.body.error==="reason_required",JSON.stringify(r.body));
+  r=await call("POST","/v1/alerts/al_e2e/resolve",{reason:"Checked the mailbox: delivered once."});
+  ok("resolving with a reason works",r.status===200&&r.body.state==="RESOLVED",JSON.stringify(r.body));
+  ok("readiness no longer counts it",(await crit()).status==="pass");
+  const dbb=open(path);
+  ok("the resolution is in the audit log with its reason",dbb.prepare("SELECT COUNT(*) n FROM audit_logs WHERE action='alert.resolved' AND detail LIKE '%delivered once%'").get().n===1);
+  dbb.close();
+  r=await call("POST","/v1/alerts/al_nope/resolve",{reason:"x"});
+  ok("an unknown alert is 404",r.status===404,r.status);
+
+  console.log("\n14. Resuming stopped leads is validated at the boundary");
+  r=await call("POST","/v1/campaigns/cmp_nope/resume",{contact_ids:["x"],reason:"checked it"});
+  ok("an unknown campaign is 404",r.status===404,r.status);
+  const dbr=open(path);
+  if(!dbr.prepare("SELECT 1 FROM projects WHERE id='prj_e2e'").get())
+    dbr.prepare("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES ('prj_e2e','org_root','E2E',0,?)").run(Date.now());
+  dbr.prepare("INSERT INTO campaigns (id,project_id,name,status,autopilot,budget,created_at) VALUES ('cmp_e2e_draft','prj_e2e','Draft one','Draft',0,0,?)").run(Date.now());
+  dbr.close();
+  const anyCamp={id:"cmp_e2e_draft"};
+  if(anyCamp){
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"]});
+    ok("a resume without a reason is 400",r.status===400&&r.body.error==="reason_required",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:"x",reason:"checked it"});
+    ok("contact_ids must be a list",r.status===400&&r.body.error==="contact_ids_required",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"],reason:"checked it",prior_attempt:"maybe"});
+    ok("prior_attempt must be delivered or not_delivered",r.status===400&&r.body.error==="invalid_prior_attempt",JSON.stringify(r.body));
+    r=await call("POST","/v1/campaigns/"+anyCamp.id+"/resume",{contact_ids:["x"],reason:"checked it"});
+    ok("a campaign that is not Active is 409",r.status===409&&r.body.error==="campaign_not_active",JSON.stringify(r.body));
+  } else ok("found a non-Active campaign to test against",false);
+
+  console.log("\n15. Campaign analytics count real sends, not drafts or counters");
+  const dbc=open(path);
+  dbc.prepare("UPDATE campaigns SET sent=99 WHERE id='cmp_e2e_draft'").run();   // a stale counter
+  if(!dbc.prepare("SELECT 1 FROM contacts WHERE id='ct_e2e_counts'").get()){
+    dbc.prepare("INSERT INTO companies (id,name,domain,origin) VALUES ('co_e2e_counts','Counts FC','counts.example','import')").run();
+    dbc.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('ct_e2e_counts','co_e2e_counts','C','c@counts.example','import')").run();
+  }
+  [["SENT",1],["DRAFTED",2],["DRAFTED",3],["SKIPPED",4],["BOUNCED",5]].forEach(([st,stp])=>
+    dbc.prepare("INSERT INTO sends (id,org_id,campaign_id,contact_id,step,state,dry_run,queued_at) VALUES (?,?,?,?,?,?,0,?)").run("sn_e2e_c"+stp,"org_root","cmp_e2e_draft","ct_e2e_counts",stp,st,Date.now()));
+  dbc.close();
+  r=await call("GET","/v1/campaigns/cmp_e2e_draft/analytics");
+  ok("sent counts delivered mail (SENT and later-bounced), not the stale counter",r.body.data.sent===2,JSON.stringify(r.body.data));
+  ok("drafts are reported separately",r.body.data.drafted===2,JSON.stringify(r.body.data));
+  const lc=(await call("GET","/v1/campaigns")).body.data.find(c=>c.id==="cmp_e2e_draft");
+  ok("the campaign list uses the same numbers",lc&&lc.sent===2&&lc.drafted===2,JSON.stringify(lc&&{sent:lc.sent,drafted:lc.drafted}));
+
+  console.log("\n16. A missing id is a client error, never a 500");
+  for (const pth of ["/v1/meetings","/v1/research","/v1/emails/generate","/v1/assets"]) {
+    r=await call("POST",pth,{});
+    ok("POST "+pth+" with no id answers 4xx, not 500",r.status>=400&&r.status<500,r.status+" "+JSON.stringify(r.body));
+    r=await call("POST",pth,{contact_id:12345,company_id:{x:1}});
+    ok("POST "+pth+" with a non-string id answers 4xx, not 500",r.status>=400&&r.status<500,r.status+" "+JSON.stringify(r.body));
+  }
+
   console.log("\n"+"=".repeat(50));
   console.log(f===0?`ALL ${n} E2E CHECKS PASSED`:`${n} passed, ${f} FAILED`);
-  srv.close(()=>process.exit(f===0?0:1));
+  finish(f===0?0:1, srv);
 });

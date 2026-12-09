@@ -374,25 +374,27 @@ window.DRD_ENGINE = (function () {
     const sent = sum("sent"), replies = sum("replies"), positive = sum("positive"),
       hot = sum("hot"), meetings = sum("meetings"), spend = sum("spend");
     const byCampaign = camps.map((c) => ({ name: c.name, leads: (c.leadIds || []).length, sent: c.sent, replies: c.replies, hot: c.hot, meetings: c.meetings, spend: c.spend,
-      replyRate: c.sent ? +(c.replies / c.sent * 100).toFixed(1) : 0 }));
+      replyRate: c.sent ? +(c.replies / c.sent * 100).toFixed(1) : null }));
     const segs = segments();
-    const best = byCampaign.slice().sort((a, b) => b.replyRate - a.replyRate)[0];
-    const worst = byCampaign.filter((c) => c.sent > 0).sort((a, b) => a.replyRate - b.replyRate)[0];
+    const measured = byCampaign.filter((c) => c.sent > 0);
+    const best = measured.slice().sort((a, b) => b.replyRate - a.replyRate)[0];
+    const worst = measured.slice().sort((a, b) => a.replyRate - b.replyRate)[0];
     const insights = [];
     if (best && worst && best !== worst && worst.replyRate > 0) {
       const mult = (best.replyRate / Math.max(0.1, worst.replyRate)).toFixed(1);
       insights.push(`"${best.name}" is converting ${mult}x better than "${worst.name}". Shift volume toward it.`);
     }
     if (best) insights.push(`Best-performing ICP: ${best.name} at a ${best.replyRate}% reply rate.`);
+    else insights.push("No campaign has sent anything yet, so there is no reply rate to compare.");
     const verifiedShare = Math.round(D.people.filter((p) => p.verified).length / D.people.length * 100);
     insights.push(`${verifiedShare}% of contacts in your reachable set have verified email. Unverified sends are the largest bounce risk.`);
     if (meetings) insights.push(`Cost per meeting is $${(spend / meetings).toFixed(2)} across ${meetings} booked.`);
     return {
       sent, replies, positive, hot, meetings, spend,
-      replyRate: sent ? +(replies / sent * 100).toFixed(1) : 0,
-      positiveRate: replies ? +(positive / replies * 100).toFixed(1) : 0,
-      costPerLead: replies ? +(spend / replies).toFixed(2) : 0,
-      costPerMeeting: meetings ? +(spend / meetings).toFixed(2) : 0,
+      replyRate: sent ? +(replies / sent * 100).toFixed(1) : null,
+      positiveRate: replies ? +(positive / replies * 100).toFixed(1) : null,
+      costPerLead: replies ? +(spend / replies).toFixed(2) : null,
+      costPerMeeting: meetings ? +(spend / meetings).toFixed(2) : null,
       byCampaign, segments: segs.slice(0, 6), insights,
     };
   }

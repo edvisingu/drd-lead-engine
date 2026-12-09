@@ -20,7 +20,7 @@ our reading of CASL and is pending qualified Canadian legal review. See
 |---|---|
 | Engine, scoring, research, reply classification | **working** |
 | Consent provenance, import, suppression | **working** |
-| Sequence executor, job runner, reply ingestion | **working** |
+| Sequence executor, job runner, reply ingestion | **working**; reply polling runs on its own and reads every page; stopped leads can be resumed |
 | Readiness gate, alerts, calendar booking | **working** |
 | Sending | **built, disarmed, draft-first** |
 | Contact data | **none yet.** The graph ships empty; the seed is generated sample data and is opt-in |
@@ -40,16 +40,37 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 ---
 
+## Try it in two minutes
+
+Needs [Node 22.5+](https://nodejs.org). Works the same on Windows, macOS and Linux.
+
+```bash
+git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+cd drd-lead-engine
+npm run demo
+```
+
+Open the address it prints and sign in with the password it prints. The demo
+uses sample data in `tmp/demo.db`, ignores any Google, Gmail or AI credentials
+on your machine, and cannot send email. `npm run simulate` shows one campaign
+run end to end, also without sending anything. Testers: follow
+[`docs/TESTER-GUIDE.md`](docs/TESTER-GUIDE.md).
+
 ## Run it
 
 Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
 
 ```bash
 npm start            # API + web client on http://localhost:8787
-npm run verify       # all ten test suites
-npm run readiness    # print the go-live gate for the default org
+npm run verify       # all fourteen test suites (972 checks); verify:server skips the browser suite
+npm run readiness    # print the go-live gate (explains a database that is not set up yet)
 npm run purge-demo   # remove generated sample contacts
-npm run seed         # build a DEMO database (sets DRD_DEMO=1)
+npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
+npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
+npm run demo         # sample-data demo with a printed password (tmp/demo.db)
+npm run audit:fuzz   # hostile input to every route; audit:load and audit:race too (docs/audit/stress-and-edge-cases.md)
+npm run docs:bundle  # rebuild docs/ALL-DOCS.md, every Markdown file in one
+npm run simulate     # one campaign end to end on a throwaway DB; nothing is sent (see docs/TESTER-GUIDE.md)
 ```
 
 A production database starts **empty**. That is correct, not broken. The
@@ -60,19 +81,33 @@ fiction makes every figure on every screen meaningless.
 ### Tests
 
 ```
-npm test               105   API and engine, against a live server and database
-npm run stress          93   safety invariants under adversarial input
-npm run e2e             30   operator journey over real HTTP
-npm run test:gmail      40   RFC 822, RFC 2047, RFC 8058 message construction
-npm run test:runner     55   job queue: crash recovery, races, idempotency
-npm run test:replies    56   reply ingestion, opt-out detection, auto-replies
-npm run test:sequences  67   the five sequence rules
-npm run test:calendar   26   slot arithmetic, buffers, timezones
-npm run test:unsub      17   the public unsubscribe route, incl. an XSS probe
-npm run test:ui         14   the operator flow driven through a real browser
+npm test               167   API and engine, against a live server and database
+npm run stress          97   safety invariants under adversarial input
+npm run e2e             64   operator journey over real HTTP, incl. validation, alerts, resume, counts
+npm run test:gmail      43   RFC 822, RFC 2047, RFC 8058 message construction
+npm run test:runner     61   job queue: crash recovery, races, idempotency, recurring jobs
+npm run test:replies   111   reply ingestion, opt-outs, hot-intent flags, paging, poll scheduling
+npm run test:sequences  96   the five sequence rules, out-of-office deferral, resuming stopped leads
+npm run test:calendar   38   slot arithmetic, timezones, the invite gate, double-booking
+npm run test:unsub      22   the public unsubscribe route, RFC 8058 one-click, an XSS probe
+npm run test:exposure   85   secrets, CSRF, CSP, sessions and logout, throttling, body caps, redaction
+npm run test:assets     46   reviewed personal pages behind {{asset_link}}
+npm run test:transport  82   the real Gmail transport through the gate; duplicate-send guards
+npm run test:ops        13   backups: snapshot, integrity check, pruning, refusals
+npm run test:ui         47   the operator flow driven through a real browser, charts included
                        ---
-                       503
+                       972
 ```
+
+`test:ui` prints NOT EXECUTED and exits 0 when Playwright or Chromium is missing.
+To run it, install both once with `npm run test:ui:setup`. That works on Windows,
+macOS and Linux and does not change `package.json` or the lockfile, so the app
+stays dependency-free. `npm run test:ui:required` (and CI) fail instead of
+skipping.
+
+Every npm script runs in cmd.exe, PowerShell and Git Bash alike, with no
+`script-shell` setting needed. CI runs the server suites on Windows
+(`windows-latest`, through cmd.exe) as well as Linux.
 
 The browser and HTTP layers are not redundant. Between them they caught a
 repaint function that did not exist, an import report destroyed by its own
@@ -91,9 +126,9 @@ stored XSS. None of those were visible below the HTTP layer.
 - **Dependabot** (`.github/dependabot.yml`) opens weekly pull requests for npm,
   GitHub Actions and the Docker base image. It stays on the Node 22 line.
   Dependabot reads its config from `main` only, so it starts once this file is
-  merged there. Anything vendored by hand is outside its reach and has to be
-  updated manually. Every update goes through CI and review, and nothing
-  merges itself.
+  merged there. It cannot see `vendor/`, so ECharts and Anime.js are updated by
+  hand (see `vendor/README.md`). Every update goes through CI and review, and
+  nothing merges itself.
 
 ---
 
@@ -121,18 +156,26 @@ in the research.
 
 ```
 app.js  engine.js  data.js  workspace.js  styles.css   the browser client
+techtext.js                                            the dashed-outline hero on the sign-in screen
+components.js                                          Find palette, tabs, intent filter, inline edit card, tour
 build.js                                               bundles the single-file artifact
 .coderabbit.yaml   .github/dependabot.yml              automated PR review and dependency updates
+vendor/            Apache ECharts and Anime.js, served by the app itself (see vendor/README.md)
 campaigns/drdsports.json                               sequence copy, two audiences
 server/
-  server.js        HTTP, routing, session auth, static
+  server.js        HTTP, security headers, CSRF, session auth, static
+  routes/          the API, one module per area (core, discovery, campaigns, compliance, public, operations)
+  sessions.js      revocable signed sessions
+  backup.js        verified online backups
   db.js            schema (28 tables), migrations
   consent.js       the five bases, expiry clocks, eligibility
   importer.js      CSV import, provenance enforcement, dedupe
   sending.js       the single send gate: caps, rates, footer, unsubscribe
   sequences.js     the step executor
-  runner.js        durable job queue
-  replies.js       reply ingestion and classification
+  runner.js        durable job queue (recurring jobs survive transient outages)
+  replies.js       reply ingestion, classification, scheduled polling
+  assets.js        reviewed personal pages and {{asset_link}}
+  research-memory.js  per-account research reuse
   calendar.js      Google Calendar free/busy and booking
   readiness.js     the go-live gate
   transports/gmail.js   draft-first Gmail transport
@@ -141,6 +184,7 @@ docs/
   GO-LIVE.md       the ordered path to sending
   CAMPAIGN-SETUP.md  Workspace, DNS, OAuth, the first campaign
   COMPLIANCE.md    what is settled, what is not, what counsel must decide
+  STUDENT-BUILD-REPORT.md  what the student build changed, why, and what needs a decision
 reports/           the competitive gap analysis
 research_notes/    the raw research behind it
 ```

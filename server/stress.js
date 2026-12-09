@@ -17,6 +17,7 @@
  * org-wide, and a large import stays correct and bounded in time.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const fs = require("fs");
 const os = require("os");
@@ -105,7 +106,7 @@ function mkMailbox(db, orgId, over) {
     // Deliberately give it every reason to be sendable: full consent, armed
     // org, active mailbox. Only `origin` should stop it.
     grantConsent(db, orgId, demoContact, "express");
-    const r = sending.send(db, orgId, { contactId: demoContact, subject: "hi", body: "hello" });
+    const r = await sending.send(db, orgId, { contactId: demoContact, subject: "hi", body: "hello" });
     ok("demo contact with express consent is still skipped", r.state === "SKIPPED", "state=" + r.state);
     ok("skip reason names demo data", r.skip_reason === "demo_contact", "reason=" + r.skip_reason);
 
@@ -125,19 +126,19 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
 
     const noConsent = mkContact(db, co, "import");
-    let r = sending.send(db, orgId, { contactId: noConsent, subject: "s", body: "b" });
+    let r = await sending.send(db, orgId, { contactId: noConsent, subject: "s", body: "b" });
     ok("contact with no consent row is skipped", r.skip_reason === "no_consent_record", "reason=" + r.skip_reason);
 
     // Expired implied-inquiry consent: captured 200 days ago, 180-day clock.
     const expired = mkContact(db, co, "import");
     grantConsent(db, orgId, expired, "implied_inquiry", Date.now() - 200 * consent.DAY);
-    r = sending.send(db, orgId, { contactId: expired, subject: "s", body: "b" });
+    r = await sending.send(db, orgId, { contactId: expired, subject: "s", body: "b" });
     ok("expired implied-inquiry consent is skipped", r.skip_reason === "consent_expired", "reason=" + r.skip_reason);
 
     // Still inside the window.
     const fresh = mkContact(db, co, "import");
     grantConsent(db, orgId, fresh, "implied_inquiry", Date.now() - 10 * consent.DAY);
-    r = sending.send(db, orgId, { contactId: fresh, subject: "s", body: "b" });
+    r = await sending.send(db, orgId, { contactId: fresh, subject: "s", body: "b" });
     ok("consent inside its window sends", r.state === "SENT", "state=" + r.state + " " + (r.skip_reason || ""));
 
     // Transaction basis: 24 months, so 400 days ago is still live.
@@ -166,7 +167,7 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
     const c = mkContact(db, co, "import");
     grantConsent(db, orgId, c, "express");
-    const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+    const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     ok("fully eligible contact is skipped while disarmed", r.skip_reason === "not_armed", "reason=" + r.skip_reason);
 
     // Arming is refused while blocking checks fail (no clearance recorded,
@@ -192,7 +193,7 @@ function mkMailbox(db, orgId, over) {
     }
     let sent = 0, skippedCap = 0;
     for (const c of contacts) {
-      const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+      const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
       if (r.state === "SENT") sent++;
       else if (r.skip_reason === "all_mailboxes_at_cap" || r.skip_reason === "mailbox_throttled") skippedCap++;
     }
@@ -205,7 +206,7 @@ function mkMailbox(db, orgId, over) {
     // Smartlead behaviour this is designed to avoid.
     const extra = mkContact(db, co, "import", "extra@capco.example");
     grantConsent(db, orgId, extra, "express");
-    const r2 = sending.send(db, orgId, { contactId: extra, campaignId: null, subject: "s", body: "b" });
+    const r2 = await sending.send(db, orgId, { contactId: extra, campaignId: null, subject: "s", body: "b" });
     ok("a different campaign does not reset the mailbox cap", r2.state === "SKIPPED", "state=" + r2.state);
   }
 
@@ -219,8 +220,8 @@ function mkMailbox(db, orgId, over) {
     const b = mkContact(db, co, "import", "gap2@gapco.example");
     grantConsent(db, orgId, a, "express");
     grantConsent(db, orgId, b, "express");
-    const r1 = sending.send(db, orgId, { contactId: a, subject: "s", body: "b" });
-    const r2 = sending.send(db, orgId, { contactId: b, subject: "s", body: "b" });
+    const r1 = await sending.send(db, orgId, { contactId: a, subject: "s", body: "b" });
+    const r2 = await sending.send(db, orgId, { contactId: b, subject: "s", body: "b" });
     ok("first send goes", r1.state === "SENT", r1.skip_reason || "");
     ok("second send inside the gap is skipped, not dropped", r2.state === "SKIPPED" && !!r2.skip_reason,
       "state=" + r2.state);
@@ -241,7 +242,7 @@ function mkMailbox(db, orgId, over) {
     for (let i = 0; i < 50; i++) {
       const c = mkContact(db, co, "import", "rate" + i + "@rateco.example");
       grantConsent(db, orgId, c, "express");
-      const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+      const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
       if (r.state === "SENT") sentIds.push(r.id);
     }
     ok("all 50 sent with no premature pause", sentIds.length === 50, "sent=" + sentIds.length);
@@ -261,7 +262,7 @@ function mkMailbox(db, orgId, over) {
     const co2 = mkCompany(db, "import");
     const one = mkContact(db, co2, "import", "solo@soloco.example");
     grantConsent(db, orgId2, one, "express");
-    const sr = sending.send(db, orgId2, { contactId: one, subject: "s", body: "b" });
+    const sr = await sending.send(db, orgId2, { contactId: one, subject: "s", body: "b" });
     sending.settle(db, orgId2, sr.id, "BOUNCED", "550");
     const r2 = sending.rates(db, mb2);
     ok("1 bounce out of 1 send is 100% but not actionable", r2.bouncePct === 100 && r2.actionable === false);
@@ -278,7 +279,7 @@ function mkMailbox(db, orgId, over) {
     for (let i = 0; i < 40; i++) {
       const c = mkContact(db, co, "import", "p" + i + "@pauseco.example");
       grantConsent(db, orgId, c, "express");
-      const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+      const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
       // 10% bounce: well past the 4% pause threshold.
       if (i % 10 === 0 && r.state === "SENT") sending.settle(db, orgId, r.id, "BOUNCED", "550");
     }
@@ -291,7 +292,7 @@ function mkMailbox(db, orgId, over) {
     // And a paused mailbox stops being used.
     const nxt = mkContact(db, co, "import", "after@pauseco.example");
     grantConsent(db, orgId, nxt, "express");
-    const r = sending.send(db, orgId, { contactId: nxt, subject: "s", body: "b" });
+    const r = await sending.send(db, orgId, { contactId: nxt, subject: "s", body: "b" });
     ok("no sends go through a paused mailbox", r.state === "SKIPPED" && r.skip_reason === "no_active_mailbox",
       "state=" + r.state + " reason=" + r.skip_reason);
   }
@@ -305,7 +306,7 @@ function mkMailbox(db, orgId, over) {
     const shared = "shared.person@unsubco.example";
     const c1 = mkContact(db, coA, "import", shared);
     grantConsent(db, orgId, c1, "express");
-    const s1 = sending.send(db, orgId, { contactId: c1, subject: "s", body: "b" });
+    const s1 = await sending.send(db, orgId, { contactId: c1, subject: "s", body: "b" });
     ok("message sent before unsubscribe", s1.state === "SENT", s1.skip_reason || "");
     ok("body carries an unsubscribe link",
       /\/u\//.test(db.prepare("SELECT body FROM sends WHERE id=?").get(s1.id).body || ""));
@@ -317,7 +318,7 @@ function mkMailbox(db, orgId, over) {
     ok("unsubscribe succeeds", u.ok === true, JSON.stringify(u));
     ok("unsubscribe is honoured immediately", !!u.at);
 
-    const again = sending.send(db, orgId, { contactId: c1, subject: "s", body: "b" });
+    const again = await sending.send(db, orgId, { contactId: c1, subject: "s", body: "b" });
     ok("no further sends after unsubscribe", again.state === "SKIPPED", "state=" + again.state);
     ok("the reason is suppression", again.skip_reason === "suppressed", "reason=" + again.skip_reason);
 
@@ -326,7 +327,7 @@ function mkMailbox(db, orgId, over) {
     const coB = mkCompany(db, "import");
     const c2 = mkContact(db, coB, "import", shared);
     grantConsent(db, orgId, c2, "express");
-    const other = sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" });
+    const other = await sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" });
     ok("the same address under another brand is also suppressed",
       other.state === "SKIPPED" && other.skip_reason === "suppressed",
       "state=" + other.state + " reason=" + other.skip_reason);
@@ -343,17 +344,17 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
     const c = mkContact(db, co, "import", "bouncer@bounceco.example");
     grantConsent(db, orgId, c, "express");
-    const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+    const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     sending.settle(db, orgId, r.id, "BOUNCED", "550 user unknown");
-    const again = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+    const again = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     ok("a bounced address is not retried", again.skip_reason === "suppressed", "reason=" + again.skip_reason);
 
     const c2 = mkContact(db, co, "import", "complainer@bounceco.example");
     grantConsent(db, orgId, c2, "express");
-    const r2 = sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" });
+    const r2 = await sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" });
     sending.settle(db, orgId, r2.id, "COMPLAINED", "spam report");
     ok("a complaining address is suppressed",
-      sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" }).skip_reason === "suppressed");
+      (await sending.send(db, orgId, { contactId: c2, subject: "s", body: "b" })).skip_reason === "suppressed");
   }
 
   // ================================= 10. missing identification blocks send
@@ -364,7 +365,7 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
     const c = mkContact(db, co, "import", "noid@noidco.example");
     grantConsent(db, orgId, c, "express");
-    const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+    const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     ok("send refused without sender identification",
       r.state === "SKIPPED" && r.skip_reason === "missing_sender_identification",
       "state=" + r.state + " reason=" + r.skip_reason);
@@ -468,7 +469,7 @@ function mkMailbox(db, orgId, over) {
     for (let i = 0; i < 5; i++) {
       const c = mkContact(db, co, "import", "sk" + i + "@skipco.example");
       grantConsent(db, orgId, c, "express");
-      sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+      await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     }
     const rep = sending.skipReport(db, orgId);
     const total = rep.reduce((s, r) => s + r.n, 0);
@@ -546,11 +547,11 @@ function mkMailbox(db, orgId, over) {
     const ad = mkContact(db, co, "import", "ad@brandco.example");
     grantConsent(db, orgId, ad, "implied_publication", Date.now(), "drdsports");
 
-    const forSports = sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "drdsports" });
+    const forSports = await sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "drdsports" });
     ok("sends for the brand the basis names", forSports.state === "SENT",
       "state=" + forSports.state + " reason=" + (forSports.skip_reason || ""));
 
-    const forOther = sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "crediversity" });
+    const forOther = await sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "crediversity" });
     ok("refuses the same contact for a different brand",
       forOther.state === "SKIPPED" && forOther.skip_reason === "no_consent_for_brand",
       "state=" + forOther.state + " reason=" + forOther.skip_reason);
@@ -559,7 +560,7 @@ function mkMailbox(db, orgId, over) {
     const blanket = mkContact(db, co, "import", "blanket@brandco.example");
     grantConsent(db, orgId, blanket, "express", Date.now(), null);
     ok("a blanket basis applies to any brand",
-      sending.send(db, orgId, { contactId: blanket, subject: "s", body: "b", brandId: "crediversity" }).state === "SENT");
+      (await sending.send(db, orgId, { contactId: blanket, subject: "s", body: "b", brandId: "crediversity" })).state === "SENT");
 
     // The reason distinguishes "none at all" from "none for this brand":
     // different remedies, so they must not collapse into one key.
@@ -572,11 +573,11 @@ function mkMailbox(db, orgId, over) {
     const tok = sending.unsubToken(db, orgId, ad);
     sending.unsubscribe(db, orgId, tok);
     ok("unsubscribe from one brand blocks every brand",
-      sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "drdsports" }).skip_reason === "suppressed");
+      (await sending.send(db, orgId, { contactId: ad, subject: "s", body: "b", brandId: "drdsports" })).skip_reason === "suppressed");
     const other = mkContact(db, co, "import", "ad@brandco.example");
     grantConsent(db, orgId, other, "express", Date.now(), "edvisingu");
     ok("the same address re-added under another brand is still suppressed",
-      sending.send(db, orgId, { contactId: other, subject: "s", body: "b", brandId: "edvisingu" }).skip_reason === "suppressed");
+      (await sending.send(db, orgId, { contactId: other, subject: "s", body: "b", brandId: "edvisingu" })).skip_reason === "suppressed");
   }
 
   // ========================= 17. every send records the consent it relied on
@@ -587,7 +588,7 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
     const c = mkContact(db, co, "import", "audit@auditco.example");
     grantConsent(db, orgId, c, "implied_publication", Date.now(), "drdsports");
-    const r = sending.send(db, orgId, { contactId: c, subject: "s", body: "b", brandId: "drdsports" });
+    const r = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b", brandId: "drdsports" });
     const row = db.prepare("SELECT consent_id, brand_id FROM sends WHERE id=?").get(r.id);
     ok("the send stores the consent record id", !!row.consent_id, "consent_id=" + row.consent_id);
     ok("the send stores the brand", row.brand_id === "drdsports", "brand=" + row.brand_id);
@@ -614,7 +615,7 @@ function mkMailbox(db, orgId, over) {
     for (let i = 0; i < 6; i++) {
       const c = mkContact(db, co, "import", "dr" + i + "@draftco.example");
       grantConsent(db, orgId, c, "express");
-      made.push(sending.send(db, orgId, { contactId: c, subject: "s", body: "b" }));
+      made.push(await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" }));
     }
     ok("drafts are recorded as DRAFTED, not SENT",
       made.every((r) => r.state === "DRAFTED"), made.map((r) => r.state).join(","));
@@ -641,7 +642,7 @@ function mkMailbox(db, orgId, over) {
     const co = mkCompany(db, "import");
     const c = mkContact(db, co, "import", "scope@scopeco.example");
     grantConsent(db, orgId, c, "express");
-    const s = sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
+    const s = await sending.send(db, orgId, { contactId: c, subject: "s", body: "b" });
     sending.unsubscribe(db, orgId, sending.unsubToken(db, orgId, c));
 
     const row = db.prepare("SELECT scope FROM suppressions WHERE value=?").get("scope@scopeco.example");
@@ -668,7 +669,7 @@ function mkMailbox(db, orgId, over) {
     const c2 = mkContact(db, co2, "import", "scope@scopeco.example");
     grantConsent(db, orgId, c2, "express", Date.now(), "another-brand");
     ok("the same address under another brand is still blocked",
-      sending.send(db, orgId, { contactId: c2, subject: "s", body: "b", brandId: "another-brand" })
+      (await sending.send(db, orgId, { contactId: c2, subject: "s", body: "b", brandId: "another-brand" }))
         .skip_reason === "suppressed");
   }
 
@@ -706,7 +707,7 @@ function mkMailbox(db, orgId, over) {
   }
   console.log("=".repeat(64));
   try { fs.rmSync(tmp, { recursive: true, force: true }); } catch (e) {}
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })().catch((e) => {
   console.error("\nstress harness crashed:", e);
   process.exit(1);

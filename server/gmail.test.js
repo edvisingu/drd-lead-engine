@@ -12,6 +12,7 @@
  * against a real account once credentials exist.
  */
 "use strict";
+const { finish } = require("./testing/exit.js");
 
 const g = require("./transports/gmail.js");
 
@@ -175,7 +176,7 @@ section("base64url encoding for the API");
 
 section("Credential handling — fail loudly, never silently");
 (async () => {
-  const t = g.createTransport({ mode: "draft", credentialEnv: "DEFINITELY_NOT_SET_12345" });
+  const t = g.createTransport({ mode: "draft", credentialEnv: "GMAIL_REFRESH_DEFINITELY_NOT_SET" });
   const saved = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET };
   delete process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_SECRET;
@@ -183,7 +184,7 @@ section("Credential handling — fail loudly, never silently");
   ok("missing credentials produce a failure, not a silent success", r.ok === false, JSON.stringify(r));
   ok("the error names every missing variable",
     /GOOGLE_CLIENT_ID/.test(r.error) && /GOOGLE_CLIENT_SECRET/.test(r.error) &&
-    /DEFINITELY_NOT_SET_12345/.test(r.error), r.error);
+    /GMAIL_REFRESH_DEFINITELY_NOT_SET/.test(r.error), r.error);
   ok("the error states credentials are not stored in the database",
     /never live in the database/.test(r.error));
   if (saved.id) process.env.GOOGLE_CLIENT_ID = saved.id;
@@ -201,10 +202,10 @@ section("Credential handling — fail loudly, never silently");
   const sa = { id: process.env.GOOGLE_CLIENT_ID, sec: process.env.GOOGLE_CLIENT_SECRET };
   delete process.env.GOOGLE_CLIENT_ID;
   delete process.env.GOOGLE_CLIENT_SECRET;
-  const v = await g.verifiedSendAs({ credentialEnv: "DEFINITELY_NOT_SET_12345" });
+  const v = await g.verifiedSendAs({ credentialEnv: "GMAIL_REFRESH_DEFINITELY_NOT_SET" });
   ok("send-as check fails closed when credentials are absent", v.ok === false);
   ok("it names every missing credential",
-    /GOOGLE_CLIENT_ID/.test(v.error) && /DEFINITELY_NOT_SET_12345/.test(v.error), v.error);
+    /GOOGLE_CLIENT_ID/.test(v.error) && /GMAIL_REFRESH_DEFINITELY_NOT_SET/.test(v.error), v.error);
   ok("it returns no addresses when it could not check", v.addresses === undefined);
   if (sa.id) process.env.GOOGLE_CLIENT_ID = sa.id;
   if (sa.sec) process.env.GOOGLE_CLIENT_SECRET = sa.sec;
@@ -220,5 +221,5 @@ section("Credential handling — fail loudly, never silently");
     failures.forEach((f) => console.log("  - " + f));
   }
   console.log("=".repeat(60));
-  process.exit(fail === 0 ? 0 : 1);
+  finish(fail === 0 ? 0 : 1);
 })();
