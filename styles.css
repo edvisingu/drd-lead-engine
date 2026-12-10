@@ -604,7 +604,11 @@ td.num, td.right.num { font-size: var(--t-fine); color: var(--fg); }
   display: grid; grid-template-columns: 76px minmax(0, 1fr) 20px; align-items: center; gap: 14px;
   width: 100%; padding: 13px 8px 13px 0; text-align: left; border-radius: 0;
 }
-.todo-row:hover { background: var(--ink-1); }
+/* Hover: the row's ground wipes in from the left; the row itself stays put. */
+.todo-row { position: relative; isolation: isolate; }
+.todo-row::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ink-1);
+  transform: scaleX(0); transform-origin: 0 50%; transition: transform 360ms var(--ease-out); }
+.todo-row:hover::before, .todo-row:focus-visible::before { transform: scaleX(1); }
 .todo-n { font-size: 26px; font-weight: 500; line-height: 1; color: var(--fg); text-align: right; letter-spacing: -0.03em; }
 .todo-row.hot .todo-n { color: var(--gold-lift); }
 .todo-row.risk .todo-n { color: var(--mid); }
@@ -867,10 +871,8 @@ pre.code {
    when the view changes). A filter or tab re-render of the same screen does
    not replay it. */
 @keyframes rise-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
-.page.enter > * { animation: rise-in var(--slow) var(--ease-out) both; }
-.page.enter > *:nth-child(2) { animation-delay: 40ms; }
-.page.enter > *:nth-child(3) { animation-delay: 80ms; }
-.page.enter > *:nth-child(4) { animation-delay: 120ms; }
+/* Screen entrances are driven by Anime.js (app.js enterPage) so they can
+   stagger, unblur and be skipped under reduced motion. */
 
 /* ---- figures --------------------------------------------------------- */
 .stat .v { transition: color var(--base) var(--ease); }
@@ -1209,3 +1211,75 @@ th .term { text-decoration-thickness: 1px; }
   .tip { animation: none; }
   .toast { transition: none; }
 }
+
+
+/* ======================================================== MOTION
+   See the motion thesis in app.js. Durations: 120-300 ms for feedback, 400-
+   600 ms for continuity, up to 1.1 s for the one authored moment (the
+   Overview counters). One curve family: exponential ease-out. */
+
+/* ---- rail: a highlight that glides to the chosen screen --------------- */
+.nav { position: relative; }
+.nav button { position: relative; z-index: 1; }
+.nav-glide { position: absolute; left: 10px; right: 10px; top: 0; z-index: 0; border-radius: var(--r-sm);
+  background: var(--ink-4); box-shadow: inset 0 0 0 1px var(--rule-strong); pointer-events: none; }
+.nav:has(.nav-glide) button.on { background: transparent; }
+.nav button .ic { transition: transform 260ms var(--ease-out), color 160ms var(--ease), opacity 160ms var(--ease); }
+.nav button:hover .ic { transform: translateX(2px); }
+.nav button.on .ic { transform: none; }
+
+/* ---- rolling digits ---------------------------------------------------- */
+.odo { display: inline-block; height: 1em; line-height: 1; overflow: hidden; vertical-align: top; }
+.odo-col { display: block; will-change: transform; }
+.odo-col > span { display: block; height: 1em; line-height: 1; }
+.todo-n { line-height: 1; }
+
+/* ---- Overview: a gold rule wipes under each row as it arrives ---------- */
+.todo-list li { position: relative; }
+.todo-list li.wipe { animation: row-in 560ms var(--ease-out) var(--wipe-d, 0ms) backwards; }
+.todo-list li.wipe::after {
+  content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: var(--gold);
+  transform-origin: 0 50%; opacity: 0; animation: rule-wipe 900ms var(--ease-out) var(--wipe-d, 0ms) backwards;
+}
+@keyframes row-in { from { clip-path: inset(0 100% 0 0); opacity: .2; } to { clip-path: inset(0 0 0 0); opacity: 1; } }
+@keyframes rule-wipe {
+  0% { transform: scaleX(0); opacity: 1; }
+  55% { transform: scaleX(1); opacity: 1; }
+  100% { transform: scaleX(1); opacity: 0; }
+}
+
+/* ---- drawer and veil: the veil fades, the drawer glides --------------- */
+.veil { display: block; opacity: 0; pointer-events: none; transition: opacity 280ms var(--ease-out); }
+.veil.on { opacity: 1; pointer-events: auto; }
+.drawer { transition: transform 460ms cubic-bezier(.16, 1, .3, 1); box-shadow: -24px 0 48px -24px rgba(0, 0, 0, .6); }
+.drawer:not(.on) { transition-duration: 240ms; transition-timing-function: cubic-bezier(.4, 0, 1, 1); }
+.drawer.on .d-in { animation: drawer-item 560ms cubic-bezier(.16, 1, .3, 1) calc(80ms + var(--di, 0) * 45ms) backwards; }
+@keyframes drawer-item { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: none; } }
+
+/* ---- a screen arriving: blocks rise and come into focus in turn -------- */
+.p-in { animation: page-item 640ms cubic-bezier(.16, 1, .3, 1) calc(var(--pi, 0) * 60ms) backwards; }
+@keyframes page-item { from { opacity: 0; transform: translateY(18px); filter: blur(6px); } to { opacity: 1; transform: none; filter: none; } }
+/* ---- a new conversation slides in ------------------------------------- */
+.t-in { animation: thread-item 460ms cubic-bezier(.16, 1, .3, 1) calc(var(--ti, 0) * 40ms) backwards; }
+@keyframes thread-item { from { opacity: 0; transform: translateY(12px); } to { opacity: 1; transform: none; } }
+
+/* ---- toasts arrive with weight ---------------------------------------- */
+.toast { animation: toast-in 440ms cubic-bezier(.16, 1, .3, 1) backwards; }
+@keyframes toast-in { from { opacity: 0; transform: translateY(20px) scale(.96); } to { opacity: 1; transform: none; } }
+
+/* ---- status strip: a ring when the state changes ---------------------- */
+.sysstate.ss-flash { animation: ss-flash 900ms var(--ease-out); }
+@keyframes ss-flash { 0% { box-shadow: 0 0 0 0 var(--tone); } 100% { box-shadow: 0 0 0 10px transparent; } }
+
+/* ---- buttons: icons lean toward the action ----------------------------- */
+.btn .ic { transition: transform 220ms var(--ease-out); }
+.btn:hover .ic { transform: translateX(1.5px); }
+
+@media (prefers-reduced-motion: reduce) {
+  .todo-list li.wipe, .todo-list li.wipe::after, .drawer.on .d-in, .p-in, .t-in { animation: none; }
+  .todo-row::before { transition: none; }
+  .toast { animation: toast-fade 160ms linear backwards; }
+  .sysstate.ss-flash { animation: none; }
+  .nav button:hover .ic, .btn:hover .ic { transform: none; }
+}
+@keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }

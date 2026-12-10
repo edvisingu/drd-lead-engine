@@ -271,11 +271,13 @@
     });
     $$(".js-nav").forEach((el) => (el.innerHTML = html));
     $$(".js-nav button[data-nav]").forEach((b) => (b.onclick = () => { closeSheet(); go(b.dataset.nav); }));
+    placeNavGlide();
     $$(".js-nav [data-fold]").forEach((b) => (b.onclick = () => {
       const willOpen = b.getAttribute("aria-expanded") !== "true";
       state.adminOpen = willOpen;
       $$(".js-nav [data-fold]").forEach((x) => x.setAttribute("aria-expanded", String(willOpen)));
       $$(".js-nav .admin-list").forEach((l) => (l.hidden = !willOpen));
+      navTops.length = 0; placeNavGlide();
     }));
     renderMobileBar();
 
@@ -354,7 +356,7 @@
       "Research, the Agent feed and the brand tiles; everything else is live.</span></span></div>";
   }
 
-  let shownView = null;
+  let shownView = null, shownOnce = false;
   function go(view) {
     const changed = view !== shownView;
     shownView = view;
@@ -365,7 +367,10 @@
     $("#ptitle").textContent = t ? t.t : view;
     // The brand scopes every pipeline screen, so it is named where the screen
     // is: "DRDverse / Inbox", not only in a select in the rail.
-    const sc = $("#pscope"); if (sc) sc.textContent = brand().name || "";
+    const sc = $("#pscope");
+    if (sc) { const was = sc.textContent; sc.textContent = brand().name || ""; if (was && was !== sc.textContent) rollIn(sc); }
+    if (changed && shownOnce) rollIn($("#ptitle"));
+    shownOnce = true;
     const fn = VIEWS[view];
     disposeCharts();
     // Entrance motion is for arriving at a screen. A filter, tab or toggle
@@ -377,6 +382,7 @@
     $$("[data-banner]").forEach((b) => b.addEventListener("click", () => go(b.dataset.banner)));
     window.scrollTo(0, 0);
     finishPage(changed);
+    motionIn(changed);
     drawCharts();
   }
 
@@ -408,11 +414,11 @@
     // loop below is the fallback if that file failed to load.
     if (window.anime) {
       const o = { v: 0 };
-      window.anime({ targets: o, v: target, duration: 300, easing: "easeOutExpo",
+      window.anime({ targets: o, v: target, duration: 900, easing: "easeOutExpo",
         update: () => { el.textContent = fmt(o.v); }, complete: () => { el.textContent = text; } });
       return;
     }
-    const t0 = performance.now(), dur = 300;
+    const t0 = performance.now(), dur = 900;
     (function step(now) {
       const k = Math.min(1, (now - t0) / dur);
       if (k >= 1) { el.textContent = text; return; }
@@ -464,7 +470,8 @@
   }
   function chartBase(t) {
     return {
-      animation: !REDUCED_MOTION, animationDuration: 300, animationEasing: "cubicOut",
+      animation: !REDUCED_MOTION, animationDuration: 1000, animationEasing: "cubicOut",
+      animationDelay: (i) => i * 30, animationDurationUpdate: 500,
       textStyle: { fontFamily: t.font, color: t.text, fontSize: 12 },
       grid: { left: 8, right: 44, top: 12, bottom: 8, containLabel: true },
       tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, backgroundColor: t.surface, borderColor: t.rule,
@@ -638,7 +645,7 @@
     if (viewChanged && !REDUCED_MOTION && window.anime && state.view !== "golive") {
       const fills = $$("#page .bars .track i");
       if (fills.length) window.anime({ targets: fills, width: (el) => ["0%", el.style.width],
-        delay: window.anime.stagger(20, { start: 0 }), duration: 280, easing: "easeOutCubic" });
+        delay: window.anime.stagger(60, { start: 200 }), duration: 800, easing: "easeOutExpo" });
     }
 
     // 4. Scroll reveal. Only what starts below the fold is hidden, and only by
@@ -671,6 +678,88 @@
     // scroll further into view, so any inset would leave it hidden for good.
     }, { threshold: 0 });
     marked.forEach((el) => revealIO.observe(el));
+  }
+
+  // ---------------------------------------------------------------- motion
+  /* Motion thesis. Overview's arrival is the one authored moment: the counts
+   * of what needs you roll in like a mechanical counter while a gold rule
+   * wipes under each row. Everything else is continuity: a highlight that
+   * glides along the rail to the screen you chose, screens that rise into
+   * focus, drawers whose contents follow them in, a conversation that slides
+   * in when you change thread, charts that draw. Go live never moves: a
+   * reading caught mid-animation there could be misread. With reduced motion
+   * on, none of this runs; state changes simply happen. */
+  const A = (o) => (window.anime && !REDUCED_MOTION ? window.anime(o) : null);
+  const stagger = (ms, o) => (window.anime ? window.anime.stagger(ms, o) : 0);
+
+  // Rolling digits (after React Bits Counter): each digit is a column 0-9
+  // that scrolls to its value. The plain number is restored when it lands.
+  function odometer(el, delay) {
+    const text = el.textContent;
+    if (!/\d/.test(text) || !window.anime || REDUCED_MOTION) return;
+    const digits = text.replace(/\D/g, "").split("").map(Number);
+    el.setAttribute("aria-label", text);
+    el.innerHTML = text.split("").map((ch) => /\d/.test(ch)
+      ? '<span class="odo" aria-hidden="true"><span class="odo-col">' +
+        "0123456789".split("").map((d) => "<span>" + d + "</span>").join("") + "</span></span>"
+      : '<span aria-hidden="true">' + esc(ch) + "</span>").join("");
+    A({ targets: el.querySelectorAll(".odo-col"), translateY: (c, i) => ["0em", -digits[i] + "em"],
+      duration: 950, delay: stagger(70, { start: delay || 0 }), easing: "easeOutExpo",
+      complete: () => { el.textContent = text; el.removeAttribute("aria-label"); } });
+  }
+
+  // A screen arriving: its blocks rise and come into focus, one after another.
+  // Staggered in CSS (styles.css, MOTION) so content is never left hidden.
+  function cascade(els, cls, prop) {
+    els.forEach((el, i) => {
+      el.style.setProperty(prop, i);
+      el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls);
+      el.addEventListener("animationend", () => el.classList.remove(cls), { once: true });
+    });
+  }
+  function enterPage() {
+    cascade($$("#page > *").filter((el) => !el.classList.contains("rv")).slice(0, 8), "p-in", "--pi");
+  }
+
+  // Overview's moment: each row of "What needs you" wipes in behind a gold
+  // rule, and its count rolls up.
+  function enterTodo() {
+    const rows = $$("#page .todo-list li");
+    rows.forEach((li, i) => {
+      const d = 160 + i * 80;
+      li.style.setProperty("--wipe-d", d + "ms");
+      li.classList.add("wipe");
+      setTimeout(() => li.classList.remove("wipe"), d + 950);
+      const n = li.querySelector(".todo-n");
+      if (n) odometer(n, d + 40);
+    });
+  }
+
+  // The rail: a highlight slides from the last screen to the new one. The nav
+  // is re-rendered on every go(), so the previous position is remembered.
+  const navTops = [];
+  function placeNavGlide() {
+    $$(".js-nav").forEach((nav, i) => {
+      const on = nav.querySelector("button.on");
+      let g = nav.querySelector(".nav-glide");
+      if (!on || !on.offsetParent) { if (g) g.remove(); return; }
+      if (!g) { g = document.createElement("span"); g.className = "nav-glide"; g.setAttribute("aria-hidden", "true"); nav.prepend(g); }
+      const top = on.offsetTop, h = on.offsetHeight;
+      g.style.height = h + "px";
+      const from = navTops[i];
+      if (from == null || from === top || !window.anime || REDUCED_MOTION) g.style.transform = "translateY(" + top + "px)";
+      else window.anime({ targets: g, translateY: [from, top], duration: 420, easing: "easeOutExpo" });
+      navTops[i] = top;
+    });
+  }
+
+  // A word that changed in the top bar rolls in rather than swapping.
+  function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }
+
+  function motionIn(viewChanged) {
+    if (!viewChanged || REDUCED_MOTION) return;
+    enterPage();
+    if (state.view === "overview") enterTodo();
   }
 
   // Enter or Space on a focused row does what a click does. Checkboxes and
@@ -1924,8 +2013,22 @@
     onPick: (el) => { state.inbox.kbd = true; el.click(); },
   }) : null;
   document.addEventListener("keydown", (e) => { if (inboxNav && state.view === "inbox" && !document.querySelector(".cmdk-panel, .tour-backdrop")) inboxNav.onKey(e); });
+  async function loadThread(conv) {
+    conv.loading = true;
+    try {
+      const full = await WS.push.conversation(conv.id);
+      conv.messages = full.data.messages.map(function (m) { return { dir: m.direction, text: m.body, at: m.at }; });
+      conv.intentMeta = Object.assign({}, conv.intentMeta, full.data.intent_meta || {});
+    } catch (e) { conv.messages = []; toast("Could not load this conversation" + (e.message ? " (" + e.message + ")" : "") + ". Select it again to retry."); }
+    conv.loading = false;
+    if (state.view === "inbox" && state.inbox.active === conv.id) go("inbox");
+  }
+  let shownThread = null;
   WIRE.inbox = function () {
     if (inboxNav) inboxNav.place();
+    if (shownThread && state.inbox.active && shownThread !== state.inbox.active && !REDUCED_MOTION)
+      cascade($$(".thread-view > *").slice(0, 8), "t-in", "--ti");
+    shownThread = state.inbox.active;
     if (window.DRDUI && window.DRDUI.edgeFade) { window.DRDUI.edgeFade($(".thread-list")); window.DRDUI.edgeFade($(".thread-view")); }
     if (state.inbox.kbd) { state.inbox.kbd = false; const on = $(".thread.on"); if (on) on.focus({ preventScroll: true }); }
     $$(".thread[data-th]").forEach((t) => t.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); t.click(); } }));
@@ -1950,20 +2053,16 @@
       });
     }
     $$("[data-th]").forEach(function (d) {
-      d.onclick = async function () {
+      d.onclick = function () {
         state.inbox.active = d.dataset.th;
         go("inbox");
-        const conv = ws.conversations.find(function (x) { return x.id === d.dataset.th; });
-        if (conv && conv.messages === null) {
-          try {
-            const full = await WS.push.conversation(conv.id);
-            conv.messages = full.data.messages.map(function (m) { return { dir: m.direction, text: m.body, at: m.at }; });
-            conv.intentMeta = Object.assign({}, conv.intentMeta, full.data.intent_meta || {});
-          } catch (e) { conv.messages = []; toast("Could not load this conversation" + (e.message ? " (" + e.message + ")" : "") + ". Select it again to retry."); }
-          if (state.view === "inbox" && state.inbox.active === conv.id) go("inbox");
-        }
       };
     });
+    // The selected thread's messages load whenever it is shown without them,
+    // including the thread Inbox selects for you on arrival. They used to load
+    // only on a click, so the first thread sat on "Loading" until one.
+    const shown = ws.conversations.find((x) => x.id === state.inbox.active);
+    if (shown && shown.messages === null && !shown.loading) loadThread(shown);
     const oc = $("[data-open-co]"); if (oc) oc.onclick = () => openCompany(oc.dataset.openCo);
     const send = $("[data-send]");
     if (send) send.onclick = async () => {
@@ -2447,6 +2546,10 @@
     $("#drawer").classList.add("on"); $("#veil").classList.add("on");
     const x = $("#drawer .x"); if (x) { x.onclick = closeDrawer; x.focus(); }
     applyTerms($("#drawer"));
+    // Its contents follow it in, staggered in CSS (styles.css, MOTION), so a
+    // stalled script can never leave them invisible.
+    $$("#drawer .drawer-h, #drawer .drawer-b > *, #drawer .drawer-f").slice(0, 10)
+      .forEach((el, i) => { el.style.setProperty("--di", i); el.classList.add("d-in"); });
     if (window.DRDUI && window.DRDUI.edgeFade) { const b = $("#drawer .drawer-b"); if (b) { b.removeAttribute("data-fade"); window.DRDUI.edgeFade(b); } }
   }
   function closeDrawer() {
@@ -2698,6 +2801,9 @@
     const strip = $("#sysstate");
     if (!strip) return;
     const mode = $("#modepill"), rest = $("#ssrest");
+    if (strip.dataset.tone && strip.dataset.tone !== s.tone && !REDUCED_MOTION) {
+      strip.classList.remove("ss-flash"); void strip.offsetWidth; strip.classList.add("ss-flash");
+    }
     strip.dataset.tone = s.tone;
     mode.textContent = s.unreachable ? "Server unreachable" : s.backend ? "Partly sample" : "Local demo";
     const bits = [], words = [mode.textContent];
@@ -2839,6 +2945,7 @@
     paintStatus();
     mountPalette();
     go("overview");
+    A({ targets: $$("#sysstate > *"), opacity: [0, 1], translateX: [-10, 0], delay: stagger(90, { start: 350 }), duration: 560, easing: "easeOutExpo" });
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 
