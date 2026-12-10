@@ -1286,6 +1286,56 @@ th .term { text-decoration-thickness: 1px; }
   .nav button:hover .ic, .btn:hover .ic { transform: none; }
 }
 @keyframes toast-fade { from { opacity: 0; } to { opacity: 1; } }
+
+/* ======================================================== MOTION, MORE
+   Same rules as above: exponential ease-out, staggers capped, no loops. */
+
+/* ---- lists arrive as lists -------------------------------------------- */
+.r-in { animation: row-item 520ms cubic-bezier(.16, 1, .3, 1) calc(140ms + min(var(--ri, 0), 12) * 28ms) backwards; }
+@keyframes row-item { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+
+/* ---- serif headlines rise out of a mask -------------------------------- */
+.h-in { animation: headline 760ms cubic-bezier(.16, 1, .3, 1) 60ms backwards; }
+@keyframes headline {
+  from { clip-path: inset(0 0 100% 0); transform: translateY(55%); }
+  to { clip-path: inset(0 0 -10% 0); transform: none; }
+}
+
+/* ---- first load: the rail builds itself -------------------------------- */
+.b-in { animation: rail-item 620ms cubic-bezier(.16, 1, .3, 1) calc(80ms + var(--bi, 0) * 26ms) backwards; }
+@keyframes rail-item { from { opacity: 0; transform: translateX(-14px); } to { opacity: 1; transform: none; } }
+
+/* ---- phone: the More sheet's links cascade; the active tab lifts ------- */
+.s-in { animation: rail-item 480ms cubic-bezier(.16, 1, .3, 1) calc(120ms + var(--si, 0) * 22ms) backwards; }
+.mobilebar button svg { transition: transform 320ms cubic-bezier(.16, 1, .3, 1); }
+.mobilebar button.on svg { transform: translateY(-2px); }
+
+/* ---- the agent log: a new entry slides in under a gold wash ------------ */
+.feed .it.fresh { animation: feed-fresh 1600ms cubic-bezier(.16, 1, .3, 1) backwards; border-radius: 2px; }
+@keyframes feed-fresh {
+  0% { opacity: 0; transform: translateY(-10px); background: var(--gold-wash); }
+  25% { opacity: 1; transform: none; background: var(--gold-wash); }
+  100% { background: transparent; }
+}
+.btn.is-busy { opacity: 1; }
+.btn.is-busy .smark { margin-right: 1px; }
+
+/* ---- icons that draw themselves (empty states, the tour) --------------- */
+svg.draw path, svg.draw circle, svg.draw rect, svg.draw line, svg.draw polyline {
+  stroke-dasharray: 1; stroke-dashoffset: 1; animation: draw-stroke 900ms cubic-bezier(.65, 0, .35, 1) 160ms forwards;
+}
+@keyframes draw-stroke { to { stroke-dashoffset: 0; } }
+
+/* ---- press: buttons give a little under the finger --------------------- */
+.btn:active:not([disabled]):not(.hold) { transform: translateY(1px) scale(.975); transition-duration: 60ms; }
+
+@media (prefers-reduced-motion: reduce) {
+  .r-in, .h-in, .b-in, .s-in, .feed .it.fresh { animation: none; }
+  svg.draw path, svg.draw circle, svg.draw rect, svg.draw line, svg.draw polyline { animation: none; stroke-dashoffset: 0; }
+  .mobilebar button.on svg, .btn:active:not([disabled]) { transform: none; }
+}
+/* A running mark on the gold primary button reads in ink, not gold-on-gold. */
+.btn:not(.ghost):not(.danger) .smark-running { color: var(--ink); }
 </style>
 <a class="skip" href="#page">Skip to content</a>
   <div class="app">
@@ -2989,8 +3039,11 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       panel.style.top = Math.max(12, r.top - 8) + "px";
       panel.style.left = Math.max(12, Math.min(r.left - 8, window.innerWidth - w - 12)) + "px";
       trigger.setAttribute("aria-expanded", "true");
-      animate({ targets: backdrop, opacity: [0, 1], duration: 150, easing: "easeOutQuad" });
-      animate({ targets: panel, opacity: [0, 1], scale: [0.96, 1], translateY: [-4, 0], duration: 150, easing: "easeOutQuad" });
+      animate({ targets: backdrop, opacity: [0, 1], duration: 220, easing: "easeOutQuad" });
+      animate({ targets: panel, opacity: [0, 1], scale: [0.94, 1], translateY: [-10, 0], filter: ["blur(6px)", "blur(0px)"],
+        duration: 360, easing: "easeOutExpo", complete: () => { panel.style.filter = ""; } });
+      animate({ targets: Array.from(panel.querySelectorAll(".cmdk-option")).slice(0, 9), opacity: [0, 1], translateY: [6, 0],
+        delay: window.anime ? window.anime.stagger(22, { start: 90 }) : 0, duration: 320, easing: "easeOutExpo" });
       setTimeout(() => input.focus(), 0);
     }
     function close(skipFocus) {
@@ -3220,7 +3273,9 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       backdrop.querySelectorAll(".tour-dots i").forEach((d, k) => d.classList.toggle("on", k === i));
       backdrop.querySelector(".tour-back").disabled = i === 0;
       backdrop.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Done" : "Next";
-      if (dir) animate({ targets: body, opacity: [0, 1], translateX: [dir * 14, 0], duration: 220, easing: "easeOutQuad" });
+      drawIn(body.querySelector(".tour-tile svg"));
+      if (dir) animate({ targets: Array.from(body.children), opacity: [0, 1], translateX: [dir * 28, 0],
+        delay: window.anime ? window.anime.stagger(40) : 0, duration: 420, easing: "easeOutExpo" });
     }
     function go(d) { const n = i + d; if (n < 0) return; if (n >= steps.length) return close(); i = n; paint(d); }
     function close(then) {
@@ -3251,8 +3306,9 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(backdrop);
     paint(0);
-    animate({ targets: backdrop, opacity: [0, 1], duration: 160, easing: "easeOutQuad" });
-    animate({ targets: card, opacity: [0, 1], translateY: [8, 0], duration: 200, easing: "easeOutQuad" });
+    animate({ targets: backdrop, opacity: [0, 1], duration: 240, easing: "easeOutQuad" });
+    animate({ targets: card, opacity: [0, 1], translateY: [18, 0], scale: [0.95, 1], filter: ["blur(8px)", "blur(0px)"],
+      duration: 480, easing: "easeOutExpo", complete: () => { card.style.filter = ""; } });
     backdrop.querySelector(".tour-next").focus();
     return { close, step: () => i };
   }
@@ -3530,8 +3586,17 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     set();
   }
 
+  /* ----------------------------------------------------------- draw in
+   * Gives each shape in an SVG icon a path length of 1 and the .draw class;
+   * styles.css then strokes it in from nothing. Without CSS it is just there. */
+  function drawIn(svg) {
+    if (!svg || REDUCED) return;
+    svg.querySelectorAll("path, circle, rect, line, polyline").forEach((el) => el.setAttribute("pathLength", "1"));
+    svg.classList.remove("draw"); void svg.getBoundingClientRect(); svg.classList.add("draw");
+  }
+
   window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour,
-    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade });
+    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade, drawIn });
 })();
 </script>
 <script>
@@ -3850,7 +3915,13 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       closeSheet(); go(b.dataset.tab);
     }));
   }
-  function openSheet() { $("#sheet").classList.add("on"); $("#sheetveil").classList.add("on"); }
+  function openSheet() {
+    $("#sheet").classList.add("on"); $("#sheetveil").classList.add("on");
+    if (!REDUCED_MOTION) $$("#sheet .nav > *").slice(0, 24).forEach((el, i) => {
+      el.style.setProperty("--si", i); el.classList.remove("s-in"); void el.offsetWidth; el.classList.add("s-in");
+      el.addEventListener("animationend", () => el.classList.remove("s-in"), { once: true });
+    });
+  }
   function closeSheet() {
     const sh = $("#sheet"); if (!sh) return;
     sh.classList.remove("on"); $("#sheetveil").classList.remove("on");
@@ -4293,10 +4364,53 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   // A word that changed in the top bar rolls in rather than swapping.
   function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }
 
+  // Lists arrive as lists: rows cascade, capped so the last starts by ~300 ms.
+  const LISTS = ["#page table.tbl tbody tr", "#page .plainlist li", "#page .feed .it", "#page .icp-card",
+    "#page .thread", "#page .examples button", "#page .criteria .crit", "#page .bd .r"];
+  function cascadeLists() {
+    LISTS.forEach((sel) => cascade($$(sel).slice(0, 14), "r-in", "--ri"));
+  }
+  // The first rows of the main table, as a key: when they change (a search,
+  // a filter), the new results cascade in; a re-render of the same rows does not.
+  let rowsKey = "";
+  function currentRowsKey() {
+    return state.view + "|" + $$("#page table.tbl tbody tr, #page .thread").slice(0, 3).map((r) => r.textContent.slice(0, 40)).join("|");
+  }
+  // Serif headlines rise out of a mask: the editorial voice, given an entrance.
+  function riseHeadline() {
+    const h = $("#page .page-head h2");
+    if (h) { h.classList.remove("h-in"); void h.offsetWidth; h.classList.add("h-in"); }
+  }
+  // Empty-state icons draw their strokes in.
+  function drawIcons() {
+    if (window.DRDUI && window.DRDUI.drawIn) $$("#page .empty .big svg").forEach((svg) => window.DRDUI.drawIn(svg));
+  }
   function motionIn(viewChanged) {
-    if (!viewChanged || REDUCED_MOTION) return;
-    enterPage();
-    if (state.view === "overview") enterTodo();
+    const key = currentRowsKey();
+    const rowsChanged = key !== rowsKey;
+    rowsKey = key;
+    if (REDUCED_MOTION) return;
+    if (viewChanged) {
+      enterPage();
+      riseHeadline();
+      cascadeLists();
+      drawIcons();
+      if (state.view === "overview") enterTodo();
+    } else if (rowsChanged) {
+      cascade($$("#page table.tbl tbody tr").slice(0, 14), "r-in", "--ri");
+      cascade($$("#page .thread").slice(0, 14), "r-in", "--ri");
+      drawIcons();
+    }
+  }
+  // First load only: the rail builds itself, mark first, then its links.
+  function bootRail() {
+    if (REDUCED_MOTION) return;
+    const items = $$(".sidebar .brand, .sidebar .brandswitch, .sidebar .nav > *, .sidebar .side-foot").slice(0, 30);
+    items.forEach((el, i) => {
+      el.style.setProperty("--bi", i);
+      el.classList.add("b-in");
+      el.addEventListener("animationend", () => el.classList.remove("b-in"), { once: true });
+    });
   }
 
   // Enter or Space on a focused row does what a click does. Checkboxes and
@@ -4944,7 +5058,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
         : "A quiet day. Figures, the agent log and upcoming meetings are below.") + "</p>" +
       '</div><div class="head-actions">' +
       '<button class="btn ghost" data-act="tour">' + ico("guide") + "Take the tour</button>" +
-      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>" +
+      simButton() +
       (needReply.length ? '<button class="btn" data-nav2="inbox">' + ico("inbox") + "Open inbox</button>"
         : '<button class="btn" data-nav2="campaigns">View campaigns</button>') + "</div></div>" +
 
@@ -4998,11 +5112,20 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
         "</div>" +
       "</div>";
   };
+  function simButton(primary) {
+    const cls = primary ? "btn" : "btn ghost";
+    return state.agentBusy
+      ? '<button class="' + cls + ' is-busy" data-act="run-agent" disabled>' + mark("running") + "Simulating\u2026</button>"
+      : '<button class="' + cls + '" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>";
+  }
   /* The agent log, newest first: when, what kind of step, what happened. */
+  let feedSeen = Date.now();
   function feedRows(n) {
-    return ws.activity.slice(0, n).map((f) =>
-      '<div class="it"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
+    const rows = ws.activity.slice(0, n).map((f) =>
+      '<div class="it' + (f.at > feedSeen ? " fresh" : "") + '"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
       '<div class="tx">' + esc(f.text) + "</div></div>").join("");
+    feedSeen = Math.max(feedSeen, ...ws.activity.slice(0, n).map((f) => f.at));
+    return rows;
   }
   /* A figure with nothing to divide by reads as such, never as 0. */
   const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
@@ -5034,6 +5157,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
+    if (state.view === "overview" || state.view === "agent") go(state.view);
     localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
@@ -5065,7 +5189,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     return '<div class="page-head"><div><h2>AI Agent</h2>' +
       "<p>What the agent understands about your business, the markets it selected, and how much control it has.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="reanalyze">Re-analyze website</button>' +
-      '<button class="btn" data-act="run-agent">' + ico("agent") + 'Run agent cycle</button></div></div>' +
+      simButton(true) + "</div></div>" +
 
       '<div class="brandcard">' +
         '<div class="rowflex" style="justify-content:space-between;align-items:flex-start">' +
@@ -6483,6 +6607,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     mountPalette();
     go("overview");
     A({ targets: $$("#sysstate > *"), opacity: [0, 1], translateX: [-10, 0], delay: stagger(90, { start: 350 }), duration: 560, easing: "easeOutExpo" });
+    bootRail();
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 
