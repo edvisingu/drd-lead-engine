@@ -345,6 +345,28 @@ srv.listen(0, '127.0.0.1', async () => {
     ok("Resume reaches the server, which refuses while disarmed, and says so", /Not resumed: not_armed/.test(t8), t8);
   }
 
+  // Themes: four looks over the same screens. Switching changes the look
+  // only; the choice persists, a link can name one, and T cycles them.
+  {
+    await pg.evaluate(() => { window.__drd.closeDrawer(); window.__drd.go("overview"); }); await pg.waitForTimeout(700);
+    const before = await pg.evaluate(() => document.querySelector("#page").innerText.length);
+    await pg.click("#themebtn"); await pg.waitForTimeout(400);
+    const opts = await pg.evaluate(() => [...document.querySelectorAll("#themepop [data-theme-pick]")].map((b) => b.dataset.themePick));
+    ok("the theme menu offers four looks", opts.join(",") === "ledger,aluminium,layers,signal", opts.join(","));
+    await pg.click('[data-theme-pick="aluminium"]'); await pg.waitForTimeout(1400);
+    const th = await pg.evaluate(() => [document.documentElement.dataset.theme, localStorage.getItem("drd.theme"), !!document.querySelector("#themepop"),
+      getComputedStyle(document.querySelector(".sidebar")).position, document.querySelector("#page").innerText.length]);
+    ok("picking Aluminium applies it, keeps it and closes the menu", th[0] === "aluminium" && th[1] === "aluminium" && !th[2], th.join(","));
+    ok("Aluminium moves the rail into a top bar and keeps the same screen", th[3] === "fixed" && Math.abs(th[4] - before) < 40, th[3] + " " + before + "/" + th[4]);
+    await pg.keyboard.press("t"); await pg.waitForTimeout(1400);
+    ok("T cycles to the next theme", (await pg.evaluate(() => document.documentElement.dataset.theme)) === "layers");
+    await pg.goto(base + "/?theme=signal"); await pg.waitForTimeout(1600);
+    const sig = await pg.evaluate(() => [document.documentElement.dataset.theme, getComputedStyle(document.querySelector(".topbar")).bottom]);
+    ok("?theme=signal opens straight into Signal, status line at the bottom", sig[0] === "signal" && sig[1] === "0px", sig.join(","));
+    await pg.evaluate(() => { localStorage.setItem("drd.theme", "ledger"); }); await pg.goto(base + "/"); await pg.waitForTimeout(1400);
+    ok("Ledger is the default look", (await pg.evaluate(() => document.documentElement.hasAttribute("data-theme"))) === false);
+  }
+
   await pg.screenshot({ path: require('path').join(require('os').tmpdir(),'drd-uiflow.png') });
   console.log("\n" + "=".repeat(52));
   console.log(f===0 && errs.length===0 ? `ALL ${n} UI FLOW CHECKS PASSED` : `${n} passed, ${f} failed, ${errs.length} js errors`);
