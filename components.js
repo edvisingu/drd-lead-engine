@@ -120,8 +120,11 @@
       panel.style.top = Math.max(12, r.top - 8) + "px";
       panel.style.left = Math.max(12, Math.min(r.left - 8, window.innerWidth - w - 12)) + "px";
       trigger.setAttribute("aria-expanded", "true");
-      animate({ targets: backdrop, opacity: [0, 1], duration: 150, easing: "easeOutQuad" });
-      animate({ targets: panel, opacity: [0, 1], scale: [0.96, 1], translateY: [-4, 0], duration: 150, easing: "easeOutQuad" });
+      animate({ targets: backdrop, opacity: [0, 1], duration: 220, easing: "easeOutQuad" });
+      animate({ targets: panel, opacity: [0, 1], scale: [0.94, 1], translateY: [-10, 0], filter: ["blur(6px)", "blur(0px)"],
+        duration: 360, easing: "easeOutExpo", complete: () => { panel.style.filter = ""; } });
+      animate({ targets: Array.from(panel.querySelectorAll(".cmdk-option")).slice(0, 9), opacity: [0, 1], translateY: [6, 0],
+        delay: window.anime ? window.anime.stagger(22, { start: 90 }) : 0, duration: 320, easing: "easeOutExpo" });
       setTimeout(() => input.focus(), 0);
     }
     function close(skipFocus) {
@@ -351,7 +354,9 @@
       backdrop.querySelectorAll(".tour-dots i").forEach((d, k) => d.classList.toggle("on", k === i));
       backdrop.querySelector(".tour-back").disabled = i === 0;
       backdrop.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Done" : "Next";
-      if (dir) animate({ targets: body, opacity: [0, 1], translateX: [dir * 14, 0], duration: 220, easing: "easeOutQuad" });
+      drawIn(body.querySelector(".tour-tile svg"));
+      if (dir) animate({ targets: Array.from(body.children), opacity: [0, 1], translateX: [dir * 28, 0],
+        delay: window.anime ? window.anime.stagger(40) : 0, duration: 420, easing: "easeOutExpo" });
     }
     function go(d) { const n = i + d; if (n < 0) return; if (n >= steps.length) return close(); i = n; paint(d); }
     function close(then) {
@@ -382,8 +387,9 @@
     document.addEventListener("keydown", onKey, true);
     document.body.appendChild(backdrop);
     paint(0);
-    animate({ targets: backdrop, opacity: [0, 1], duration: 160, easing: "easeOutQuad" });
-    animate({ targets: card, opacity: [0, 1], translateY: [8, 0], duration: 200, easing: "easeOutQuad" });
+    animate({ targets: backdrop, opacity: [0, 1], duration: 240, easing: "easeOutQuad" });
+    animate({ targets: card, opacity: [0, 1], translateY: [18, 0], scale: [0.95, 1], filter: ["blur(8px)", "blur(0px)"],
+      duration: 480, easing: "easeOutExpo", complete: () => { card.style.filter = ""; } });
     backdrop.querySelector(".tour-next").focus();
     return { close, step: () => i };
   }
@@ -661,6 +667,15 @@
     set();
   }
 
+  /* ----------------------------------------------------------- draw in
+   * Gives each shape in an SVG icon a path length of 1 and the .draw class;
+   * styles.css then strokes it in from nothing. Without CSS it is just there. */
+  function drawIn(svg) {
+    if (!svg || REDUCED) return;
+    svg.querySelectorAll("path, circle, rect, line, polyline").forEach((el) => el.setAttribute("pathLength", "1"));
+    svg.classList.remove("draw"); void svg.getBoundingClientRect(); svg.classList.add("draw");
+  }
+
   window.DRDUI = Object.assign(window.DRDUI || {}, { commandPalette, fluidTabs, filterDisclosure, inlineEditCard, featureTour,
-    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade });
+    statusMark, holdButton, toaster, inlineAlert, termTips, listNav, edgeFade, drawIn });
 })();

@@ -313,7 +313,13 @@
       closeSheet(); go(b.dataset.tab);
     }));
   }
-  function openSheet() { $("#sheet").classList.add("on"); $("#sheetveil").classList.add("on"); }
+  function openSheet() {
+    $("#sheet").classList.add("on"); $("#sheetveil").classList.add("on");
+    if (!REDUCED_MOTION) $$("#sheet .nav > *").slice(0, 24).forEach((el, i) => {
+      el.style.setProperty("--si", i); el.classList.remove("s-in"); void el.offsetWidth; el.classList.add("s-in");
+      el.addEventListener("animationend", () => el.classList.remove("s-in"), { once: true });
+    });
+  }
   function closeSheet() {
     const sh = $("#sheet"); if (!sh) return;
     sh.classList.remove("on"); $("#sheetveil").classList.remove("on");
@@ -756,10 +762,53 @@
   // A word that changed in the top bar rolls in rather than swapping.
   function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }
 
+  // Lists arrive as lists: rows cascade, capped so the last starts by ~300 ms.
+  const LISTS = ["#page table.tbl tbody tr", "#page .plainlist li", "#page .feed .it", "#page .icp-card",
+    "#page .thread", "#page .examples button", "#page .criteria .crit", "#page .bd .r"];
+  function cascadeLists() {
+    LISTS.forEach((sel) => cascade($$(sel).slice(0, 14), "r-in", "--ri"));
+  }
+  // The first rows of the main table, as a key: when they change (a search,
+  // a filter), the new results cascade in; a re-render of the same rows does not.
+  let rowsKey = "";
+  function currentRowsKey() {
+    return state.view + "|" + $$("#page table.tbl tbody tr, #page .thread").slice(0, 3).map((r) => r.textContent.slice(0, 40)).join("|");
+  }
+  // Serif headlines rise out of a mask: the editorial voice, given an entrance.
+  function riseHeadline() {
+    const h = $("#page .page-head h2");
+    if (h) { h.classList.remove("h-in"); void h.offsetWidth; h.classList.add("h-in"); }
+  }
+  // Empty-state icons draw their strokes in.
+  function drawIcons() {
+    if (window.DRDUI && window.DRDUI.drawIn) $$("#page .empty .big svg").forEach((svg) => window.DRDUI.drawIn(svg));
+  }
   function motionIn(viewChanged) {
-    if (!viewChanged || REDUCED_MOTION) return;
-    enterPage();
-    if (state.view === "overview") enterTodo();
+    const key = currentRowsKey();
+    const rowsChanged = key !== rowsKey;
+    rowsKey = key;
+    if (REDUCED_MOTION) return;
+    if (viewChanged) {
+      enterPage();
+      riseHeadline();
+      cascadeLists();
+      drawIcons();
+      if (state.view === "overview") enterTodo();
+    } else if (rowsChanged) {
+      cascade($$("#page table.tbl tbody tr").slice(0, 14), "r-in", "--ri");
+      cascade($$("#page .thread").slice(0, 14), "r-in", "--ri");
+      drawIcons();
+    }
+  }
+  // First load only: the rail builds itself, mark first, then its links.
+  function bootRail() {
+    if (REDUCED_MOTION) return;
+    const items = $$(".sidebar .brand, .sidebar .brandswitch, .sidebar .nav > *, .sidebar .side-foot").slice(0, 30);
+    items.forEach((el, i) => {
+      el.style.setProperty("--bi", i);
+      el.classList.add("b-in");
+      el.addEventListener("animationend", () => el.classList.remove("b-in"), { once: true });
+    });
   }
 
   // Enter or Space on a focused row does what a click does. Checkboxes and
@@ -1407,7 +1456,7 @@
         : "A quiet day. Figures, the agent log and upcoming meetings are below.") + "</p>" +
       '</div><div class="head-actions">' +
       '<button class="btn ghost" data-act="tour">' + ico("guide") + "Take the tour</button>" +
-      '<button class="btn ghost" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>" +
+      simButton() +
       (needReply.length ? '<button class="btn" data-nav2="inbox">' + ico("inbox") + "Open inbox</button>"
         : '<button class="btn" data-nav2="campaigns">View campaigns</button>') + "</div></div>" +
 
@@ -1461,11 +1510,20 @@
         "</div>" +
       "</div>";
   };
+  function simButton(primary) {
+    const cls = primary ? "btn" : "btn ghost";
+    return state.agentBusy
+      ? '<button class="' + cls + ' is-busy" data-act="run-agent" disabled>' + mark("running") + "Simulating\u2026</button>"
+      : '<button class="' + cls + '" data-act="run-agent">' + ico("agent") + "Simulate a cycle</button>";
+  }
   /* The agent log, newest first: when, what kind of step, what happened. */
+  let feedSeen = Date.now();
   function feedRows(n) {
-    return ws.activity.slice(0, n).map((f) =>
-      '<div class="it"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
+    const rows = ws.activity.slice(0, n).map((f) =>
+      '<div class="it' + (f.at > feedSeen ? " fresh" : "") + '"><div class="tm">' + ago(f.at) + '</div><div class="st">' + esc(f.state) + "</div>" +
       '<div class="tx">' + esc(f.text) + "</div></div>").join("");
+    feedSeen = Math.max(feedSeen, ...ws.activity.slice(0, n).map((f) => f.at));
+    return rows;
   }
   /* A figure with nothing to divide by reads as such, never as 0. */
   const rateNote = (rate, suffix, none) => (rate == null ? none : rate + suffix);
@@ -1497,6 +1555,7 @@
       ["SENDING", "Queued sends within your daily limit."],
     ];
     let i = 0;
+    if (state.view === "overview" || state.view === "agent") go(state.view);
     localOnlyToast("Simulated agent cycle started");
     const tick = () => {
       if (i >= steps.length) {
@@ -1528,7 +1587,7 @@
     return '<div class="page-head"><div><h2>AI Agent</h2>' +
       "<p>What the agent understands about your business, the markets it selected, and how much control it has.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="reanalyze">Re-analyze website</button>' +
-      '<button class="btn" data-act="run-agent">' + ico("agent") + 'Run agent cycle</button></div></div>' +
+      simButton(true) + "</div></div>" +
 
       '<div class="brandcard">' +
         '<div class="rowflex" style="justify-content:space-between;align-items:flex-start">' +
@@ -2946,6 +3005,7 @@
     mountPalette();
     go("overview");
     A({ targets: $$("#sysstate > *"), opacity: [0, 1], translateX: [-10, 0], delay: stagger(90, { start: 350 }), duration: 560, easing: "easeOutExpo" });
+    bootRail();
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 
