@@ -8,6 +8,11 @@ is the primer, and `docs/NEXT-STEPS.md` says what is decided and why.
 
 Work top to bottom. Each task says what done looks like.
 
+**Every task here is also a GitHub issue (#9 to #13).** Pick one up by
+assigning yourself, and close it with the pull request that fixes it, the way
+#4 to #8 were done. The issue is the short version; this page has the
+context.
+
 ---
 
 ## Before you start
@@ -31,7 +36,7 @@ keep failing to log in. Set it and stop thinking about it.
 
 ---
 
-## Task 1 — Remove two brands
+## Task 1 — Remove two brands ([#9](https://github.com/edvisingu/drd-lead-engine/issues/9))
 
 **Why:** Dr. D Learn and HireEd Nexus are being retired. They still appear in
 the UI.
@@ -47,7 +52,7 @@ layout.
 
 ---
 
-## Task 2 — Fix the suppression bypass
+## Task 2 — Fix the suppression bypass ([#10](https://github.com/edvisingu/drd-lead-engine/issues/10))
 
 **This is the most important task in this file.** Do not skip it to do
 something more interesting.
@@ -90,7 +95,7 @@ test re-runs clean, and `npm run verify` still passes.
 
 ---
 
-## Task 3 — Make the brand list testable
+## Task 3 — Make the brand list testable ([#11](https://github.com/edvisingu/drd-lead-engine/issues/11))
 
 **Why:** you can delete a third of the brands and all 700+ checks stay green.
 I proved this in Task 1's dry run. CI would not have caught a wrong deletion.
@@ -103,7 +108,7 @@ I proved this in Task 1's dry run. CI would not have caught a wrong deletion.
 
 ---
 
-## Task 4 — Get it on a real URL
+## Task 4 — Get it on a real URL ([#12](https://github.com/edvisingu/drd-lead-engine/issues/12))
 
 **Why:** every message the system would send carries an unsubscribe link that
 currently points nowhere. This is the oldest item with no owner.
@@ -132,7 +137,7 @@ they sleep, and the job runner has to keep polling.
 
 ---
 
-## Task 5 — Build the Lead Finder
+## Task 5 — Build the Lead Finder ([#13](https://github.com/edvisingu/drd-lead-engine/issues/13))
 
 The main engineering task, and the reason there are no contacts.
 
