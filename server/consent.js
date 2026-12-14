@@ -153,15 +153,13 @@ function eligibility(db, contactId, now, brandId) {
    * store any scope but Global (see the triggers in db.js), so every row here
    * applies everywhere and the omission is safe.
    *
-   * Do not add a scope condition to this query. */
-  const sup = db
-    .prepare(
-      "SELECT s.id, s.value, s.type FROM suppressions s" +
-        " JOIN contacts ct ON ct.id = ?" +
-        " WHERE s.value = ct.email OR (s.type = 'Domain' AND ct.email LIKE '%@' || s.value)" +
-        " LIMIT 1"
-    )
-    .get(contactId);
+   * Do not add a scope condition to this query.
+   *
+   * Matching is canonical, not exact: case, +tags and dots in the address,
+   * and subdomains of a suppressed domain are all covered (issue #10). The
+   * rules, and the decision to ignore dots on every domain, are in
+   * suppression.js. */
+  const sup = require("./suppression.js").find(db, c.email, null);
   if (sup) return { eligible: false, reason: "suppressed", detail: sup.type + ": " + sup.value };
 
   // A basis counts for this brand if it names this brand, or names no brand

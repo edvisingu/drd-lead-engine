@@ -102,10 +102,8 @@ function blockedReason(db, orgId, contactId, brandId, at) {
   const consent = require("./consent.js");
   const elig = consent.eligibility(db, contactId, at || Date.now(), brandId);
   if (!elig.eligible) return elig.reason || "not_eligible";
-  const sup = db.prepare(
-    "SELECT 1 FROM suppressions s JOIN contacts c ON c.id=? " +
-      "WHERE s.org_id=? AND (s.value = c.email OR (s.type='Domain' AND c.email LIKE '%@'||s.value)) LIMIT 1"
-  ).get(contactId, orgId);
+  const c = db.prepare("SELECT email FROM contacts WHERE id=?").get(contactId);
+  const sup = c && require("./suppression.js").find(db, c.email, orgId);
   return sup ? "suppressed" : null;
 }
 
