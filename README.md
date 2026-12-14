@@ -58,9 +58,9 @@ page says what to do next.
 Needs [Node 22.5+](https://nodejs.org). Works the same on Windows, macOS and Linux.
 
 ```bash
-git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+git clone --branch main https://github.com/edvisingu/drd-lead-engine.git
 cd drd-lead-engine
-npm run demo
+DRD_ADMIN_PASSWORD=pickanything npm run demo
 ```
 
 Open the address it prints and sign in with the password it prints. The demo

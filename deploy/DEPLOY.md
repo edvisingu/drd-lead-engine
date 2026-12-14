@@ -5,11 +5,11 @@
 On the server, as root:
 
 ```bash
-git clone -b student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+git clone -b main https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
   && sudo bash /tmp/drd/deploy/install.sh
 ```
 
-Replace the branch with the one you mean to deploy. The script installs the
+`main` is the branch to deploy; the student-build branch it used to name is merged. The script installs the
 **committed** files of that checkout only (no local databases, `.env` files or
 `tmp/`), and writes the installed commit to `/opt/drd-lead-engine/REVISION`.
 Earlier versions of this page cloned a different repository
