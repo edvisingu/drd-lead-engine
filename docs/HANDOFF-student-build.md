@@ -54,10 +54,10 @@ placement:
 and add tests to them. You may not alter what they decide.
 
 ```
-server/consent.js       who may be emailed, and on what evidence
-server/sending.js       the single gate: caps, rates, footer, unsubscribe
-server/readiness.js     the go-live checks and the arming switch
-server/db.js            the schema, the migrations, the suppression triggers
+server/compliance/consent.js       who may be emailed, and on what evidence
+server/sending/sending.js       the single gate: caps, rates, footer, unsubscribe
+server/compliance/readiness.js     the go-live checks and the arming switch
+server/data/db.js            the schema, the migrations, the suppression triggers
 ```
 
 ### Why, with evidence
@@ -151,11 +151,11 @@ references in production code:
 
 | File | References | What they are |
 |---|---|---|
-| `data.js` | 24 | the brands array, plus the sample-data vocabulary |
-| `workspace.js` | 8 | seeded campaigns and conversations |
-| `server/seed.js` | 4 | the demo organisation |
-| `styles.css` | 2 | brand colour and font |
-| `app.js`, `engine.js`, `index.html`, `server/server.js`, `server/calendar.js` | 1 each | product name, a default timezone, a default |
+| `client/data.js` | 24 | the brands array, plus the sample-data vocabulary |
+| `client/workspace.js` | 8 | seeded campaigns and conversations |
+| `server/data/seed.js` | 4 | the demo organisation |
+| `client/styles.css` | 2 | brand colour and font |
+| `client/app.js`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
 
 Everything else is already generic.
 
@@ -165,7 +165,7 @@ Everything else is already generic.
    contact details, product name, theme tokens (colour, font), timezone, and
    the brands array with their ICPs.
 2. **Write one loader** that both the browser client and the server read, so
-   there is one source of truth and they cannot drift. `server/shared.js`
+   there is one source of truth and they cannot drift. `server/data/shared.js`
    already does this for the engine; follow that pattern rather than inventing
    a second one.
 3. **Migrate the existing five brands into it**, unchanged. The test for

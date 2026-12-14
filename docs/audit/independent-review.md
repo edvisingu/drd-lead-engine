@@ -1,6 +1,6 @@
 # Independent review: pilot-readiness branch
 
-**Commit reviewed:** `b6f554a` (HEAD of `pilot-readiness/2026-11-19`). Every line number below is from `git show b6f554a:<file>`. The working tree is changing underneath this review (`server/transport.test.js` already differs from HEAD).
+**Commit reviewed:** `b6f554a` (HEAD of `pilot-readiness/2026-11-19`). Every line number below is from `git show b6f554a:<file>`. The working tree is changing underneath this review (`server/test/transport.test.js` already differs from HEAD).
 **Method:** I read the code cold, then ran 11 repro scripts against an extracted copy of HEAD (`tmp/indep/head/`) using `scripts/sandbox.sh`. Scripts are in `tmp/indep/r*.js`, fixtures in `tmp/indep/fx.js`. Each repro uses its own SQLite file under `tmp/indep/`. The HTTP repro used `127.0.0.1:18108` with `DRD_DB_PATH=./tmp/indep.db`.
 **What I did not do:** send email, call any external API, or use credentials. Where Google is involved, `node:https` is stubbed or pointed at a local plain-HTTP server, and every `GOOGLE_*` value is a dummy string set inside the script process. I did not rerun `npm run verify`, so the claim of "750 checks" is not checked here.
 **Scope of the verdicts:** "Confirmed bug" means a repro ran and the output is quoted below. "Plausible" means I reasoned it from the code but did not execute it. "Claim holds" means I tried to break the claim and could not.
@@ -179,7 +179,7 @@ A pilot team will read this as a deliverability problem. The wait should be the 
 
 ### IND-12. A failed send blocks the lead for good, with no way to resume it. Confirmed by reading, Medium.
 
-`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
+`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
 
 A revoked refresh token (`invalid_grant`), a 429 quota error, or a misnamed `credential_env` (`missing_credentials`) all come back as `FAILED` before any mail could have left (`gmail.js:320-344`). Every lead processed while the fault lasts is therefore stranded, and only manual database edits can recover them.
 

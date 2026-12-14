@@ -51,9 +51,9 @@ This log records what was actually run. Earlier session history is summarised in
 
 **Git:** clean tree. 13 commits, `f729561` to `b6f554a`.
 
-**Frozen files and their enforcement:** `server/consent.js`, `server/sending.js`, `server/readiness.js`, `server/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
+**Frozen files and their enforcement:** `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`, `server/data/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
 
-**Size:** `app.js` 2030 lines, `server/server.js` 1494, `server/sending.js` 505, `server/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
+**Size:** `client/app.js` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
 
 **Deploy config:** Fly.io single machine (`fly.toml`, `DRD_PUBLIC=1`, volume at `/data`), plus `deploy/` (systemd unit, Caddy, cloudflared, `install.sh`).
 
@@ -80,7 +80,7 @@ This log records what was actually run. Earlier session history is summarised in
 - Rerun in a scrubbed env **without** `DRD_ADMIN_PASSWORD`: `ALL 14 UI FLOW CHECKS PASSED`, exit 0.
 - So the report's "750 checks" holds only when no admin password is set. (Correction: this log first said 625 here. That was an arithmetic error by the main agent, which the QA agent caught; the 12 suites sum to 736.)
 
-**Boot:** `scripts/sandbox.sh node server/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
+**Boot:** `scripts/sandbox.sh node server/api/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
 
 ---
 

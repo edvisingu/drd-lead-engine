@@ -18,7 +18,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
   - `runStep` now refuses a repeat within one process (commit `87d19b0`).
   - A second process (two machines, or a CLI script beside the server) can still pass the check at the same moment.
 - **Safe repro.** `docs/audit/backend-db.md` BE-1 and BE-2; independent review IND-1 (lock contention leading to a second delivery). Each ran in the sandbox against throwaway DBs.
-- **Minimal diff, `server/db.js`** (frozen; append to the schema SQL after the `sends` table, about line 215):
+- **Minimal diff, `server/data/db.js`** (frozen; append to the schema SQL after the `sends` table, about line 215):
   ```sql
   CREATE UNIQUE INDEX IF NOT EXISTS ux_sends_one_per_step
     ON sends(campaign_id, contact_id, step)
@@ -35,7 +35,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
   - Any second writer (CLI script, a second handle) makes a write fail at once with "database is locked".
   - In IND-1 this happened between the send and the post-send writes. The new runStep guard turns the re-run into `already_sent`/NeedsReview, so it no longer double-sends, but the lock errors remain.
 - **Repro.** `docs/audit/backend-db.md` BE-9; independent review IND-1 (r1 script).
-- **Minimal diff, `server/db.js`** (frozen), line 7: add `PRAGMA busy_timeout = 5000;` to the same header block.
+- **Minimal diff, `server/data/db.js`** (frozen), line 7: add `PRAGMA busy_timeout = 5000;` to the same header block.
 - **Risk.** Very low. Writers wait up to 5 s instead of failing.
 - **Rollback.** Remove the line.
 
@@ -44,7 +44,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 - **Defect.** `openAlerts()` (`sending.js:72-76`, frozen) counts every alert not in `RESOLVED`, and nothing ever writes `RESOLVED`. ACK doesn't count. So **one critical alert blocks arming forever** (architect ARCH-5).
   - This branch adds two new critical alerts (`send_needs_review`, `reply_ingest_failed`), which makes it more likely to happen.
 - **Repro.** Raise any critical alert, acknowledge it, then `GET /v1/readiness`: `no_critical_alerts` still fails.
-- **Minimal diff** (no frozen file needs editing): `server/server.js`, a new route `POST /v1/alerts/:id/resolve`.
+- **Minimal diff** (no frozen file needs editing): `server/api/server.js`, a new route `POST /v1/alerts/:id/resolve`.
   - It requires a non-empty `reason` and an `actor`.
   - It writes `state='RESOLVED'` and an audit row.
   - It refuses kinds that must clear themselves, such as `missing_identification`.

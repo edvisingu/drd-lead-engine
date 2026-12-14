@@ -8,14 +8,14 @@ const REPO = path.resolve(__dirname, "..", "..");
 const PORT = 18230, BASE = "http://127.0.0.1:" + PORT, PASS = "load-password-0123";
 const DB = path.join(REPO, "tmp", "load.db");
 for (const s of ["", "-wal", "-shm"]) try { fs.unlinkSync(DB + s); } catch (e) {}
-execFileSync(process.execPath, ["--no-warnings", "server/seed.js", DB], { cwd: REPO, env: { ...process.env, DRD_DEMO: "1", DRD_SEED_TOKEN: "load-token" }, stdio: "ignore" });
+execFileSync(process.execPath, ["--no-warnings", "server/data/seed.js", DB], { cwd: REPO, env: { ...process.env, DRD_DEMO: "1", DRD_SEED_TOKEN: "load-token" }, stdio: "ignore" });
 const KEYS = [];
 { const { DatabaseSync } = require("node:sqlite"); const d = new DatabaseSync(DB); const org = d.prepare("SELECT id FROM organizations LIMIT 1").get().id;
   for (let i = 0; i < 64; i++) { const t = "drd_load_" + i + "_" + crypto.randomBytes(8).toString("hex");
     d.prepare("INSERT INTO api_keys (id,org_id,name,token_hash,prefix,created_at,last_used_at,revoked) VALUES (?,?,?,?,?,?,NULL,0)")
       .run("key_load_" + i, org, "load " + i, crypto.createHash("sha256").update(t).digest("hex"), t.slice(0, 12), Date.now()); KEYS.push(t); }
   d.close(); }
-const srv = spawn(process.execPath, ["--no-warnings", "server/server.js"], { cwd: REPO,
+const srv = spawn(process.execPath, ["--no-warnings", "server/api/server.js"], { cwd: REPO,
   env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", DRD_DB_PATH: DB, DRD_ADMIN_PASSWORD: PASS, DRD_SESSION_SECRET: "load-secret-0123456789abcdef" } });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 let exited = null; srv.on("exit", (c, s) => (exited = { c, s }));

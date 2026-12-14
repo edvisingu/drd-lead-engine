@@ -217,7 +217,7 @@ Both audits stopped at the same wall, for the same good reason.
 - **Soak testing.** RSS went 97 MB → 145 MB over ~15,000 requests. Not
   evidence of a leak; nobody watched it for hours.
 - **DOM-level XSS sweep** beyond the 25 Playwright checks.
-- **`server/server.js:521`** — the same destroy-after-write shape as the bug
+- **`server/api/server.js:521`** — the same destroy-after-write shape as the bug
   in `HANDOFF-windows-parity.md` §4a, with no test watching it → **Q5**.
 
 ---

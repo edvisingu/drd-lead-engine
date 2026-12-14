@@ -13,7 +13,7 @@ Type=simple
 User=drd
 Group=drd
 WorkingDirectory=/opt/drd-lead-engine
-ExecStart=/usr/bin/node server/server.js
+ExecStart=/usr/bin/node server/api/server.js
 Restart=always
 RestartSec=3
 

@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 44 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 49 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `85fc45a`. Each section heading shows the original file's path.
+Built from commit `a34e14c`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -54,25 +54,27 @@ Built from commit `85fc45a`. Each section heading shows the original file's path
 - [Stress, edge-case and abuse testing](#doc-docs-audit-stress-and-edge-cases) · `docs/audit/stress-and-edge-cases.md`
 - [UI/UX and operator audit: DRD Lead Engine web client](#doc-docs-audit-ui-ux) · `docs/audit/ui-ux.md`
 
-**7. Research**
+**7. Other documents**
 
-- [Build the control loop, not Smartlead](#doc-reports-smartlead-feature-gap-analysis) · `reports/Smartlead feature gap analysis.md`
-- [Data-First Lead Generation Platforms — Feature Gap Inventory (observation date: 2026-10-13)](#doc-research-notes-lead-gen-platform-gap-analysis-01-data-platforms) · `research_notes/Lead gen platform gap analysis/01_data_platforms.md`
-- [Clay.com and the GTM-Engineering / Orchestration-and-AI-Research Category (as of 13 Oct 2026)](#doc-research-notes-lead-gen-platform-gap-analysis-02-clay-gtm-engineering) · `research_notes/Lead gen platform gap analysis/02_clay_gtm_engineering.md`
-- [Signal-Based and Visitor-Identification Lead Generation — Category Research (as of 13 Oct 2026)](#doc-research-notes-lead-gen-platform-gap-analysis-03-signals-visitor-id) · `research_notes/Lead gen platform gap analysis/03_signals_visitor_id.md`
-- [CRM and Sales-Engagement Platforms — Gap Analysis vs Our Lead Engine (as of 13 Oct 2026)](#doc-research-notes-lead-gen-platform-gap-analysis-04-crm-engagement) · `research_notes/Lead gen platform gap analysis/04_crm_engagement.md`
-- [Sending Infrastructure Options and Acceptable-Use Positions for Cold B2B Outbound (as of 2026-10-13)](#doc-research-notes-lead-gen-platform-gap-analysis-05-sending-infrastructure-aup) · `research_notes/Lead gen platform gap analysis/05_sending_infrastructure_aup.md`
-- [CASL Consent Operations — Operational Mechanics for a Canadian B2B Sender (as of 13 October 2026)](#doc-research-notes-lead-gen-platform-gap-analysis-06-casl-consent-operations) · `research_notes/Lead gen platform gap analysis/06_casl_consent_operations.md`
-- [Smartlead.ai — Core Product Feature Inventory and Pricing/Packaging](#doc-research-notes-smartlead-feature-gap-analysis-01-core-features-and-pricing) · `research_notes/Smartlead feature gap analysis/01_core_features_and_pricing.md`
-- [Smartlead: Deliverability, Email Warmup and Email Verification (state as of October 2026)](#doc-research-notes-smartlead-feature-gap-analysis-02-deliverability-warmup-verification) · `research_notes/Smartlead feature gap analysis/02_deliverability_warmup_verification.md`
-- [Smartlead: Reply Handling, Lead Categorisation, CRM/Pipeline, Analytics, A/B Testing, API/Webhooks/Integrations](#doc-research-notes-smartlead-feature-gap-analysis-03-replies-crm-analytics-api) · `research_notes/Smartlead feature gap analysis/03_replies_crm_analytics_api.md`
-- [Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)](#doc-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations) · `research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
-- [Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)](#doc-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance) · `research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
-
-**8. Other documents**
-
+- [Build the control loop, not Smartlead](#doc-archive-reports-smartlead-feature-gap-analysis) · `archive/reports/Smartlead feature gap analysis.md`
+- [Data-First Lead Generation Platforms — Feature Gap Inventory (observation date: 2026-10-13)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-01-data-platforms) · `archive/research_notes/Lead gen platform gap analysis/01_data_platforms.md`
+- [Clay.com and the GTM-Engineering / Orchestration-and-AI-Research Category (as of 13 Oct 2026)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-02-clay-gtm-engineering) · `archive/research_notes/Lead gen platform gap analysis/02_clay_gtm_engineering.md`
+- [Signal-Based and Visitor-Identification Lead Generation — Category Research (as of 13 Oct 2026)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-03-signals-visitor-id) · `archive/research_notes/Lead gen platform gap analysis/03_signals_visitor_id.md`
+- [CRM and Sales-Engagement Platforms — Gap Analysis vs Our Lead Engine (as of 13 Oct 2026)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-04-crm-engagement) · `archive/research_notes/Lead gen platform gap analysis/04_crm_engagement.md`
+- [Sending Infrastructure Options and Acceptable-Use Positions for Cold B2B Outbound (as of 2026-10-13)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-05-sending-infrastructure-aup) · `archive/research_notes/Lead gen platform gap analysis/05_sending_infrastructure_aup.md`
+- [CASL Consent Operations — Operational Mechanics for a Canadian B2B Sender (as of 13 October 2026)](#doc-archive-research-notes-lead-gen-platform-gap-analysis-06-casl-consent-operations) · `archive/research_notes/Lead gen platform gap analysis/06_casl_consent_operations.md`
+- [Smartlead.ai — Core Product Feature Inventory and Pricing/Packaging](#doc-archive-research-notes-smartlead-feature-gap-analysis-01-core-features-and-pricing) · `archive/research_notes/Smartlead feature gap analysis/01_core_features_and_pricing.md`
+- [Smartlead: Deliverability, Email Warmup and Email Verification (state as of October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-02-deliverability-warmup-verification) · `archive/research_notes/Smartlead feature gap analysis/02_deliverability_warmup_verification.md`
+- [Smartlead: Reply Handling, Lead Categorisation, CRM/Pipeline, Analytics, A/B Testing, API/Webhooks/Integrations](#doc-archive-research-notes-smartlead-feature-gap-analysis-03-replies-crm-analytics-api) · `archive/research_notes/Smartlead feature gap analysis/03_replies_crm_analytics_api.md`
+- [Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations) · `archive/research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
+- [Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance) · `archive/research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
+- [Vendored browser libraries](#doc-client-vendor-readme) · `client/vendor/README.md`
+- [Removing a brand](#doc-docs-brand-removal) · `docs/BRAND-REMOVAL.md`
+- [Lead Finder](#doc-docs-lead-finder) · `docs/LEAD-FINDER.md`
+- [Next steps](#doc-docs-next-steps) · `docs/NEXT-STEPS.md`
 - [Tester feedback of 27 November 2026: what was done](#doc-docs-qa-feedback-2026-11-27) · `docs/QA-FEEDBACK-2026-11-27.md`
-- [Vendored browser libraries](#doc-vendor-readme) · `vendor/README.md`
+- [Stress test, 14 December 2026](#doc-docs-stress-test-2026-12-14) · `docs/STRESS-TEST-2026-12-14.md`
+- [Work queue](#doc-docs-work-queue) · `docs/WORK-QUEUE.md`
 
 ---
 
@@ -98,6 +100,14 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 ---
 
+### Picking this up for the first time?
+
+**Go to [`docs/WORK-QUEUE.md`](#doc-docs-work-queue).** It is the ordered task
+list with how to verify each one. This page explains what the system is; that
+page says what to do next.
+
+---
+
 ### State of play
 
 | | |
@@ -112,10 +122,15 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 #### What is blocked on you, not on code
 
-1. A dedicated Workspace user for outbound. **Not** the primary mailbox: it
-   holds ~36,000 messages across tax, legal and personal matters, and one spam
-   complaint against it damages the account everything else depends on. A
-   separate user, not an alias, since an alias shares the primary's reputation.
+1. A dedicated address for outbound. **Not** the primary mailbox: it holds
+   ~36,000 messages across tax, legal and personal matters, and one spam
+   complaint against it damages the account everything else depends on.
+   An earlier version of this page said to use a separate user rather than an
+   alias, "since an alias shares the primary's reputation". That was wrong.
+   Sending reputation attaches to the **domain**, so a user and an alias on the
+   same domain share it equally. The separation that matters is sending as a
+   different domain, which is what the per-brand aliases on drdsports.com,
+   crediversity.com and edvisingu.com now do.
 2. SPF, DKIM and DMARC on the sending domain.
 3. OAuth credentials for the Gmail API (`docs/CAMPAIGN-SETUP.md` has the steps).
 4. A real list, with consent provenance. The capture sheet is in Drive; 20 to
@@ -129,9 +144,9 @@ our reading of CASL and is pending qualified Canadian legal review. See
 Needs [Node 22.5+](https://nodejs.org). Works the same on Windows, macOS and Linux.
 
 ```bash
-git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+git clone --branch main https://github.com/edvisingu/drd-lead-engine.git
 cd drd-lead-engine
-npm run demo
+DRD_ADMIN_PASSWORD=pickanything npm run demo
 ```
 
 Open the address it prints and sign in with the password it prints. The demo
@@ -202,7 +217,7 @@ stored XSS. None of those were visible below the HTTP layer.
 
 - **CodeRabbit** reviews every pull request into `main` or a `student-build/*`
   branch, configured in `.coderabbit.yaml`. It is told the four frozen files
-  (`server/consent.js`, `sending.js`, `readiness.js`, `db.js`) need owner
+  (`server/compliance/consent.js`, `sending.js`, `readiness.js`, `db.js`) need owner
   approval and must only ever refuse more, and it runs shellcheck, hadolint,
   actionlint, gitleaks, markdownlint and yamllint. It comments only. It
   cannot merge, and a human review is still required. It needs the CodeRabbit
@@ -211,7 +226,7 @@ stored XSS. None of those were visible below the HTTP layer.
   GitHub Actions and the Docker base image. It stays on the Node 22 line.
   Dependabot reads its config from `main` only, so it starts once this file is
   merged there. It cannot see `vendor/`, so ECharts and Anime.js are updated by
-  hand (see `vendor/README.md`). Every update goes through CI and review, and
+  hand (see `client/vendor/README.md`). Every update goes through CI and review, and
   nothing merges itself.
 
 ---
@@ -239,31 +254,28 @@ in the research.
 ### Layout
 
 ```
-app.js  engine.js  data.js  workspace.js  styles.css   the browser client
-techtext.js                                            the dashed-outline hero on the sign-in screen
-components.js                                          Find palette, tabs, intent filter, inline edit card, tour
-build.js                                               bundles the single-file artifact
-.coderabbit.yaml   .github/dependabot.yml              automated PR review and dependency updates
-vendor/            Apache ECharts and Anime.js, served by the app itself (see vendor/README.md)
-campaigns/drdsports.json                               sequence copy, two audiences
-server/
-  server.js        HTTP, security headers, CSRF, session auth, static
-  routes/          the API, one module per area (core, discovery, campaigns, compliance, public, operations)
-  sessions.js      revocable signed sessions
-  backup.js        verified online backups
-  db.js            schema (28 tables), migrations
-  consent.js       the five bases, expiry clocks, eligibility
-  importer.js      CSV import, provenance enforcement, dedupe
-  sending.js       the single send gate: caps, rates, footer, unsubscribe
-  sequences.js     the step executor
-  runner.js        durable job queue (recurring jobs survive transient outages)
-  replies.js       reply ingestion, classification, scheduled polling
-  assets.js        reviewed personal pages and {{asset_link}}
-  research-memory.js  per-account research reuse
-  calendar.js      Google Calendar free/busy and booking
-  readiness.js     the go-live gate
-  transports/gmail.js   draft-first Gmail transport
-  purge-demo.js    removes generated sample rows
+client/                    the browser client, served as-is (no bundler)
+  index.html  styles.css
+  app.js                   shell, router and screens
+  data.js  engine.js  workspace.js   sample data, generation, the workspace model
+  techtext.js              the dashed-outline hero on the sign-in screen
+  components.js            Find palette, tabs, intent filter, inline edit card, tour
+  vendor/                  Apache ECharts and Anime.js (see client/vendor/README.md)
+dist/drd-lead-engine.html  the single-file build (npm run build)
+server/                    layers, see docs/ARCHITECTURE.md
+  compliance/              consent bases and eligibility, suppression matching, the go-live gate   (frozen)
+  sending/                 the single send gate, job runner, sequences, personal pages, calendar, transports/gmail
+  data/                    schema and migrations, seed, CSV import, backup, purge-demo, campaign loader
+  intel/                   AI generation, reply reading, the Lead Finder, research memory
+  api/                     HTTP server, sessions, routes/ (one module per area)
+  lib/                     https-json
+  test/                    every suite; support/ and ui/
+  drd.db  .dev-token       runtime files, git-ignored, where they always were
+scripts/                   demo, simulate, readiness, find-leads, build, audits
+campaigns/drdsports.json   sequence copy, two audiences
+deploy/                    install.sh, systemd unit, Caddy and Cloudflare Tunnel config
+archive/                   research notes, reports and design exports kept for reference
+.coderabbit.yaml   .github/   automated PR review, CI and dependency updates
 docs/
   GO-LIVE.md       the ordered path to sending
   CAMPAIGN-SETUP.md  Workspace, DNS, OAuth, the first campaign
@@ -273,8 +285,8 @@ reports/           the competitive gap analysis
 research_notes/    the raw research behind it
 ```
 
-One engine, two runtimes: `server/shared.js` evaluates the browser's
-`data.js` and `engine.js` inside Node, so scoring and classification cannot
+One engine, two runtimes: `server/data/shared.js` evaluates the browser's
+`client/data.js` and `client/engine.js` inside Node, so scoring and classification cannot
 drift between client and server.
 
 ---
@@ -303,7 +315,7 @@ drift between client and server.
   acts on POST, because mail scanners fetch links with no human involved.
 
 Features deliberately **not** built, with reasons in
-`reports/Smartlead feature gap analysis.md`: a warmup pool (a two-sided
+`archive/reports/Smartlead feature gap analysis.md`: a warmup pool (a two-sided
 network, where a small one is plausibly worse than none), our own contact
 database, a seed-list placement panel, a verification engine, whitelabel and
 client portals, native LinkedIn or SMS steps, a deals pipeline with weighted
@@ -354,15 +366,15 @@ without the original conversation.
   running as a single process. There is an in-process durable job runner, and
   a vanilla-JS browser client with no build step.
 - **Layout** (see README):
-  - `server/server.js`: HTTP, security headers, CSRF, auth, static files.
+  - `server/api/server.js`: HTTP, security headers, CSRF, auth, static files.
   - `server/routes/*.js`: the API by area.
-  - `server/sending.js`: the single send gate.
-  - `server/sequences.js`: the step executor.
-  - `server/replies.js`: reply ingestion and polling.
-  - `server/runner.js`: the job queue.
-  - `server/calendar.js`, `server/assets.js` (personal pages),
-    `server/sessions.js`, `server/backup.js`.
-  - `app.js`, `index.html`: the client.
+  - `server/sending/sending.js`: the single send gate.
+  - `server/sending/sequences.js`: the step executor.
+  - `server/intel/replies.js`: reply ingestion and polling.
+  - `server/sending/runner.js`: the job queue.
+  - `server/sending/calendar.js`, `server/sending/assets.js` (personal pages),
+    `server/api/sessions.js`, `server/data/backup.js`.
+  - `client/app.js`, `client/index.html`: the client.
 - **Owner and roles:**
   - The repo owner works with **Andre**, who owns the handoff and must review
     frozen-file changes.
@@ -375,8 +387,8 @@ without the original conversation.
 
 #### Frozen files and approvals
 
-`server/consent.js`, `server/sending.js`, `server/readiness.js` and
-`server/db.js` are frozen by the handoff document. Changes made to them, each
+`server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js` and
+`server/data/db.js` are frozen by the handoff document. Changes made to them, each
 **approved in-session by the repo owner**:
 
 | Commit | File(s) | What | Andre reviewed? |
@@ -665,8 +677,8 @@ package armed, sent, or loosened a gate. The readiness gate never moved off
 `canArm: false`. If your work makes the gate easier to pass, you have broken
 the most important thing in the system.
 
-**Four files are frozen.** `server/consent.js`, `server/sending.js`,
-`server/readiness.js`, `server/db.js`. You may read them, call them and add
+**Four files are frozen.** `server/compliance/consent.js`, `server/sending/sending.js`,
+`server/compliance/readiness.js`, `server/data/db.js`. You may read them, call them and add
 tests to them. You may not change what they decide. The reason is measured, not
 assumed: four deliberate bugs were introduced into that core to see whether the
 test suite would notice, and **one of them — changing suppression from org-wide
@@ -1304,7 +1316,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
   - `runStep` now refuses a repeat within one process (commit `87d19b0`).
   - A second process (two machines, or a CLI script beside the server) can still pass the check at the same moment.
 - **Safe repro.** `docs/audit/backend-db.md` BE-1 and BE-2; independent review IND-1 (lock contention leading to a second delivery). Each ran in the sandbox against throwaway DBs.
-- **Minimal diff, `server/db.js`** (frozen; append to the schema SQL after the `sends` table, about line 215):
+- **Minimal diff, `server/data/db.js`** (frozen; append to the schema SQL after the `sends` table, about line 215):
   ```sql
   CREATE UNIQUE INDEX IF NOT EXISTS ux_sends_one_per_step
     ON sends(campaign_id, contact_id, step)
@@ -1321,7 +1333,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
   - Any second writer (CLI script, a second handle) makes a write fail at once with "database is locked".
   - In IND-1 this happened between the send and the post-send writes. The new runStep guard turns the re-run into `already_sent`/NeedsReview, so it no longer double-sends, but the lock errors remain.
 - **Repro.** `docs/audit/backend-db.md` BE-9; independent review IND-1 (r1 script).
-- **Minimal diff, `server/db.js`** (frozen), line 7: add `PRAGMA busy_timeout = 5000;` to the same header block.
+- **Minimal diff, `server/data/db.js`** (frozen), line 7: add `PRAGMA busy_timeout = 5000;` to the same header block.
 - **Risk.** Very low. Writers wait up to 5 s instead of failing.
 - **Rollback.** Remove the line.
 
@@ -1330,7 +1342,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 - **Defect.** `openAlerts()` (`sending.js:72-76`, frozen) counts every alert not in `RESOLVED`, and nothing ever writes `RESOLVED`. ACK doesn't count. So **one critical alert blocks arming forever** (architect ARCH-5).
   - This branch adds two new critical alerts (`send_needs_review`, `reply_ingest_failed`), which makes it more likely to happen.
 - **Repro.** Raise any critical alert, acknowledge it, then `GET /v1/readiness`: `no_critical_alerts` still fails.
-- **Minimal diff** (no frozen file needs editing): `server/server.js`, a new route `POST /v1/alerts/:id/resolve`.
+- **Minimal diff** (no frozen file needs editing): `server/api/server.js`, a new route `POST /v1/alerts/:id/resolve`.
   - It requires a non-empty `reason` and an `actor`.
   - It writes `state='RESOLVED'` and an audit row.
   - It refuses kinds that must clear themselves, such as `missing_identification`.
@@ -1449,7 +1461,7 @@ These are not code.
 
 ## Security review
 
-Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`app.js`, `index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
+Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`client/app.js`, `client/index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
 
 Sources:
 - the security audit `docs/audit/security.md` (SEC-1 to SEC-18);
@@ -1591,7 +1603,7 @@ Evidence: the UI/UX agent drove every control with Playwright against two sandbo
 - a demo-seeded DB on port 18107.
 
 It recorded the API calls and reloaded to check persistence. Full inventory, line references, 74 screenshots and 17 copy rewrites: `docs/audit/ui-ux.md` (screenshots in `tmp/ui-shots/`, gitignored).
-After the fixes, the main agent re-checked the honesty changes in a real browser through `server/ui/flow.test.js` (22 checks).
+After the fixes, the main agent re-checked the honesty changes in a real browser through `server/test/ui/flow.test.js` (22 checks).
 
 ### Classification (83 controls, measured before the fixes)
 
@@ -1826,7 +1838,7 @@ These follow the ADR format from the `engineering:architecture` skill. Each reco
 - `db.js` is frozen.
 
 **Decision.**
-- `server/sessions.js` owns `session_revocations`, created with
+- `server/api/sessions.js` owns `session_revocations`, created with
   `CREATE TABLE IF NOT EXISTS`, the same pattern as `personal_assets`.
 - It holds random ids and expiry times only.
 
@@ -1884,10 +1896,10 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 - (C) Vendor the framework-agnostic ones into `vendor/`, served by exact path. **Chosen** for Apache ECharts 5.6.0 (the "common" build) and Anime.js 3.2.2.
 
 **Consequences.**
-- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `drd-lead-engine.html`.
+- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `dist/drd-lead-engine.html`.
 - Charts are disposed before every re-render. A UI check counts live chart instances, which fails if disposal is removed.
 - Animation honours `prefers-reduced-motion` and never runs on Go live.
-- Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
+- Provenance, checksums, licences and the update procedure are in `client/vendor/README.md`.
 - Still no npm runtime dependencies.
 
 **Follow-up, the design-libraries brief (5 December).** The owner's brief listed four items in priority order:
@@ -1898,9 +1910,9 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 
 The brief's `npm install` lines were met by vendoring the same packages from the npm registry, integrity checked. A browser cannot load `node_modules` without a bundler, which this app deliberately lacks. GetLayers, UberDesigner, MotionSites, Puncta and vgpu were not used, as the brief says.
 
-**Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
+**Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `client/techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
 
-**Follow-up, 8 December: React component designs.** The owner supplied six React components and a recharts analytics page. Each was rebuilt in vanilla JS in `components.js` and placed where it does a real job:
+**Follow-up, 8 December: React component designs.** The owner supplied six React components and a recharts analytics page. Each was rebuilt in vanilla JS in `client/components.js` and placed where it does a real job:
 
 | Supplied | Became |
 |---|---|
@@ -1913,6 +1925,31 @@ The brief's `npm install` lines were met by vendoring the same packages from the
 | ContextualAIBar | **Not used.** It is a music-editing toolbar (cut, timer, vocals, audio), and a "Refine with AI" bar would imply AI features that are not switched on. |
 
 No backend change.
+
+**Follow-up, 9 December: "add as many components as possible" from React Bits, Watermelon UI, KokonutUI, ECharts, Anime.js and vgpu.**
+- All three sites are reachable now. All three are React + Tailwind (React Bits and KokonutUI also use Motion and shadcn), so, as above, each design was rebuilt in vanilla JS in `client/components.js` on the app's own tokens. No library code was copied.
+- KokonutUI states it is MIT. React Bits' README states MIT + Commons Clause.
+- The bar for inclusion was the same as before: a component goes in only where it does a job on a screen that exists.
+
+| Source | Component | Became |
+|---|---|---|
+| React Bits | Hold Button | **Hold to arm sending** (Go live), **Hold to suppress** (Inbox), **Hold to reset demo workspace** (Settings; replaces `confirm()`). A plain click only explains the gesture. Space or Enter can be held from the keyboard. |
+| React Bits | Swipe Toast | Every toast: a fuse that burns down to dismissal, paused on hover and focus, a close button, and swipe to dismiss. Lasts 4.2 s instead of 2.8 s. |
+| KokonutUI | promise toast | **Re-run checks** and **Save reply to thread** show one toast that runs (with a stopwatch) and then becomes the result. |
+| React Bits | Status Mark | A pass, fail, unverified or running shape on every Go live check, in toasts and in the save pill, so a state never depends on colour alone. |
+| KokonutUI | inline alert with retry | A failed load on Go live, Job queue or Personal pages is said in place, with **Try again**. These screens used to spin forever behind a toast that disappeared. |
+| KokonutUI | save-status pill | The Settings sender-identity card says *Saving…*, *Saved legal name · 3:42 PM* or *Not saved*. |
+| React Bits | Warm Tooltip | Dotted-underline definitions for the product's jargon: ICP, outbound fit (and Roll-up), blocking check, autopilot, PARTLY SAMPLE. Shown on hover and on keyboard focus; Escape hides them. |
+| React Bits | Animated List | Inbox keyboard triage. `j`/`k` from anywhere on the screen and arrows inside the list move between threads, with a selection marker that glides between rows. Rows are focusable and open with Enter. |
+| React Bits | Gradual Blur | The inbox thread list, the thread pane and drawer bodies fade at the bottom while more content is below. |
+
+**Not used, and why.**
+- **React Bits decorative components** (backgrounds, cursor effects, glitch, scramble and other text effects): they would restore the generated-dashboard look the 9 December redesign removed. They have no job on an operations screen.
+- **Watermelon UI:** its component list and licence could not be read (rendered client-side; no licence on the pages fetched).
+- **vgpu:** unverified provenance, and WebGPU 3D has no job here.
+- **ECharts and Anime.js:** already vendored and in use (above). Anime.js now also drives the inbox glide.
+
+The UI suite gained four checks: a plain click on Arm does not arm, toasts can be dismissed, every readiness check carries a status shape, and `j`/`k` move between threads. No backend change.
 
 [Back to contents](#contents)
 
@@ -1967,8 +2004,8 @@ complaint cluster across every competing product we researched.
 A live deployment starts empty. That is correct, not broken.
 
 ```sh
-node server/purge-demo.js --dry-run    # see what would go
-node server/purge-demo.js              # remove it
+node server/data/purge-demo.js --dry-run    # see what would go
+node server/data/purge-demo.js              # remove it
 ```
 
 The server used to seed generated companies on first boot "so the deployment is
@@ -2115,7 +2152,7 @@ No verification vendor ships in this repository, and no vendor data is stored
 in it. Register an adapter at runtime:
 
 ```js
-require("./server/importer.js").registerVerifier(async (email) => {
+require("./server/data/importer.js").registerVerifier(async (email) => {
   // call your provider with a key from the environment
   return { result: "valid" | "invalid" | "unknown" };
 });
@@ -2540,13 +2577,13 @@ from the send log.
 
 From the competitive research, ranked by what actually unblocks the next thing:
 
-1. ~~**A durable job runner.**~~ Built: `server/runner.js`, a SQLite-backed
+1. ~~**A durable job runner.**~~ Built: `server/sending/runner.js`, a SQLite-backed
    queue in-process with leases, idempotency keys and recurring jobs. It
    carries sequence steps and reply polling, and its health is on the Job
    queue screen.
-2. ~~**Reply ingestion.**~~ Built: `server/replies.js`, scheduled per Gmail
+2. ~~**Reply ingestion.**~~ Built: `server/intel/replies.js`, scheduled per Gmail
    mailbox since 19 November (see `docs/STUDENT-BUILD-REPORT.md` §4.9, §4.11).
-3. ~~**Calendar booking.**~~ Built: `server/calendar.js`. Open concern: a booking
+3. ~~**Calendar booking.**~~ Built: `server/sending/calendar.js`. Open concern: a booking
    sends a Google invite (`sendUpdates=all`) without the suppression and
    consent checks the send gate applies (`docs/STUDENT-BUILD-REPORT.md` §3.3).
    The original note: Google Calendar is connected. The hard part is not the
@@ -2563,7 +2600,7 @@ From the competitive research, ranked by what actually unblocks the next thing:
    have.
 
 Explicitly **not** worth building, with reasons in
-`reports/Smartlead feature gap analysis.md`: a warmup pool, our own contact
+`archive/reports/Smartlead feature gap analysis.md`: a warmup pool, our own contact
 database, a seed-list placement panel, a verification engine, whitelabel and
 client portals, native LinkedIn or SMS steps, a deals pipeline, and
 person-level website visitor identification — the last of which carries
@@ -2838,11 +2875,11 @@ stealing).
 On the server, as root:
 
 ```bash
-git clone -b student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+git clone -b main https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
   && sudo bash /tmp/drd/deploy/install.sh
 ```
 
-Replace the branch with the one you mean to deploy. The script installs the
+`main` is the branch to deploy; the student-build branch it used to name is merged. The script installs the
 **committed** files of that checkout only (no local databases, `.env` files or
 `tmp/`), and writes the installed commit to `/opt/drd-lead-engine/REVISION`.
 Earlier versions of this page cloned a different repository
@@ -3052,9 +3089,9 @@ before any manual SQL:
 
 ```bash
 # systemd host, as the service user
-sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/backup.js
+sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/data/backup.js
 # Fly.io
-fly ssh console -C "node /app/server/backup.js"
+fly ssh console -C "node /app/server/data/backup.js"
 ```
 
 Copy backups off the machine: a backup on the same volume does not survive
@@ -3063,7 +3100,7 @@ losing the volume.
 **Restore** (service stopped):
 
 ```bash
-node server/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
+node server/data/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
 cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
 rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
 ```
@@ -3137,10 +3174,10 @@ placement:
 and add tests to them. You may not alter what they decide.
 
 ```
-server/consent.js       who may be emailed, and on what evidence
-server/sending.js       the single gate: caps, rates, footer, unsubscribe
-server/readiness.js     the go-live checks and the arming switch
-server/db.js            the schema, the migrations, the suppression triggers
+server/compliance/consent.js       who may be emailed, and on what evidence
+server/sending/sending.js       the single gate: caps, rates, footer, unsubscribe
+server/compliance/readiness.js     the go-live checks and the arming switch
+server/data/db.js            the schema, the migrations, the suppression triggers
 ```
 
 #### Why, with evidence
@@ -3234,11 +3271,11 @@ references in production code:
 
 | File | References | What they are |
 |---|---|---|
-| `data.js` | 24 | the brands array, plus the sample-data vocabulary |
-| `workspace.js` | 8 | seeded campaigns and conversations |
-| `server/seed.js` | 4 | the demo organisation |
-| `styles.css` | 2 | brand colour and font |
-| `app.js`, `engine.js`, `index.html`, `server/server.js`, `server/calendar.js` | 1 each | product name, a default timezone, a default |
+| `client/data.js` | 24 | the brands array, plus the sample-data vocabulary |
+| `client/workspace.js` | 8 | seeded campaigns and conversations |
+| `server/data/seed.js` | 4 | the demo organisation |
+| `client/styles.css` | 2 | brand colour and font |
+| `client/app.js`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
 
 Everything else is already generic.
 
@@ -3248,7 +3285,7 @@ Everything else is already generic.
    contact details, product name, theme tokens (colour, font), timezone, and
    the brands array with their ICPs.
 2. **Write one loader** that both the browser client and the server read, so
-   there is one source of truth and they cannot drift. `server/shared.js`
+   there is one source of truth and they cannot drift. `server/data/shared.js`
    already does this for the engine; follow that pattern rather than inventing
    a second one.
 3. **Migrate the existing five brands into it**, unchanged. The test for
@@ -3629,15 +3666,15 @@ Second pass, in order: a separate read-only audit of `f729561` (eight reviewers:
 
 | # | Finding | Severity | What was done |
 |---|---|---|---|
-| A1 | `npm run verify` used `NODE_NO_WARNINGS=1 node …`, which is POSIX-only. On Windows it failed before running anything, which blocks Phase 1, task 1 for anyone on Windows. | High (blocks onboarding) | **Fixed.** `node --no-warnings`; the seed script reads `DRD_DEMO=1` from `server/demo.env` via `--env-file`. |
+| A1 | `npm run verify` used `NODE_NO_WARNINGS=1 node …`, which is POSIX-only. On Windows it failed before running anything, which blocks Phase 1, task 1 for anyone on Windows. | High (blocks onboarding) | **Fixed.** `node --no-warnings`; the seed script reads `DRD_DEMO=1` from `server/data/demo.env` via `--env-file`. |
 | A2 | The UI flow suite prints `SKIP: playwright-core not installed` and exits 0, so it counts as a pass. The handoff's "548 checks pass" claim therefore depends on the machine. | Medium | **Not changed**: making it fail would block everyone without Playwright. Flagged for a decision (§7, C7). |
 | A3 | An out-of-office reply with a return date queued a `campaign.followup` job whose handler only wrote an audit row ("placeholder until sequence steps are built"). Meanwhile the lead's **next step still fired on its original schedule**, into an empty inbox. The Inbox screen told the operator the thread was "auto-snoozed". | Medium (embarrassing send, false UI) | **Fixed**: deferral only, never an extra send. See §4.2. |
 | A4 | `replies.test.js` hard-coded `2026-12-01` as a *future* return date. From that day the parser (correctly) returns null and the suite goes red. | Medium (false red in 12 days) | **Fixed**: date is now relative to today. |
 | A5 | Deep research regenerated from scratch and billed 4 credits on every call. `research_reports` was written but never read. | Medium (cost, lost context) | **Fixed**: §4.3. |
 | A6 | `POST /v1/campaigns/:id/send` is a leftover from the prototype. It never calls a transport, so nothing is emailed, but it marks leads `Contacted`, writes `Sent` conversations, increments `campaigns.sent` and bills credits **without any consent check**. `runStep` increments the same `campaigns.sent` counter, so the two can be confused on dashboards. | Medium (misleading data) | **Not changed.** It sits next to sending, so it is escalated (§7, C3). |
-| A7 | The handoff says five brands; `data.js` defines **six** (DRDverse is the roll-up). | Low | Noted for Phase 2's `tenant.json`. |
-| A8 | Deterministic copy in `engine.js` is EdVisingU-flavoured. A draft for a soccer club pitched "the focused training cohort offer" and "hiring revenue leaders". | Medium (copy quality) | Not changed. This is exactly why personal pages require human approval. Phase 2's vocabulary neutralisation should cover it. |
-| A9 | The default model name `claude-opus-5` in `server/ai.js` is hard-coded. If the account does not have it, every AI call silently falls back to deterministic output (the `_fallback` field records why). | Low | Noted. Set `DRD_MODEL` explicitly in deployment. |
+| A7 | The handoff says five brands; `client/data.js` defines **six** (DRDverse is the roll-up). | Low | Noted for Phase 2's `tenant.json`. |
+| A8 | Deterministic copy in `client/engine.js` is EdVisingU-flavoured. A draft for a soccer club pitched "the focused training cohort offer" and "hiring revenue leaders". | Medium (copy quality) | Not changed. This is exactly why personal pages require human approval. Phase 2's vocabulary neutralisation should cover it. |
+| A9 | The default model name `claude-opus-5` in `server/intel/ai.js` is hard-coded. If the account does not have it, every AI call silently falls back to deterministic output (the `_fallback` field records why). | Low | Noted. Set `DRD_MODEL` explicitly in deployment. |
 | A10 | The server's access log prints the request path, which includes the `/u/<token>` and now `/p/<token>` secrets. | Low | Noted (§7, C9). Same as existing behaviour for `/u/`. |
 
 #### 3.3 Second pass: confirmed by running the code
@@ -3673,13 +3710,13 @@ The handoff's boundary: *nothing you build may cause a message to be sent that t
 #### 4.1 Windows-portable scripts
 
 - **Why:** Phase 1, task 1 is "all suites must pass on your machine before you change anything". On Windows they could not run.
-- **What:** `package.json` scripts use `node --no-warnings`; `npm run seed` uses `--env-file=server/demo.env` (contains only `DRD_DEMO=1`, which unlocks generating *sample* data that is unsendable by design).
+- **What:** `package.json` scripts use `node --no-warnings`; `npm run seed` uses `--env-file=server/data/demo.env` (contains only `DRD_DEMO=1`, which unlocks generating *sample* data that is unsendable by design).
 - **Safety:** no runtime behaviour change. `demo.env` is not in the static allowlist so it cannot be served.
 
 #### 4.2 Out-of-office actually defers
 
 - **Why:** finding A3.
-- **What:** `runStep` in [server/sequences.js](../server/sequences.js) checks for a queued `campaign.followup` marker for the same contact and campaign whose time is still in the future. If one exists, the step is re-queued for that time and nothing is sent. The marker's handler moved from `server.js` into `sequences.registerJobs` and still sends nothing.
+- **What:** `runStep` in [server/sending/sequences.js](../server/sending/sequences.js) checks for a queued `campaign.followup` marker for the same contact and campaign whose time is still in the future. If one exists, the step is re-queued for that time and nothing is sent. The marker's handler moved from `server.js` into `sequences.registerJobs` and still sends nothing.
 - **Why not just make the follow-up handler run the step?** Because `runStep` relies on the job's idempotency key, not on the `sends` table, to stop a step going twice. Running the step from the marker *and* from the lead's own job would send it twice. That is the kind of change that looks like finishing a placeholder and would have broken rule 3.
 - **Safety:** it can only delay a send. Exit checks (reply, meeting, suppression) still run first.
 - **Tests:** a new end-to-end case: step 1 sends → real out-of-office reply ingested → step 2 comes due while away and does **not** send → it is re-queued after the return date → after return it sends **exactly once**. With the deferral disabled, 3 checks fail.
@@ -3687,13 +3724,13 @@ The handoff's boundary: *nothing you build may cause a message to be sent that t
 #### 4.3 Research memory per account (Phase 3, item 4)
 
 - **Why:** finding A5, and the handoff calls it "the clearest gap against the better tools in the category".
-- **What:** [server/research-memory.js](../server/research-memory.js), wired into `POST /v1/research`:
+- **What:** [server/intel/research-memory.js](../server/intel/research-memory.js), wired into `POST /v1/research`:
   - a report younger than 30 days (or `max_age_days`) is returned with `cached: true` and **no credits charged**;
   - `refresh: true` regenerates, and passes the previous conclusions to the model with an instruction to keep what still holds and say what changed;
   - `GET /v1/companies/:id/research` lists the history with conclusions and dates;
   - `POST /v1/emails/generate` uses the remembered report.
 - **Safety:** read-side only. It does not decide who may be contacted.
-- **Tests:** 7 new checks in `server/test.js`.
+- **Tests:** 7 new checks in `server/test/api.test.js`.
 
 #### 4.4 Personal pages and `{{asset_link}}`
 
@@ -3711,7 +3748,7 @@ contact with live consent for brand X
   → prospect opens the link: brief, video, "Pick a time", sender identity, opt-out
 ```
 
-**The rules** (all in [server/assets.js](../server/assets.js)):
+**The rules** (all in [server/sending/assets.js](../server/sending/assets.js)):
 
 1. **Draft until a named person approves.** An approval needs a reviewer name; it is stored with the time. Any edit to an approved page sends it back to draft.
 2. **`{{asset_link}}` only resolves for an approved, unexpired page for that brand, for a contact who could still be emailed.** Otherwise it is undefined, and an unresolved merge field is already a hard stop in `sequences.js`. So a template using it **can only send less**: enrolment refuses the contact, and a step that comes due after the page was edited, withdrawn or expired is blocked with a recorded reason.
@@ -3734,7 +3771,7 @@ contact with live consent for brand X
 | `POST` | `/v1/assets/:id/revoke` | `{ "reason": "…" }` |
 | `GET` | `/p/:token` | The public page (no session) |
 
-**Tests:** `server/assets.test.js`, 42 checks, including over real HTTP. Two mutations were run: letting drafts resolve (8 checks fail), and skipping the suppression re-check on page load (2 fail).
+**Tests:** `server/test/assets.test.js`, 42 checks, including over real HTTP. Two mutations were run: letting drafts resolve (8 checks fail), and skipping the suppression re-check on page load (2 fail).
 
 **Why the table is not in `db.js`:** `db.js` is frozen. `assets.js` creates its own `personal_assets` table with `CREATE TABLE IF NOT EXISTS`. This touches no existing table, trigger or migration, but it *is* a schema addition to the same database, so it is raised for a decision (§7, C1).
 
@@ -3757,7 +3794,7 @@ The review queue for §4.4: draft from research, edit headline, brief, video and
   - `runStep` awaits `send()`. A `FAILED` send no longer advances the lead: it is marked `Blocked` with `exit_reason='send_failed'`, step 2 is not queued, and `campaigns.sent` does not move. It is **not retried automatically**, because Gmail can return an error after it accepted the message, and a blind retry would send it twice. A `send_failed` alert tells a person.
 - **Safety:** the gate decides exactly as before for every contact. Counting in-flight mail can only refuse more.
 - **Visible effect:** the mailbox list's "sent today" now includes messages in flight.
-- **Tests:** new suite `server/transport.test.js` runs the **real** `transports/gmail.js` through the gate with `node:https` stubbed, so nothing leaves the machine. Four mutations (no await; cap ignores in-flight; gap ignores in-flight; FAILED advances the lead) each turn it red. The existing stress test that sends 20 messages at once against a cap of 5 now really interleaves, and still holds.
+- **Tests:** new suite `server/test/transport.test.js` runs the **real** `transports/gmail.js` through the gate with `node:https` stubbed, so nothing leaves the machine. Four mutations (no await; cap ignores in-flight; gap ignores in-flight; FAILED advances the lead) each turn it red. The existing stress test that sends 20 messages at once against a cap of 5 now really interleaves, and still holds.
 
 #### 4.8 One bad request cannot end the server (B3) — commit `4cddc5e`
 
@@ -3846,7 +3883,7 @@ The full brief was produced from web sources on 19 November 2026. Where a source
 #### 5.3 Deliverability
 
 - Google's sender guidelines require SPF or DKIM, TLS, and a spam rate under 0.30% for all senders; DMARC and one-click unsubscribe for bulk senders (5,000+/day) ([Google](https://support.google.com/mail/answer/81126)). At our volume the risk is complaints and reputation, not the bulk rules.
-- The repository's existing research already concluded: **open tracking off by default**; vendor data suggests tracking pixels correlate with worse placement and fewer replies; a shared tracking domain ties our reputation to strangers' ([reports/Smartlead feature gap analysis.md](#doc-reports-smartlead-feature-gap-analysis)).
+- The repository's existing research already concluded: **open tracking off by default**; vendor data suggests tracking pixels correlate with worse placement and fewer replies; a shared tracking domain ties our reputation to strangers' ([archive/reports/Smartlead feature gap analysis.md](../reports/Smartlead%20feature%20gap%20analysis.md)).
 - Images, multiple links, link shorteners and third-party video domains are widely held to hurt cold email *(industry heuristic, unverified)*.
 - **Conclusion:** plain text, one link, our own domain. That is what `{{asset_link}}` produces.
 
@@ -4043,9 +4080,9 @@ This log records what was actually run. Earlier session history is summarised in
 
 **Git:** clean tree. 13 commits, `f729561` to `b6f554a`.
 
-**Frozen files and their enforcement:** `server/consent.js`, `server/sending.js`, `server/readiness.js`, `server/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
+**Frozen files and their enforcement:** `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`, `server/data/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
 
-**Size:** `app.js` 2030 lines, `server/server.js` 1494, `server/sending.js` 505, `server/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
+**Size:** `client/app.js` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
 
 **Deploy config:** Fly.io single machine (`fly.toml`, `DRD_PUBLIC=1`, volume at `/data`), plus `deploy/` (systemd unit, Caddy, cloudflared, `install.sh`).
 
@@ -4072,7 +4109,7 @@ This log records what was actually run. Earlier session history is summarised in
 - Rerun in a scrubbed env **without** `DRD_ADMIN_PASSWORD`: `ALL 14 UI FLOW CHECKS PASSED`, exit 0.
 - So the report's "750 checks" holds only when no admin password is set. (Correction: this log first said 625 here. That was an arithmetic error by the main agent, which the QA agent caught; the 12 suites sum to 736.)
 
-**Boot:** `scripts/sandbox.sh node server/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
+**Boot:** `scripts/sandbox.sh node server/api/server.js` against an empty `tmp/pilot-audit.db`. It booted, printing "Database is empty…", started the job runner (handlers `replies.poll`, `sequence.step`, `campaign.followup`) and bound `0.0.0.0:18080` (because a password is set). `/v1/health` 200 (`provider: deterministic`), `/v1/auth/me` 200, `/v1/readiness` 401 (needs auth), `/` 200. It shut down cleanly on SIGTERM.
 
 ---
 
@@ -4271,7 +4308,7 @@ server.
 
 ### 4. The two changes
 
-#### 4a. `server/server.js` — flush before closing (1 line)
+#### 4a. `server/api/server.js` — flush before closing (1 line)
 
 ```diff
        const tooLarge = () => {
@@ -4298,7 +4335,7 @@ not by a field bug. That is why it needs a decision rather than a merge.
 
 `server.js` is **not** in the frozen set.
 
-#### 4b. `server/e2e.js` — read the response while still writing
+#### 4b. `server/test/e2e.js` — read the response while still writing
 
 The 6 MB probe used `fetch` and let the rejection escape:
 
@@ -4404,7 +4441,7 @@ collapsed to 5 crashes out of 5 on repeat.
 
 ### 7. Running the UI suite on Windows
 
-`server/ui/flow.test.js` looks for Chromium at `CHROMIUM_PATH`, falling back to
+`server/test/ui/flow.test.js` looks for Chromium at `CHROMIUM_PATH`, falling back to
 `/opt/pw-browsers/chromium` — a Linux path, so Windows always skipped its 25
 checks and `verify` reported NOT EXECUTED.
 
@@ -4493,7 +4530,7 @@ and `7054c6c`, approved in-session but **awaiting Andre's review specifically**.
 `consent.js` is unchanged. Nothing should be armed before that review lands.
 
 **Q5. Audit for the same destroy-after-write pattern elsewhere.** `tooLarge()`
-was found only because a test crashed. `server/server.js:521`
+was found only because a test crashed. `server/api/server.js:521`
 (`if (res.headersSent) { res.destroy(); return; }`) is the obvious candidate and
 was **not** examined. No test is watching it.
 
@@ -4505,13 +4542,13 @@ was **not** examined. No test is watching it.
 ### 11. Files touched
 
 ```
- M server/server.js              1 line  (§4a)  NOT frozen
- M server/e2e.js                 helper  (§4b)  NOT frozen
+ M server/api/server.js              1 line  (§4a)  NOT frozen
+ M server/test/e2e.js                 helper  (§4b)  NOT frozen
 ?? docs/HANDOFF-windows-parity.md        this file
 ```
 
-Frozen files — `server/consent.js`, `server/sending.js`, `server/readiness.js`,
-`server/db.js` — were **not touched**. Nothing is committed.
+Frozen files — `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`,
+`server/data/db.js` — were **not touched**. Nothing is committed.
 
 [Back to contents](#contents)
 
@@ -4543,7 +4580,7 @@ are structurally unsendable, and no input produced a 5xx. **The whitelabel goal
 reachable today.** Not because it is broken, but because three creation
 endpoints do not exist: there is no way to create a project, an ICP, or a brand
 through the API. What exists is a single-tenant instance with eight brands
-hardcoded in `data.js`. This matches the Phase 2 brief, which is explicitly
+hardcoded in `client/data.js`. This matches the Phase 2 brief, which is explicitly
 unstarted and explicitly gated on Phase 1 producing real replies.
 
 ---
@@ -4639,7 +4676,7 @@ GET  /v1/icps                  -> 5 ICPs, unchanged. The new brand got 0.
 data.js                        -> 'northwind' not present; the UI cannot show it
 ```
 
-The eight brands the UI displays are hardcoded in `data.js`: `drdverse`,
+The eight brands the UI displays are hardcoded in `client/data.js`: `drdverse`,
 `edvisingu`, `drdsports`, `platform`, `coaching`, `crediversity`, `hireed`,
 `drdlearn`.
 
@@ -4663,7 +4700,7 @@ or campaigned against. This is the single hard blocker.
 The column exists. The INSERT omits it.
 
 ```js
-// server/routes/campaigns.js — POST /v1/campaigns
+// server/api/routes/campaigns.js — POST /v1/campaigns
 INSERT INTO campaigns (id,project_id,name,icp_id,goal,tone,status,
                        autopilot,budget,spend,sent,replies,positive,
                        sequence_json,created_at)
@@ -4717,7 +4754,7 @@ that is a support burden. Rejecting unknown params with `400` would surface
 
 #### 3.6 Single-tenant is a deliberate architectural decision
 
-From `server/server.js`, verbatim in a comment:
+From `server/api/server.js`, verbatim in a comment:
 
 > Contacts, companies and several other tables carry no `org_id`, and the
 > browser session always resolves to the first organization, so this server is
@@ -4765,7 +4802,7 @@ To make "add a brand, research it, build a campaign" real, in dependency order:
 | 2 | `POST /v1/projects` — create a brand/project | small | Everything hangs off a project |
 | 3 | `POST /v1/icps` — create an ICP under a project | small | **The hard blocker.** Without it nothing downstream can run |
 | 4 | Honour `brand` in search/segments, or `400` on unknown params | medium | Stops silent no-ops; surfaces #1 and #3 as real errors |
-| 5 | `tenant.json` + one loader shared by client and server | medium | Phase 2 tasks 1–2; kills the hardcoded brands in `data.js` |
+| 5 | `tenant.json` + one loader shared by client and server | medium | Phase 2 tasks 1–2; kills the hardcoded brands in `client/data.js` |
 | 6 | Neutralise the education/sports sample vocabulary | medium | Phase 2 task 5 |
 | 7 | First-run flow: org → brand → mission → ICP | large | Phase 2 task 6, the actual product |
 | 8 | Pagination on the three unbounded endpoints | small | Scale, not correctness |
@@ -4926,7 +4963,7 @@ POST /v1/webhooks  accepted every one of these, 201:
   not-even-a-url
 ```
 
-`server/routes/operations.js:254` checks only that `url` is truthy, then
+`server/api/routes/operations.js:254` checks only that `url` is truthy, then
 stores it verbatim.
 
 **There is no live SSRF today.** `fireWebhook` records deliveries and never
@@ -5040,7 +5077,7 @@ no audit.
 | Soak / memory growth over hours | needs a long-running harness |
 | The browser UI beyond the 25 Playwright checks | no independent DOM-level XSS sweep |
 | Dependency supply chain | 4 packages, 0 vulnerabilities per `npm audit`; not reviewed by hand |
-| `server/server.js:521` destroy-after-write | flagged in the companion file, still unexamined |
+| `server/api/server.js:521` destroy-after-write | flagged in the companion file, still unexamined |
 
 ---
 
@@ -5326,7 +5363,7 @@ Both audits stopped at the same wall, for the same good reason.
 - **Soak testing.** RSS went 97 MB → 145 MB over ~15,000 requests. Not
   evidence of a leak; nobody watched it for hours.
 - **DOM-level XSS sweep** beyond the 25 Playwright checks.
-- **`server/server.js:521`** — the same destroy-after-write shape as the bug
+- **`server/api/server.js:521`** — the same destroy-after-write shape as the bug
   in `HANDOFF-windows-parity.md` §4a, with no test watching it → **Q5**.
 
 ---
@@ -5367,7 +5404,7 @@ exactly one run. Run it five times before you believe it.
 
 ## AI / Research audit — DRD Lead Engine
 
-Branch `pilot-readiness/2026-11-19`. Auditor scope: `server/ai.js`, `server/research-memory.js`, `server/shared.js` + `engine.js` + `data.js`, `server/assets.js`, `server/server.js` (research / email / asset / inbound routes), `server/replies.js`, `server/sequences.js`, `campaigns/drdsports.json`.
+Branch `pilot-readiness/2026-11-19`. Auditor scope: `server/intel/ai.js`, `server/intel/research-memory.js`, `server/data/shared.js` + `client/engine.js` + `client/data.js`, `server/sending/assets.js`, `server/api/server.js` (research / email / asset / inbound routes), `server/intel/replies.js`, `server/sending/sequences.js`, `campaigns/drdsports.json`.
 
 Method: I only read the code. I ran things through `scripts/sandbox.sh` with the deterministic provider. `ANTHROPIC_API_KEY` was never set and no external API was called. I did not need to seed the database or start the server: the probes call the engine, `ai.js` and `assets.draftFromResearch` directly, and they hydrate an imported-company row exactly the way `server.js:149-156` does. The probe script lived in a scratch directory outside the repo. Its output is quoted below.
 
@@ -5393,7 +5430,7 @@ These protections are procedural, not technical. Each finding below names the ga
 Severity scale: **Critical** = can put false or harmful content in front of a prospect or break compliance in the pilot. **High** = likely to mislead the operator or prospect, or breaks a core flow. **Medium** = correctness or robustness issue. **Low** = hygiene.
 
 #### AI-1 — Research reports cite sources that were never consulted (High)
-- **Where:** `engine.js:206`
+- **Where:** `client/engine.js:206`
 - **Evidence:** `sources` is a hard-coded list, the same for every company:
   ```
   sources: [`${co.domain} (site analysis)`, "Public job postings", "Funding & press records", "Technology fingerprint"]
@@ -5405,7 +5442,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Replace `sources` with the actual provenance of each field: `import:<import_id>`, `seed:demo`, or `operator-entered`. Store `{claim, source, url, captured_at}` for any external fact. Until then, label research as "Derived from your CRM fields only. No external sources."
 
 #### AI-2 — Demo "signals" and "funding" are stated as facts in the email opener and subject (High; Critical if demo-generated copy ever reaches a real contact)
-- **Where:** `engine.js:289-306` (`generateEmail`), `engine.js:190, 194-199, 213-221`; data from `data.js` (synthetic companies).
+- **Where:** `engine.js:289-306` (`generateEmail`), `engine.js:190, 194-199, 213-221`; data from `client/data.js` (synthetic companies).
 - **Evidence (sandbox, demo company Summitbridge):**
   ```
   EMAIL subject: Summitbridge + partnership announced
@@ -5416,7 +5453,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Only put a signal in an opener when it carries `{source_url, observed_at}` and is under 90 days old. Otherwise fall back to sector copy. Drop "Saw ..." phrasing unless a URL exists.
 
 #### AI-3 — Research and email generation crash on real imported companies; partial rows print `undefined`/`null` into copy (High)
-- **Where:** `importer.js:239` writes only `name, domain, industry, country, city`. `server.js:149-156` `hydrateCompany` uses `parseJSON(null, [])`, which returns `null` (`JSON.parse(null) === null`), not `[]`. `engine.js:189` calls `co.sub.toLowerCase()`, `co.signals.length` and so on.
+- **Where:** `importer.js:239` writes only `name, domain, industry, country, city`. `server.js:149-156` `hydrateCompany` uses `parseJSON(null, [])`, which returns `null` (`JSON.parse(null) === null`), not `[]`. `client/engine.js:189` calls `co.sub.toLowerCase()`, `co.signals.length` and so on.
 - **Evidence (sandbox):**
   ```
   IMPORTED hydrated tech/signals: null null
@@ -5431,7 +5468,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
   ```
   In `ai.js:126` the deterministic `base` is computed *outside* the `try`, so the Claude path crashes the same way. `POST /v1/research`, `POST /v1/emails/generate` and `POST /v1/assets` (auto-draft) therefore return 500 for every real pilot account. `/v1/research` also leaves a `jobs` row stuck at `RESEARCHING` (`server.js:450-452`).
 - **Risk:** Every AI/research feature is unusable on real data. If someone patches only the crash, `undefined`/`null` text will go straight into prospect copy, because `generateEmail` has no unresolved-value guard (unlike `sequences.render`).
-- **Fix:** Normalise in `hydrateCompany` (`|| []`, `|| ""`). Make `engine.js` null-safe. Add a post-generation check that rejects output containing `undefined`, `null` or `NaN`, or a `{{` token. Reuse `sequences.render`'s `missing` semantics.
+- **Fix:** Normalise in `hydrateCompany` (`|| []`, `|| ""`). Make `client/engine.js` null-safe. Add a post-generation check that rejects output containing `undefined`, `null` or `NaN`, or a `{{` token. Reuse `sequences.render`'s `missing` semantics.
 
 #### AI-4 — Internal sales-coaching notes are pasted verbatim into the prospect-facing personal page (Critical)
 - **Where:** `assets.js:268-291` (`draftFromResearch`) uses `r.whyNow`, `r.angles` and `r.productFit` from `engine.js:194-221`. These strings are written *to the operator*, not the prospect.
@@ -5448,7 +5485,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Never feed research fields into prospect copy directly. Add a separate prospect-voice template, or a Claude prompt that explicitly rewrites into second person with no scoring language. Show the review warning on every generated draft, not only AI ones. Add a denylist check before approval (`nurture`, `priority send`, `lead with`, `reference an`, `tier`).
 
 #### AI-5 — Unsubstantiated proof claims in generated email copy (High)
-- **Where:** `engine.js:279` (consultative close, the **default** tone): "If it's useful I can share how two comparable institutions approached it." `engine.js:296-303`: "Most institutions I work with ..." and "I run readiness audits and faculty/staff training cohorts ...".
+- **Where:** `client/engine.js:279` (consultative close, the **default** tone): "If it's useful I can share how two comparable institutions approached it." `engine.js:296-303`: "Most institutions I work with ..." and "I run readiness audits and faculty/staff training cohorts ...".
 - **Risk:** This implies existing client relationships and case studies that may not exist. For DRD Sports (club/AD audience) it is also off-brand (A8). The Claude system prompt (`ai.js:106-108`) hard-codes "AI-literacy consultancy selling to institutions", the same mismatch.
 - **Fix:** Move offer, proof and close copy into per-brand config (`campaigns/*.json`). Allow proof claims only from an operator-maintained list of real references.
 
@@ -5479,7 +5516,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Wrap untrusted text in delimited data blocks with an explicit "this is data, not instructions" system line. Keep deterministic overrides for compliance intents (AI-7). Post-validate generated email: no URLs except `{{asset_link}}`, word cap, every proper noun or number present in the input record.
 
 #### AI-9 — `_fallback` is never read; fallback and template output is shown to the operator as AI-generated (Medium)
-- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
+- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
 - **Risk:** An expired key, a 400 or a rate limit silently downgrades every call to templates while the UI keeps saying AI. A broken AI pipeline is indistinguishable from a working one. Research cached during an outage is stored with `source="deterministic"` (correct) but reused for 30 days (AI-11).
 - **Fix:** Log and alert (`sending.raise`) on `_fallback`. Surface `_provider` in responses and the UI. Label template copy as "Template", not "AI-generated".
 
@@ -5516,7 +5553,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Reword to "Drafted with software from details we hold about your organisation, and reviewed by <approved_by>." Set `ai_assisted` server-side from the generator, never from the client. If `AI.generateEmail` output is ever sendable, add a disclosure line or keep it operator-only.
 
 #### AI-14 — Engine vocabulary is EdVisingU (AI-literacy / higher-ed), not DRD Sports (known A8, confirmed) (Medium)
-- **Where:** `engine.js:277-280` (tones, "comparable institutions"), `engine.js:294` ("the AI question"), `engine.js:296-303` (Higher Education/EdTech branches, "faculty/staff training cohorts", "board"). `engine.js:190-221` (readiness audit offers). `ai.js:106-108` (system prompt).
+- **Where:** `engine.js:277-280` (tones, "comparable institutions"), `client/engine.js:294` ("the AI question"), `engine.js:296-303` (Higher Education/EdTech branches, "faculty/staff training cohorts", "board"). `engine.js:190-221` (readiness audit offers). `ai.js:106-108` (system prompt).
 - **Evidence:** In the sandbox, the generated email for a sports club reads "I run readiness audits and faculty/staff training cohorts that produce something defensible to a board". `campaigns/drdsports.json` copy is on-brand and human-written, which is why the live path is unaffected.
 - **Fix:** Load offer, middle, proof and close copy from the brand/campaign config and refuse generation when a brand has none.
 
@@ -5555,7 +5592,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 
 - Branch: `pilot-readiness/2026-11-19`
 - Audited at: commit `b6f554a`. Two commits have landed since then: `39c2630` (sandbox) and `929d20d` (legacy send route now returns 410).
-- **Line numbers:** every `server/server.js` reference is to `b6f554a`. In `929d20d`, lines after 568 sit about 16 lines earlier. All other files are unchanged since `b6f554a`.
+- **Line numbers:** every `server/api/server.js` reference is to `b6f554a`. In `929d20d`, lines after 568 sit about 16 lines earlier. All other files are unchanged since `b6f554a`.
 - Method: read-only code review. Nothing was executed against Google, Gmail or AI APIs.
 
 ---
@@ -5564,19 +5601,19 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 
 #### 1.1 Runtime shape
 
-The app is a single Node 22 process, `server/server.js`, with zero dependencies. It holds:
+The app is a single Node 22 process, `server/api/server.js`, with zero dependencies. It holds:
 
 - **HTTP API and static server.** `node:http`, routes in an array, static files served from an allowlist (`server.js:1241-1249`).
 - **In-process job runner.** `runner.js` runs on a 10 s `setInterval` (`server.js:1479`) and uses its **own** SQLite handle (`server.js:1469`). The HTTP layer uses a second handle (`server.js:145`).
 - **SQLite database.** `node:sqlite` in WAL mode. The file is set by `DRD_DB_PATH` (`db.js:298`).
 - **Gmail transports.** `transports/gmail.js` registers at module load, only if `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` are set (`sending.js:296-308`).
-- **"Shared engine".** The server `eval`s the browser files `data.js` and `engine.js` (`shared.js:12-21`). The seeded demo graph and the deterministic classifier therefore live in server memory.
+- **"Shared engine".** The server `eval`s the browser files `client/data.js` and `client/engine.js` (`shared.js:12-21`). The seeded demo graph and the deterministic classifier therefore live in server memory.
 - **AI module.** `ai.js` calls Claude only if `ANTHROPIC_API_KEY` is set and the SDK is installed. Otherwise it uses the deterministic engine (`ai.js:14-23`).
 
-The browser client is vanilla JS: `index.html`, `app.js`, `workspace.js`, `engine.js`, `data.js`. It runs in one of two modes:
+The browser client is vanilla JS: `client/index.html`, `client/app.js`, `client/workspace.js`, `client/engine.js`, `client/data.js`. It runs in one of two modes:
 
-- **Backend mode.** Used when the server serves `/config.js`, which sets `DRD_AUTH="cookie"` (`server.js:1322-1329`, `workspace.js:227`). The workspace is hydrated from about 9 GET calls (`workspace.js:247-298`). Writes go to the server and update the UI optimistically (`app.js:37-43`).
-- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`app.js:917`).
+- **Backend mode.** Used when the server serves `/config.js`, which sets `DRD_AUTH="cookie"` (`server.js:1322-1329`, `client/workspace.js:227`). The workspace is hydrated from about 9 GET calls (`workspace.js:247-298`). Writes go to the server and update the UI optimistically (`app.js:37-43`).
+- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`client/app.js:917`).
 
 #### 1.2 The send path (one gate)
 
@@ -5602,7 +5639,7 @@ reply polling (job replies.poll per Gmail mailbox, every 5 min)
 | `personal_assets` | SQLite, but created lazily in `assets.js:45-63` | Created outside `db.js` because `db.js` is frozen. |
 | Campaign counters `sent`, `replies`, `positive`, `spend` | Copied into `campaigns` columns | Updated by several writers. See ARCH-2. |
 | Transport registry, job handlers, login throttle, rate buckets, Gmail token cache | Process memory | Lost on restart (fine). Handlers are registered only when `require.main === module` (`server.js:1468-1483`). |
-| Demo graph (about 36 KB `data.js`) and the classifier | Process memory, via `eval` | Search, lookalikes and segments routes read this, not the DB (`server.js:384-431`). |
+| Demo graph (about 36 KB `client/data.js`) and the classifier | Process memory, via `eval` | Search, lookalikes and segments routes read this, not the DB (`server.js:384-431`). |
 | Demo workspace | Browser `localStorage` | In backend mode, activity, saved searches and API keys still come from the seed (`workspace.js:288-294`). |
 | Credentials | Environment only | A mailbox's `credential_env` names an env var (`db.js:179-180`). |
 
@@ -5665,13 +5702,13 @@ Severity is rated for a controlled pilot. Where no commit is named, the finding 
 | ID | Sev | Where | Evidence | Consequence | Direction |
 |---|---|---|---|---|---|
 | ARCH-1 | **High** | `sequences.js:256-260, 341-357, 428-438`; `server.js:519-529`; `load-campaign.js:81-82`; `runner.js:174-176` | **Campaign lifecycle and the job runner do not fit together.** `enrol` queues step 1 with `run_at=now` whatever the campaign status or arming. `runStep` returns `campaign_not_active` as data, so the runner marks the job **DONE**. `not_armed` is not in the TRANSIENT set, so the lead becomes **Blocked**. `start` and `pause` only flip `campaigns.status` and never re-queue anything. Re-enrolling is refused (`already_enrolled`), and the idempotency key `seq:c:x:1` is unique forever (`db.js:403`). `load-campaign.js` tells the operator to "Enrol" (step 3) **before** "Set Active … and arm" (step 4). `CAMPAIGN-SETUP.md` never says what order to use, yet says "re-enrol the lead deliberately" (line 187), which the API refuses. | Following the printed steps produces zero drafts. Leads stay `Queued` or `Blocked`, and recovery needs hand-written SQL. Pausing mid-sequence permanently drops follow-ups, because those jobs finish as DONE. | When a campaign is not Active or the org is not armed, defer the step rather than finishing it, or make `start`/resume re-queue pending steps. Make `enrol` refuse unless the campaign is Active and the org armed, or require `start_at`. Add a supported "re-enrol / unblock lead" operation. Fix the documented order. |
-| ARCH-2 | **High** | `sequences.js:375` vs `sequences.js:475`; `server.js:490, 560-563, 1181`; `replies.js:369`; `server.js:655`; `workspace.js:273`; `app.js:809-845, 917` | **More than one "sent" counter.** `campaigns.sent` goes up for **DRAFTED** as well as SENT (`sequences.js:375`). `sequences.status()` counts only `sends.state='SENT'`. The campaign list, analytics, `/v1/analytics` and the UI ("People contacted") all read `campaigns.sent`, and reply rate is `replies/sent` on that number. `campaigns.replies` and `campaigns.positive` are bumped by two independent paths: `replies.ingestOne`, and the legacy `/conversations/:id/inbound`. The legacy `/campaigns/:id/send` also bumped `sent` and `spend` until `929d20d`. | In draft mode the dashboard reports drafts as people contacted, which contradicts the DRAFTED invariant in `db.js:206-209` and `sending.js:441-443`. Pilot metrics differ by screen. | Derive counts from `sends` and `inbound_messages`, and drop the copied counter columns or label them clearly. Show one canonical "drafted / sent / replied" funnel. |
+| ARCH-2 | **High** | `sequences.js:375` vs `sequences.js:475`; `server.js:490, 560-563, 1181`; `replies.js:369`; `server.js:655`; `client/workspace.js:273`; `app.js:809-845, 917` | **More than one "sent" counter.** `campaigns.sent` goes up for **DRAFTED** as well as SENT (`sequences.js:375`). `sequences.status()` counts only `sends.state='SENT'`. The campaign list, analytics, `/v1/analytics` and the UI ("People contacted") all read `campaigns.sent`, and reply rate is `replies/sent` on that number. `campaigns.replies` and `campaigns.positive` are bumped by two independent paths: `replies.ingestOne`, and the legacy `/conversations/:id/inbound`. The legacy `/campaigns/:id/send` also bumped `sent` and `spend` until `929d20d`. | In draft mode the dashboard reports drafts as people contacted, which contradicts the DRAFTED invariant in `db.js:206-209` and `sending.js:441-443`. Pilot metrics differ by screen. | Derive counts from `sends` and `inbound_messages`, and drop the copied counter columns or label them clearly. Show one canonical "drafted / sent / replied" funnel. |
 | ARCH-3 | **High** | `replies.js:339, 238`; `engine.js:326-338`; `server.js:652` | **The intent names do not match between modules.** `replies.js` treats `MeetingRequest`, `PricingRequest`, `InfoRequest`, `Interested` and `Referral` as hot. The engine actually emits `Meeting Request`, `Pricing`, `Question`, `Interested`, `Referral`, `Not Now`, `Objection`, `Out of Office`, `Wrong Person`, `Unsubscribe` and `Negative`. `DoNotContact` is checked but never produced. `Negative` suppresses in the legacy inbound route but **not** in `replies.ingestOne`. | Meeting and pricing replies raise no `hot_reply` alert and do not count as positive. The two inbound paths apply different opt-out rules. | Export one intent list from the engine. Add a contract test that every intent `replies.js` consumes exists. Decide once whether `Negative` suppresses. |
 | ARCH-4 | **High** | `sending.js:103-114, 121, 133, 441-451`; `sequences.js:372-385`; `settle()` at `sending.js:462` (only callers are in `stress.js`) | **Nothing tracks a message after the draft is made.** A DRAFTED row is excluded from the cap, the gap and the health rates. Nothing ever moves it to SENT once a person sends the draft from Gmail. `runStep` advances the lead on DRAFTED and schedules step n+1 at `delayHours` from draft creation, whether or not step 1 was ever sent. `settle()` has no production caller, so bounces and complaints are never recorded, and the bounce/complaint auto-pause can never trigger. Bounce notices land in the inbox as "unmatched replies". | Step-2 "following up" drafts appear for messages that were never sent. Deliverability protection is inert. After hand-sending, the system has no record of what was actually delivered. | For the pilot, use single-step sequences, or reconcile drafts by checking the Gmail thread for a sent message before scheduling the next step. Parse bounce notices (DSNs) into `settle()`. |
 | ARCH-5 | **High** | `sending.js:60, 72-75`; `server.js:832-837`; `readiness.js:222-226` | **Critical alerts cannot be cleared.** No code ever sets `alerts.state='RESOLVED'`. `/ack` sets ACK, but `openAlerts` returns everything that is not RESOLVED, and the blocking `no_critical_alerts` readiness check counts ACKed alerts. The remedy text says "Resolve or acknowledge". | Once any critical alert is raised (`transport_unavailable`, `missing_identification`, `job_runner_error`), the org can never be re-armed after a disarm without SQL. The reverse gap also exists: a critical alert never disarms an armed org. | Add a resolve operation, or auto-resolve when the condition clears. Have readiness treat ACK as satisfied, or fix the remedy text. Decide whether certain criticals should disarm. |
 | ARCH-6 | Medium | `runner.js:40, 114-133, 220-226, 281-288`; `server.js:1134-1135`; `sequences.js:335, 493`; `gmail.js:173` | **Delivery is at-least-once, with no guard at the send level.** One 60 s lease is stamped on a whole batch of 10 when it is claimed, and is never renewed. A Gmail call can take two 20 s timeouts (token, then draft). `POST /v1/jobs/drain` starts a second claimer: it is not covered by the loop's `running` flag and not scoped to an org. `runStep` never checks `sends` for an existing step, which the code itself admits at line 493. A crash between transport success and the `UPDATE` leaves a QUEUED row, and the retried job sends again. | Under a slow or degraded Gmail, or a manual drain, the same step can be drafted or sent twice. | Before calling the transport, check `sends` for an existing non-SKIPPED row for that campaign, contact and step, or add a partial unique index. Lease per job, or renew the lease. Restrict `/jobs/drain` or let only one drainer run at a time. |
-| ARCH-7 | Medium | `app.js:1992-1998, 1404-1417, 1423, 1444`; `engine.js:401-404`; `workspace.js:288-294`; `server.js:384-431, 669-681` | **The client's split between demo and backend mode leaks.** If any one hydrate call fails, the app silently falls back to seeded fake data. `E.personById` and `E.companyById` (20 call sites) only look in the seeded `data.js`, so inbox actions on **imported** contacts get `undefined` and throw. The inbox "Reply" button shows the toast "Reply sent", but the server only stores a `messages` row and no transport runs. The server's search, lookalike and segment routes query the demo graph, not the DB. | The operator may act on fiction, or believe a reply went out when nothing was sent. | Split the demo build from the operator console. In backend mode, resolve people and companies from the API. Label inbox replies "logged only", or route them through the gate. |
-| ARCH-8 | Medium | `shared.js:12-21`; `replies.js:213`; `server.js:19` | **The server `eval`s browser files.** `data.js` and `engine.js` are evaluated against a fake `window`, so reply classification on the server depends on a browser bundle and its embedded demo data. There is no module boundary and no versioning. | A cosmetic client edit can change server-side opt-out and hot handling (see ARCH-3). | Make the engine a real module usable by both server and browser. Keep `data.js` out of the server. |
+| ARCH-7 | Medium | `app.js:1992-1998, 1404-1417, 1423, 1444`; `engine.js:401-404`; `workspace.js:288-294`; `server.js:384-431, 669-681` | **The client's split between demo and backend mode leaks.** If any one hydrate call fails, the app silently falls back to seeded fake data. `E.personById` and `E.companyById` (20 call sites) only look in the seeded `client/data.js`, so inbox actions on **imported** contacts get `undefined` and throw. The inbox "Reply" button shows the toast "Reply sent", but the server only stores a `messages` row and no transport runs. The server's search, lookalike and segment routes query the demo graph, not the DB. | The operator may act on fiction, or believe a reply went out when nothing was sent. | Split the demo build from the operator console. In backend mode, resolve people and companies from the API. Label inbox replies "logged only", or route them through the gate. |
+| ARCH-8 | Medium | `shared.js:12-21`; `replies.js:213`; `server.js:19` | **The server `eval`s browser files.** `client/data.js` and `client/engine.js` are evaluated against a fake `window`, so reply classification on the server depends on a browser bundle and its embedded demo data. There is no module boundary and no versioning. | A cosmetic client edit can change server-side opt-out and hot handling (see ARCH-3). | Make the engine a real module usable by both server and browser. Keep `client/data.js` out of the server. |
 | ARCH-9 | Medium | `db.js:300-365, 409-415`; `assets.js:33-63` | **The migration approach is additive-only.** Columns are added after a `pragma table_info` probe. There is no `schema_version` table, so a column cannot change type, gain a constraint or be removed. Tables now appear outside `db.js` (`personal_assets`, created lazily on each DB handle) because `db.js` is doc-frozen. | Schema knowledge is scattered, and future fixes that need a constraint (for example ARCH-6) have nowhere to go. | Add numbered, versioned migrations owned in one place, with a reviewed exception path for frozen files. |
 | ARCH-10 | Medium | `HANDOFF-student-build.md:37` ff; `STUDENT-BUILD-REPORT.md` §4.7, §4.10 headings | **The "frozen core" exists only in a document.** The four frozen files are protected by no code, CI check or CODEOWNERS file. The build report records commits that changed `sending.js` and `readiness.js` anyway. | The freeze sends changes elsewhere (ARCH-9) without protecting anything. | Enforce it with CODEOWNERS or a CI diff check plus a sign-off procedure, or retire it. |
 | ARCH-11 | Medium | `gmail.js:148-150`; `sending.js:426-435`; `replies.js:318-334` | **Every message carries `Auto-Submitted: auto-generated`.** `sending.send` never passes `precedence:false`. Under RFC 3834, auto-responders do not reply to such mail, which defeats the out-of-office rescheduling feature. It also labels one-to-one outreach as machine-generated. | The out-of-office deferral rarely fires, and filters may treat the mail differently. | Drop the header for Gmail outreach, or make it a per-mailbox setting. Note: it is unverified whether a Gmail draft keeps the header when a person sends it. |
@@ -5680,7 +5717,7 @@ Severity is rated for a controlled pilot. Where no commit is named, the finding 
 | ARCH-14 | Medium | `fly.toml`; `Dockerfile` (`COPY . .`); `.dockerignore`; `deploy/DEPLOY.md:8-9`; `server.js:1469, 1479` | **The deployment setup has drifted.** There are three targets. `DEPLOY.md` clones `edvisingu/blueprint` branch `claude/explee-clone-ks2mdw`, not this repo. `.dockerignore` does not exclude `tmp/`, `.env.test`, the root `undefined*` SQLite files or `research_notes/`, so they go into the image. Nothing stops two instances sharing or splitting a database (the runner is in-process). | The wrong code may get deployed. Test databases ship in the image. Scaling to two machines splits state and could double-send. | Pick one supported target and fix `DEPLOY.md`. Harden `.dockerignore`. Document "exactly one instance", or add a DB-level single-runner lock. |
 | ARCH-15 | Low | `replies.js:419-426, 302-308, 158-170` | **Reply polling reads the whole inbox.** It lists the 50 newest inbox messages from the last 7 days with no paging, ingests all of them, and raises a `reply_unmatched` alert for each non-reply (the code comment says "unread", but the query does not filter on unread). If a reply contains only quoted text, `stripQuoted` returns the full text, including our own "Unsubscribe here" footer, which matches the opt-out pattern. | On a busy shared mailbox: alert noise, a reply can be missed, and an occasional false opt-out (this errs towards over-suppressing). | Use a dedicated mailbox, or query by the thread ids we sent. Page through results. |
 | ARCH-16 | Low | `server.js:145, 1442, 1469`; `db.js:409-415` | **Three DB handles per process, with no busy timeout.** This is correct only because no transaction spans an `await`. Today it holds: `importer.js:230-292` has no await inside its transaction. | A future async transaction will hit SQLITE_BUSY intermittently. | Share one handle, or set a busy timeout. |
-| ARCH-17 | Low | `server.js:184-192, 456`; `workspace.js:293`; `db.js:206`; `sending.js:197-219`; `server.js:644-667` | **Placeholders and dead paths.** Webhooks are "recorded", never delivered. Credits and spend use hard-coded rates (0.031, 0.12) in two places. The `UNSUBSCRIBED` send state is never written. The legacy `/conversations/:id/inbound` duplicates `ingestOne` with a different policy. The legacy `/campaigns/:id/send` faked sends until `929d20d`. | They imply capabilities the system lacks, and keep alternative code paths alive. | Remove these, or flag them in the UI and API as not implemented. |
+| ARCH-17 | Low | `server.js:184-192, 456`; `client/workspace.js:293`; `db.js:206`; `sending.js:197-219`; `server.js:644-667` | **Placeholders and dead paths.** Webhooks are "recorded", never delivered. Credits and spend use hard-coded rates (0.031, 0.12) in two places. The `UNSUBSCRIBED` send state is never written. The legacy `/conversations/:id/inbound` duplicates `ingestOne` with a different policy. The legacy `/campaigns/:id/send` faked sends until `929d20d`. | They imply capabilities the system lacks, and keep alternative code paths alive. | Remove these, or flag them in the UI and API as not implemented. |
 | ARCH-18 | Low | repo root: `undefined`, `undefined-shm`, `undefined-wal` (untracked, written 2026-11-19 20:12) | **A SQLite database was opened at the literal path "undefined".** The source was not identified. `process.env.X = undefined` produces this string. | A test or tool is writing a database in an unexpected place. If it were built into an image, it would ship (ARCH-14). | Find and fix the caller. Add these files to `.gitignore` and `.dockerignore`. |
 
 ---
@@ -5736,7 +5773,7 @@ One server boot used `PORT=18103` on an empty database.
 | BE-7 | **High** | `sequences.js:256-260`, `server.js:519-529` | **Pausing a campaign strands its leads permanently.** A step job that runs while the campaign is Paused returns `campaign_not_active` and is marked DONE. Its idempotency key (`seq:c:ct:N`) is then used up, and `start` only flips the status. So after resume those leads never get another step, and nothing says so. | `F pause/resume: {"decision":"campaign_not_active","status":"Paused"} re-enqueue: {…,"duplicate":true,"state":"DONE"} sends: []` | On `campaign_not_active`, re-enqueue with a `:p<ts>` key, or have `start` re-enqueue the next step for every non-terminal lead. |
 | BE-8 | **Medium** | `runner.js:150, 166-170, 174, 189, 197, 204` | **When a job finishes, it updates the row without checking it still owns the job.** The final-state UPDATEs filter on `id` only, never on `worker` or lease. A worker whose lease lapsed can overwrite the state the newer owner wrote. For example, an old worker's late failure can turn DONE back into QUEUED, which feeds another execution. The C repro shows the row ending up with `attempts:2, worker:w_manual_drain`, written by whichever worker finished last. | see C above | Add `AND worker=? AND state='RUNNING'` to every final UPDATE. If `changes===0`, log a lost lease. |
 | BE-9 | **Medium** | `db.js:5-7, 409-415` | **SQLite config:** WAL and foreign_keys are on, `synchronous` is FULL (2), and **`busy_timeout` is 0**. The server opens two connections: the API connection (`server.js:145`) and the runner's `db0` (`server.js:1453`), plus a probe at line 1442. CLI tools (`purge-demo`, `load-campaign`, `seed`, `stress`) each open their own. Inside one process, statements are synchronous, so the two connections don't collide. Any external writer, though, makes the server's writes fail *immediately* with "database is locked". That hits `claim()`'s `BEGIN IMMEDIATE` (an alert only), and also the post-send UPDATEs, which is a live trigger for BE-2. | `1 pragmas: {"journal_mode":"wal"} {"foreign_keys":1} {"timeout":0} {"synchronous":2}` / `2 busy: second connection got "database is locked" after 0 ms` | Add `PRAGMA busy_timeout=5000` in `open()`. Share one connection between the API and the runner. Document that CLI tools must run with the service stopped. |
-| BE-10 | **High** | `sending.js:462-486`; grep | **`settle()` (bounce/complaint) has no production caller.** The only callers are in `server/stress.js` (lines 248, 265, 283, 347, 354). Reply ingestion never recognises a DSN: a mailer-daemon bounce has `Auto-Submitted`, so it is stored as an *auto-reply* (`replies.js:51-58, 319-333`). As a result, no send ever becomes BOUNCED, bounce and complaint rates stay at 0 %, the 4 %/0.3 % auto-pause in `enforceHealth` can never fire in production, and hard-bounced addresses are not suppressed. | `grep -rn "settle(" --include=*.js` → only `server/stress.js:*` and the definition at `sending.js:462` | In `ingestOne`, detect DSNs (`from` mailer-daemon/postmaster, `Content-Type: multipart/report; report-type=delivery-status`, or a 5.x.x status) and call `sending.settle(…,'BOUNCED')` on the matched send. |
+| BE-10 | **High** | `sending.js:462-486`; grep | **`settle()` (bounce/complaint) has no production caller.** The only callers are in `server/test/stress.js` (lines 248, 265, 283, 347, 354). Reply ingestion never recognises a DSN: a mailer-daemon bounce has `Auto-Submitted`, so it is stored as an *auto-reply* (`replies.js:51-58, 319-333`). As a result, no send ever becomes BOUNCED, bounce and complaint rates stay at 0 %, the 4 %/0.3 % auto-pause in `enforceHealth` can never fire in production, and hard-bounced addresses are not suppressed. | `grep -rn "settle(" --include=*.js` → only `server/test/stress.js:*` and the definition at `sending.js:462` | In `ingestOne`, detect DSNs (`from` mailer-daemon/postmaster, `Content-Type: multipart/report; report-type=delivery-status`, or a 5.x.x status) and call `sending.settle(…,'BOUNCED')` on the matched send. |
 | BE-11 | **High** | `db.js:306-307, 358-365`; `purge-demo.js:33-46` | **The migration labels pre-existing real contacts and companies as `origin='demo'`, and `purge-demo` then deletes them along with their sends and consent evidence.** `ADD COLUMN origin … DEFAULT 'demo'` back-fills every row that already exists. `purge-demo` deletes `sends`, `consents` and `unsubscribe_tokens` for those contacts, with no backup step and no confirmation. Migrations themselves are idempotent: opening twice is fine. | `3 migration: pre-existing contact origin = demo ; open() twice idempotent: ok` / `3 purge-demo then deletes it: {"contacts":1,"companies":1} contacts after: 0` | Use `DEFAULT 'unknown'` for the added column, and have the readiness gate require a person to classify those rows. Make purge-demo refuse any contact that has SENT/DRAFTED sends or consents, write a `.backup` first, and need `--yes`. |
 | BE-12 | **Medium** | `purge-demo.js:33-46` | **`purge-demo` fails on a foreign key if any `inbound_messages` row points at a demo contact or send.** It never deletes from that table. The whole transaction rolls back, so no data is lost, but the purge cannot complete, and the readiness gate needs it to before arming. | `4 purge-demo threw: FOREIGN KEY constraint failed` | Delete or null out `inbound_messages.send_id/contact_id` first. Also cover `jobs` whose payloads point at demo contacts. |
 | BE-13 | **High** | `server.js:1337, 1346, 1350`, `server.js:502` | **A fresh database cannot be used.** No route or CLI creates an `organizations` row: `seed.js` is demo-only, and the server only seeds when `DRD_DEMO` is set. Sign-in succeeds, but every authenticated route returns 401, because identity resolves to "the first org", which doesn't exist. The startup banner still tells the operator to `POST /v1/import`. Even with an org, `POST /v1/campaigns` dereferences `p.id` on a missing project, which is a 500. The only working path today is seed demo → purge, and that runs into BE-11/12. | Booted on an empty DB at :18103 → `POST /v1/auth/login 200`, `GET /v1/org 401`, `POST /v1/campaigns 401` (`{"error":"unauthorized",…}`). Log: "Database is empty. Import real contacts… POST /v1/import" | Add an idempotent bootstrap (`server/init-org.js`, or an operator-only `POST /v1/setup`) that creates the org, project and user. Return 400 rather than throwing when no project exists. |
@@ -5825,11 +5862,11 @@ What I did find:
 | FIX-17 | Holds | — | **`requestJson` deadline.** A normal response resolves on `end` before `close`, and the `settled` flag makes `close`, `aborted`, `error` and the deadline no-ops after that. r4 now gives `replies.poll handler runs: 1`, `sends: [{"state":"FAILED"}]`: the runner keeps going. Side effect: a Gmail send accepted after 30 s is recorded FAILED and the lead is Blocked (safe, but see FIX-3). A very large `format=full` fetch that takes over 30 s is retried on every poll; a critical alert is raised. |
 | FIX-18 | Holds | Low | **WRITE THIS marker.** `approve()` checks the *current* brief and headline (`assets.js:196`), `update()` returns the page to draft, and nothing else sets `status='approved'`. The check is case-sensitive (`[Write this:` passes), so it is a nudge for an honest reviewer, not a control. Research now goes back as `reviewer_notes` and is not stored on the page. |
 
-### 4. `app.js` honesty labels
+### 4. `client/app.js` honesty labels
 
 | ID | Verdict | Severity | Evidence |
 |---|---|---|---|
-| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `app.js:1984`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `app.js:1476` and the lookalikes result `app.js:1876` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`app.js:1650`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
+| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `client/app.js:1984`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `client/app.js:1476` and the lookalikes result `client/app.js:1876` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`client/app.js:1650`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
 
 ### 5. Did anything loosen a control?
 
@@ -5840,7 +5877,7 @@ What I did find:
 - `scripts/sandbox.sh` is committed but reads `.env.test`, which `.gitignore` excludes (`.gitignore:10`). On a fresh clone the sandbox fails. Commit `.env.test` (dummy values only), or generate it.
 - CI installs `playwright-core@1` (floating major) and uses `actions/*@v4` tags rather than SHAs. That is a minor supply-chain exposure for a secret-free job.
 - Still open from round one: IND-9 (brandless consent, frozen), IND-11 (12 sends a day), IND-12 / FIX-3 (no resume path), IND-13 (an Outlook-quoted footer reads as an opt-out; r10 still `treated as opt-out: true`), IND-14 (poll key squatting), no `busy_timeout` (frozen `db.js`; it now produces NeedsReview instead of a duplicate), and the cross-process duplicate (needs a unique index in frozen `db.js`).
-- `npm run seed` (which loads `DRD_DEMO=1` from `server/demo.env`) wipes `suppressions`, `contacts` and `organizations` in whatever `DRD_DB_PATH` points at (`seed.js:66-70`). This is not new, but for a pilot holding real opt-outs it is a one-command loss of the suppression list.
+- `npm run seed` (which loads `DRD_DEMO=1` from `server/data/demo.env`) wipes `suppressions`, `contacts` and `organizations` in whatever `DRD_DB_PATH` points at (`seed.js:66-70`). This is not new, but for a pilot holding real opt-outs it is a one-command loss of the suppression list.
 
 [Back to contents](#contents)
 
@@ -5850,7 +5887,7 @@ What I did find:
 
 ## Independent review: pilot-readiness branch
 
-**Commit reviewed:** `b6f554a` (HEAD of `pilot-readiness/2026-11-19`). Every line number below is from `git show b6f554a:<file>`. The working tree is changing underneath this review (`server/transport.test.js` already differs from HEAD).
+**Commit reviewed:** `b6f554a` (HEAD of `pilot-readiness/2026-11-19`). Every line number below is from `git show b6f554a:<file>`. The working tree is changing underneath this review (`server/test/transport.test.js` already differs from HEAD).
 **Method:** I read the code cold, then ran 11 repro scripts against an extracted copy of HEAD (`tmp/indep/head/`) using `scripts/sandbox.sh`. Scripts are in `tmp/indep/r*.js`, fixtures in `tmp/indep/fx.js`. Each repro uses its own SQLite file under `tmp/indep/`. The HTTP repro used `127.0.0.1:18108` with `DRD_DB_PATH=./tmp/indep.db`.
 **What I did not do:** send email, call any external API, or use credentials. Where Google is involved, `node:https` is stubbed or pointed at a local plain-HTTP server, and every `GOOGLE_*` value is a dummy string set inside the script process. I did not rerun `npm run verify`, so the claim of "750 checks" is not checked here.
 **Scope of the verdicts:** "Confirmed bug" means a repro ran and the output is quoted below. "Plausible" means I reasoned it from the code but did not execute it. "Claim holds" means I tried to break the claim and could not.
@@ -6029,7 +6066,7 @@ A pilot team will read this as a deliverability problem. The wait should be the 
 
 #### IND-12. A failed send blocks the lead for good, with no way to resume it. Confirmed by reading, Medium.
 
-`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
+`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
 
 A revoked refresh token (`invalid_grant`), a 429 quota error, or a misnamed `credential_env` (`missing_credentials`) all come back as `FAILED` before any mail could have left (`gmail.js:320-344`). Every lead processed while the fault lasts is therefore stranded, and only manual database edits can recover them.
 
@@ -6141,10 +6178,10 @@ Every suite was run through `scripts/sandbox.sh` (env cleared, dummy `.env.test`
 
 ### 0. Headline findings
 
-1. **The stated baseline is wrong.** The 12 non-UI suites pass with **736 checks**, not 625. I got the same total on two separate runs against HEAD and in `tmp/baseline-verify.log` (144+97+37+43+61+88+74+26+17+55+42+52). My one full `npm run verify` gave 734, because another agent had edited `server/test.js` in the working tree in the meantime (144 → 142, see 0.4).
-2. **`test:ui` fails every time in the sandbox.** It times out after 30 s at `server/ui/flow.test.js:68` (`waiting for locator('[data-act="imp-template"]')`). The cause: `.env.test` sets `DRD_ADMIN_PASSWORD`, so the app shows the login screen, and the test never signs in. With that variable removed, the suite passes **14/14** on both runs (about 11 s). So `npm run verify` exits 1 in the sandbox.
+1. **The stated baseline is wrong.** The 12 non-UI suites pass with **736 checks**, not 625. I got the same total on two separate runs against HEAD and in `tmp/baseline-verify.log` (144+97+37+43+61+88+74+26+17+55+42+52). My one full `npm run verify` gave 734, because another agent had edited `server/test/api.test.js` in the working tree in the meantime (144 → 142, see 0.4).
+2. **`test:ui` fails every time in the sandbox.** It times out after 30 s at `server/test/ui/flow.test.js:68` (`waiting for locator('[data-act="imp-template"]')`). The cause: `.env.test` sets `DRD_ADMIN_PASSWORD`, so the app shows the login screen, and the test never signs in. With that variable removed, the suite passes **14/14** on both runs (about 11 s). So `npm run verify` exits 1 in the sandbox.
 3. **The UI suite skips silently.** If playwright-core or Chromium is missing, it prints `SKIP` and exits 0 (confirmed with `CHROMIUM_PATH=/nonexistent` → `SKIP: no chromium at /nonexistent`, rc=0). In that case `verify` reports green without running any browser check.
-4. **The working tree changed during the audit.** Other agents edited `server/test.js` and `server/server.js`. In HEAD's `test.js`, lines 178–194 assert that the legacy `POST /v1/campaigns/:id/send` *delivers* (200, sent>0). The working-tree version asserts a 410. Whichever version is committed, the suite currently encodes the behaviour of the route it tests rather than an independent safety property. HEAD's version actually *locks in* the bypass route.
+4. **The working tree changed during the audit.** Other agents edited `server/test/api.test.js` and `server/api/server.js`. In HEAD's `test.js`, lines 178–194 assert that the legacy `POST /v1/campaigns/:id/send` *delivers* (200, sent>0). The working-tree version asserts a 410. Whichever version is committed, the suite currently encodes the behaviour of the route it tests rather than an independent safety property. HEAD's version actually *locks in* the bypass route.
 5. **Stray files appeared in the repo root:** untracked `undefined`, `undefined-shm`, `undefined-wal` (a SQLite DB opened with the literal path "undefined"). Their mtime (2026-11-19 20:12:42) falls in the same window as the test:ui run1 and other agents' activity. Later sandbox runs did not touch them, so I could not tie them to a suite. They are not gitignored.
 
 ### 1. Suite table
@@ -6153,7 +6190,7 @@ The check counts are the suites' own summary lines. Durations are wall-clock tim
 
 | Suite | Checks | Run 1 | Run 2 | Full verify | Duration | Skip / conditional paths | Env dependencies |
 |---|---|---|---|---|---|---|---|
-| `test` (server/test.js) | 144 (HEAD) | 144 passed, 0 failed | 144 passed, 0 failed | 142 passed (WT edited) | 0.70 / 0.78 s | `if (fresh2)` L217, `if (fresh3)` L278: 5 checks silently skip if no matching thread | Overwrites `DRD_ADMIN_PASSWORD`, `DRD_SESSION_SECRET` (L3-4); inherits `DRD_PUBLIC*`, `ANTHROPIC_API_KEY` (AI provider changes generated output) |
+| `test` (server/test/api.test.js) | 144 (HEAD) | 144 passed, 0 failed | 144 passed, 0 failed | 142 passed (WT edited) | 0.70 / 0.78 s | `if (fresh2)` L217, `if (fresh3)` L278: 5 checks silently skip if no matching thread | Overwrites `DRD_ADMIN_PASSWORD`, `DRD_SESSION_SECRET` (L3-4); inherits `DRD_PUBLIC*`, `ANTHROPIC_API_KEY` (AI provider changes generated output) |
 | `stress` | 97 | 97 passed | 97 passed | 97 passed | 0.92 / 0.95 s | none | Sets `DRD_PUBLIC_URL` *after* modules load (L96); 30 s wall-clock assertion L453 |
 | `e2e` | 37 | ALL 37 PASSED | ALL 37 PASSED | ALL 37 PASSED | 0.30 / 0.34 s | none | Sets DB/URL/password; L131-133 depends on `GMAIL_REFRESH_TOKEN` and `GOOGLE_CLIENT_ID` being unset (if set, it attempts a real OAuth call) |
 | `test:gmail` | 43 | 43 passed | 43 passed | 43 passed | 0.15 / 0.11 s | none | Deletes/restores `GOOGLE_CLIENT_*`; restore is skipped on throw |
@@ -6194,30 +6231,30 @@ Legend: D = called directly; H = exercised over HTTP; I = indirect only; no entr
 | `db.js` | all (I) | triggers for suppression scope, unique idempotency index | `migrate`/`ADDED_COLUMNS` on an old schema file. **No `busy_timeout` is set (db.js:6 only WAL)**, and nothing tests SQLITE_BUSY |
 | `server.js` routes with **no test at all** | none | none | `PATCH /v1/autopilot`, `/v1/icps*`, `/v1/segments`, `/v1/auth/logout`, `/v1/alerts*` (ack), `/v1/sends/skip-report`, `/v1/imports*`, `/v1/consent/*`, `/v1/contacts/:id/consent`, `/v1/pipeline`, `PATCH /conversations/:id/pipeline`, `/v1/campaigns/:id/{sequence,preview,enrol,status}`, `/v1/jobs/drain`, `/v1/jobs/:id/revive`, `GET /v1/replies`, `/v1/calendar/*`, `GET /v1/clearance` |
 | `load-campaign.js`, `seed.js` | test (seed only) | seed used as a fixture | `load-campaign` untested. Seed `force` semantics untested |
-| `app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
+| `client/app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
 
 ### 3. Tests that can pass falsely
 
 | # | File:line | Problem |
 |---|---|---|
-| F1 | `server/exposure.test.js:101` | `ok("nosniff is set on static replies", true)`: a tautology (the real check is L102-104). The `r` on L100 is unused |
-| F2 | `server/replies.test.js:214` | `ok("a non-hot intent does not raise a hot alert", true)`: a tautology. Also, if the classifier stops marking pricing questions hot, the hot-alert assertion at L211 silently disappears |
-| F3 | `server/test.js:217`, `:278` | `if (fresh2) {...}` / `if (fresh3) {...}`: 5+ assertions (unsubscribe classification, auto-suppress, suppression row, reply-to-suppressed 409, newly subscribed hook) vanish without a FAIL if the seed changes. The working-tree edit makes threads easier to miss |
-| F4 | `server/ui/flow.test.js:23`, `:26` | `SKIP` → `process.exit(0)`. `verify` cannot tell "skipped" from "passed" |
-| F5 | `server/ui/flow.test.js:134-135` | "the system did NOT become armed" is true when no `.pill` elements exist at all (for example a blank or crashed view) |
-| F6 | `server/ui/flow.test.js:133` | `/Refused\|readiness/i` matches any toast that mentions readiness, including unrelated ones |
-| F7 | `server/exposure.test.js:124-127` | It regex-greps `server.js` source for `!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)`. An equivalent refactor fails it, and a semantically broken guard with the same text passes it. L128-129 `new Function` evaluates a source slice, so it tests text and not the running server |
-| F8 | `server/stress.js:175`, `:511`; `e2e.js:73-74` | Arm refusal only asserts `ok===false` / `checks.length>0`. Several checks fail at once, so any single blocking check could be deleted without a test failing |
-| F9 | `server/stress.js:273-297` | The section is titled "Warn before pause", but no warn alert is asserted, only the pause at 10% |
-| F10 | `server/stress.js:529-530` | The "concurrency" test is microtask interleaving on one synchronous DB handle with the synchronous dryrun transport, so it cannot race. Only `transport.test.js:255-292` (async transport) really tests in-flight accounting |
-| F11 | `server/runner.test.js:177-178` | "Two workers cannot claim the same job" runs two sequential `claim()` calls on one connection. It cannot exercise a real race between processes |
-| F12 | `server/stress.js:453` | `ms < 30000` is a wall-clock assertion. It is generous now (about 0.3 s), but it is machine-dependent |
-| F13 | `server/sequences.test.js:391`, `:393`; `runner.test.js:261` | `=== 0 \|\| === null`, `Array.isArray(...)`, `Array.isArray(st.dead)`: these assertions hold for almost any output |
-| F14 | `server/e2e.js:118` | It accepts 401 **or** 403 for unauthenticated access, which hides a change in auth semantics |
-| F15 | `server/test.js:362` | `typeof org_legal_name === "string"` passes for an empty string |
-| F16 | `server/test.js` (HEAD) `:178-194` | It asserts the ungated legacy send *works*, which locks in a consent and suppression bypass as "passing" |
-| F17 | `server/e2e.js:30`, `unsubscribe.test.js:42`, `exposure.test.js:57`, `ui/flow.test.js:42`, `replies.test.js:546` | An async `listen` callback / IIFE with no `.catch`. A thrown TypeError becomes an unhandled rejection: Node 22 exits non-zero (good), but with no summary line, and the temp dirs and the `.dev-token` decoy are left behind. The UI case also leaves a Chromium process to the OS |
-| F18 | `server/transport.test.js:43` | A global `unhandledRejection` recorder. It is mitigated by the L396 and L405 checks, but a rejection that arrives after L396 is swallowed |
+| F1 | `server/test/exposure.test.js:101` | `ok("nosniff is set on static replies", true)`: a tautology (the real check is L102-104). The `r` on L100 is unused |
+| F2 | `server/test/replies.test.js:214` | `ok("a non-hot intent does not raise a hot alert", true)`: a tautology. Also, if the classifier stops marking pricing questions hot, the hot-alert assertion at L211 silently disappears |
+| F3 | `server/test/api.test.js:217`, `:278` | `if (fresh2) {...}` / `if (fresh3) {...}`: 5+ assertions (unsubscribe classification, auto-suppress, suppression row, reply-to-suppressed 409, newly subscribed hook) vanish without a FAIL if the seed changes. The working-tree edit makes threads easier to miss |
+| F4 | `server/test/ui/flow.test.js:23`, `:26` | `SKIP` → `process.exit(0)`. `verify` cannot tell "skipped" from "passed" |
+| F5 | `server/test/ui/flow.test.js:134-135` | "the system did NOT become armed" is true when no `.pill` elements exist at all (for example a blank or crashed view) |
+| F6 | `server/test/ui/flow.test.js:133` | `/Refused\|readiness/i` matches any toast that mentions readiness, including unrelated ones |
+| F7 | `server/test/exposure.test.js:124-127` | It regex-greps `server.js` source for `!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)`. An equivalent refactor fails it, and a semantically broken guard with the same text passes it. L128-129 `new Function` evaluates a source slice, so it tests text and not the running server |
+| F8 | `server/test/stress.js:175`, `:511`; `e2e.js:73-74` | Arm refusal only asserts `ok===false` / `checks.length>0`. Several checks fail at once, so any single blocking check could be deleted without a test failing |
+| F9 | `server/test/stress.js:273-297` | The section is titled "Warn before pause", but no warn alert is asserted, only the pause at 10% |
+| F10 | `server/test/stress.js:529-530` | The "concurrency" test is microtask interleaving on one synchronous DB handle with the synchronous dryrun transport, so it cannot race. Only `transport.test.js:255-292` (async transport) really tests in-flight accounting |
+| F11 | `server/test/runner.test.js:177-178` | "Two workers cannot claim the same job" runs two sequential `claim()` calls on one connection. It cannot exercise a real race between processes |
+| F12 | `server/test/stress.js:453` | `ms < 30000` is a wall-clock assertion. It is generous now (about 0.3 s), but it is machine-dependent |
+| F13 | `server/test/sequences.test.js:391`, `:393`; `runner.test.js:261` | `=== 0 \|\| === null`, `Array.isArray(...)`, `Array.isArray(st.dead)`: these assertions hold for almost any output |
+| F14 | `server/test/e2e.js:118` | It accepts 401 **or** 403 for unauthenticated access, which hides a change in auth semantics |
+| F15 | `server/test/api.test.js:362` | `typeof org_legal_name === "string"` passes for an empty string |
+| F16 | `server/test/api.test.js` (HEAD) `:178-194` | It asserts the ungated legacy send *works*, which locks in a consent and suppression bypass as "passing" |
+| F17 | `server/test/e2e.js:30`, `unsubscribe.test.js:42`, `exposure.test.js:57`, `ui/flow.test.js:42`, `replies.test.js:546` | An async `listen` callback / IIFE with no `.catch`. A thrown TypeError becomes an unhandled rejection: Node 22 exits non-zero (good), but with no summary line, and the temp dirs and the `.dev-token` decoy are left behind. The UI case also leaves a Chromium process to the OS |
+| F18 | `server/test/transport.test.js:43` | A global `unhandledRejection` recorder. It is mitigated by the L396 and L405 checks, but a rejection that arrives after L396 is swallowed |
 
 Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2026, 9, 13)` in replies, `2019-01-01` in stress) are used as explicit `now`/`from` inputs, so they stay deterministic. The exception is `calendar.test.js:135`, `freeBusy(Date.now())`, which is harmless. `today = new Date().toISOString()` (UTC) in stress, e2e and ui could disagree with server-side local-date logic around midnight in non-UTC zones.
 
@@ -6277,7 +6314,7 @@ Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2
 | QA-18 | Low | DST tests for calendar slots and sequence windows (the March/November transitions in America/Toronto) | No slot or send lands outside local hours on transition days |
 
 ---
-Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).
+Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/test/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).
 
 [Back to contents](#contents)
 
@@ -6288,9 +6325,9 @@ Raw logs from this audit are in the auditor's scratchpad (outside the repo). The
 ## Security audit: DRD Lead Engine
 
 - Branch: `pilot-readiness/2026-11-19`. Line numbers refer to **HEAD `929d20d`** (`git show HEAD:<file>`) unless a line says otherwise.
-- Working tree at time of writing: `server/calendar.js` and `server/calendar.test.js` had **uncommitted** edits made by another agent, adding a gate to calendar booking (see SEC-2). Every other file cited matched HEAD.
-- Method: read the code, plus live probes against `scripts/sandbox.sh env PORT=18102 DRD_DB_PATH=./tmp/sec-audit.db node server/server.js` on 127.0.0.1 only. The fixture DB (`tmp/sec-audit.db`) was built by a scratch script and holds dummy rows only: `org_root`, a second org `org_b` with API key `tok_tenant_b_dummy`, one contact, one conversation, one suppression and one unsubscribe token. No external API was called, and no Google, Gmail or AI credential was set. Calls that would reach Google stopped at the "credentials not configured" check, before any network I/O.
-- Operational note: to stop my second server instance I ran `pkill -f "server/server.js"`. That would also have stopped any other agent's server running from this repo at that moment. Afterwards no `server/server.js` process was running.
+- Working tree at time of writing: `server/sending/calendar.js` and `server/test/calendar.test.js` had **uncommitted** edits made by another agent, adding a gate to calendar booking (see SEC-2). Every other file cited matched HEAD.
+- Method: read the code, plus live probes against `scripts/sandbox.sh env PORT=18102 DRD_DB_PATH=./tmp/sec-audit.db node server/api/server.js` on 127.0.0.1 only. The fixture DB (`tmp/sec-audit.db`) was built by a scratch script and holds dummy rows only: `org_root`, a second org `org_b` with API key `tok_tenant_b_dummy`, one contact, one conversation, one suppression and one unsubscribe token. No external API was called, and no Google, Gmail or AI credential was set. Calls that would reach Google stopped at the "credentials not configured" check, before any network I/O.
+- Operational note: to stop my second server instance I ran `pkill -f "server/api/server.js"`. That would also have stopped any other agent's server running from this repo at that moment. Afterwards no `server/api/server.js` process was running.
 
 ### 1. Threat model
 
@@ -6312,7 +6349,7 @@ Raw logs from this audit are in the auditor's scratchpad (outside the repo). The
 | `POST /v1/auth/logout`, `GET /v1/auth/me`, `GET /v1/health` | public | 64 KB | none | API set | Logout does not invalidate the session (SEC-3). Health reveals the AI provider and model (info) |
 | `GET/POST /u/<token>` | token | 64 KB | **none** | API set, no CSP | Token logged (SEC-8) |
 | `GET /p/<token>` | token | n/a | **none** | strict CSP (assets.js:304-313), XFO, no-referrer | Writes a load counter on every hit |
-| Static allowlist (`/`, `app.js`, `data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
+| Static allowlist (`/`, `client/app.js`, `client/data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
 | `/config.js` | public | n/a | none | API set | Exposes only `DRD_LOGIN_REQUIRED` |
 | `/v1/*` (about 75 routes) | session cookie or Bearer key | 5 MB | 300/min per key; one shared bucket for all sessions | API set | Many routes not org-scoped (SEC-1) |
 | AI-cost routes: `/v1/research`, `/v1/emails/generate`, `/v1/assets` (draft) | auth | 5 MB | 300/min only | | No spend ceiling (SEC-13) |
@@ -6333,7 +6370,7 @@ Raw logs from this audit are in the auditor's scratchpad (outside the repo). The
 | SEC-8 | Low | server.js:1279, 1289 (`log(method + u.pathname ...)`) | Access logs record the full path, so `/u/<token>` and `/p/<token>` capability tokens are logged in plain text. Anyone with log access (Fly log drains, journald) can unsubscribe a prospect (POST) or read their personal brief and identity | Log line: `GET /u/UNSUBTOKENdummy123456789012345678 200 1ms` | Redact: log `/u/:token`, `/p/:token` (or a short hash prefix) |
 | SEC-9 | Low | app.js:125-128 (`exportCSV`); callers at :1150, 1222, 1491, 1560, 1627, 1941 | CSV export quotes only `" , \n`. Cells beginning with `= + - @ \t \r` are written raw. Names and titles come from imported CSVs and research, so a value like `=HYPERLINK(...)` runs as a formula when the export is opened in Excel or Sheets | Code reading. The fixture contact title `=HYPERLINK("http://x.invalid")` is returned unchanged by the API and the export path does not change it. Not run in a browser | Prefix such cells with `'` (OWASP CSV-injection guidance) |
 | SEC-10 | Low | server.js:1385-1386 (handler catch returns `e.message`, public routes included). Calendar at :980, 994 echoes Google error text. `alerts` and `jobs.error` store raw upstream messages | Internal exception text (SQLite constraint names, file paths, upstream error bodies) reaches the caller. On `/u/` and `/p/` that caller is anonymous. The outer backstop (server.js:1395-1408) is already generic | Code reading. Not triggered | Return a generic message plus a correlation id. Log the detail server-side only, at least for public routes |
-| SEC-11 | Low | server.js:45-49 (static `SEC_HEADERS`), 1264-1268 | No Content-Security-Policy on the app shell, the API or `/u/`. The static shell also lacks `X-Frame-Options` / `frame-ancestors`. The client builds about 15 large `innerHTML` templates, so a CSP is the backstop if one `esc()` is ever missed. Framing the shell is mostly harmless because the Lax cookie is not sent cross-site, except in loopback mode (SEC-5). `index.html` loads Google Fonts, which tells Google the operator's IP | `curl -I /` shows no XFO and no CSP. `/u/` has XFO but no CSP | Add `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` to static replies and a `default-src 'none'` CSP to `/u/`. Consider self-hosting the font |
+| SEC-11 | Low | server.js:45-49 (static `SEC_HEADERS`), 1264-1268 | No Content-Security-Policy on the app shell, the API or `/u/`. The static shell also lacks `X-Frame-Options` / `frame-ancestors`. The client builds about 15 large `innerHTML` templates, so a CSP is the backstop if one `esc()` is ever missed. Framing the shell is mostly harmless because the Lax cookie is not sent cross-site, except in loopback mode (SEC-5). `client/index.html` loads Google Fonts, which tells Google the operator's IP | `curl -I /` shows no XFO and no CSP. `/u/` has XFO but no CSP | Add `Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; frame-ancestors 'none'; base-uri 'none'; form-action 'self'` to static replies and a `default-src 'none'` CSP to `/u/`. Consider self-hosting the font |
 | SEC-12 | Low | seed.js:47 (SHA-256 hash, good), 80-82, 206 (writes plaintext `server/.dev-token`). Bearer lookup server.js:1331 | API keys have no create, rotate or revoke route, no scopes, no expiry, and every key has full owner power. The seed key is written in plaintext to `server/.dev-token` (git- and docker-ignored) and printed to stdout in demo mode. Revoking needs hand-written SQL | n/a | Add key management (create with a one-time display, revoke, `expires_at`, read-only scope). Stop writing `.dev-token`, since nothing serves it now |
 | SEC-13 | Medium | server.js:437-460, 476-487, 917-950. ai.js:28-42 (`max_tokens: 16000`, adaptive thinking). `meter()` (server.js) records but never enforces `credits_included` | AI-cost routes are limited only by the general 300 req/min bucket. A compromised key or a looping client can make up to about 300 Claude research or email calls a minute with no ceiling. `refresh:true` skips the research cache. Credits go negative silently | Code reading (deterministic provider in sandbox) | Enforce `credits_used < credits_included` before AI calls. Add a per-org AI calls-per-hour limit and a daily cost cap |
 | SEC-14 | Low (privacy) | sending.js:413-417 (`sends.body`), replies.js:253, 356 (`inbound_messages.body`, `messages.body`), `research_reports` | Full outbound and inbound message bodies and research are kept indefinitely. Unsubscribing revokes consent but keeps all content, and there is no retention job. PIPEDA principle 4.5 expects limited retention | n/a | Add a retention job (e.g. purge bodies more than N days after the last activity; minimise unsubscribed contacts to a suppression hash) and document it |
@@ -6484,14 +6521,14 @@ Signed-in browsers share the key `"session"`, 300 requests a minute in total. Th
 
 ## UI/UX and operator audit: DRD Lead Engine web client
 
-Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `app.js` (2030 lines), `workspace.js` (322), `index.html` (60) and `styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
+Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app.js` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
 
 ### Method
 
 - **Read-only.** No code was edited. The only files written are this report and the screenshots in `tmp/ui-shots/`.
 - **Sandbox servers.** All servers ran through `scripts/sandbox.sh` with `DRD_ADMIN_PASSWORD=` and `DRD_PUBLIC=` (loopback owner mode), bound to 127.0.0.1. Nothing reached an external host and no email was sent.
   - **Empty live DB** on :18106, `tmp/ui-live.db`. This is the documented fresh production start, with no seed.
-  - **Purged DB** on :18106, `tmp/ui-purged.db`. Seeded with `DRD_DEMO=1 DRD_SEED_TOKEN=drd_live_uiaudit`, then cleaned with `server/purge-demo.js`. It holds 0 companies, 0 contacts, 5 campaigns and 5 ICPs. This is what an operator has after following the Go live instruction to purge.
+  - **Purged DB** on :18106, `tmp/ui-purged.db`. Seeded with `DRD_DEMO=1 DRD_SEED_TOKEN=drd_live_uiaudit`, then cleaned with `server/data/purge-demo.js`. It holds 0 companies, 0 contacts, 5 campaigns and 5 ICPs. This is what an operator has after following the Go live instruction to purge.
   - **Demo-seeded DB** on :18107, `tmp/ui-demo.db`, seeded with `DRD_SEED_TOKEN=drd_live_uiaudit`.
 - **Drivers.**
   - Playwright Chromium (`/opt/pw-browsers/chromium-1243`) at deviceScaleFactor 1 and 1366x900, plus a 390x844 mobile pass.
@@ -6521,7 +6558,7 @@ Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at
 2. **UI-2 (Critical): "Live backend" is shown while most of the screen is seeded fiction.**
    - In backend mode the pill is green "Live backend" (app.js:1952) with the tooltip "Reading and writing the API and database."
    - Data that is fiction in every mode:
-     - Companies, People, Segments, company and person drawers, Deep research, Draft email and lookalikes all come from the in-browser `data.js` graph through `engine.js`. They make no API call.
+     - Companies, People, Segments, company and person drawers, Deep research, Draft email and lookalikes all come from the in-browser `client/data.js` graph through `client/engine.js`. They make no API call.
      - The agent feed is `seedLocal.activity` (workspace.js:288).
      - The API keys are `seedLocal.apiKeys` (workspace.js:294).
      - The Data screen tiles "Reachable contacts 694" and "Verified share 84%" (app.js:1572-1573).
@@ -6581,11 +6618,11 @@ Evidence is from the demo DB (:18107) unless noted.
 | 12 | Overview | Brand roll-up table and row click | B | All per-brand counts 0 in backend mode (UI-4) | - |
 | 13 | Overview | Stat tiles | P | Read from DB campaign counters, but "Companies found" uses the seeded graph. After purge: 264 contacted, 35 replies, $8.19, with 0 contacts in DB (`live-purged-overview.png`) | - |
 | 14 | Overview / Agent | "What the agent is doing" and "Agent state" feeds | M | `seedLocal.activity` (workspace.js:288): "Shifted 120 sends…", "Sent 84 personalized openers…" | Yes |
-| 15 | Overview / Analytics | "What it is learning" / "AI recommendations" | P | Computed from campaign counters. Also quotes "84% of contacts … verified" from `data.js` | - |
+| 15 | Overview / Analytics | "What it is learning" / "AI recommendations" | P | Computed from campaign counters. Also quotes "84% of contacts … verified" from `client/data.js` | - |
 | 16 | Overview | Hot leads / Upcoming meetings cards | FF | From DB conversations and meetings | - |
 | 17 | Agent | Re-analyze website | M | No call. Adds a feed line (app.js:1013-1016) | Yes: "Website re-analyzed" |
 | 18 | Agent | Autopilot toggle | FF | `PATCH /v1/autopilot -> 200` both ways; value persisted. Defect: header pill not repainted (row 5) | - |
-| 19 | Agent | "AI understanding of your business" card with "Editable" pill | M | Brand profile from `data.js`. Nothing on the card can be edited (app.js:968) | Implied |
+| 19 | Agent | "AI understanding of your business" card with "Editable" pill | M | Brand profile from `client/data.js`. Nothing on the card can be edited (app.js:968) | Implied |
 | 20 | Agent | Add ICP | B | No call. Gone after reload. Approving it then gives `PATCH /v1/icps/icp_mwoge6pn -> 404` and "Server rejected: icp_not_found" | Yes: "ICP added to DRDverse" |
 | 21 | Agent | ICP Approve / Reject (seeded) | P | Sends `PATCH /v1/icps/:id`, but the list comes from `brand().icps` (data.js config), not `GET /v1/icps`. The displayed state does not reflect the DB after reload. DRDverse has 0 ICPs | - |
 | 22 | Agent | Find companies (per ICP) | M | Client search over the seed graph | - |
@@ -6623,7 +6660,7 @@ Evidence is from the demo DB (:18107) unless noted.
 | 54 | Go live | Get template | FF | `GET /v1/import/template -> 200`; fills the textarea | - |
 | 55 | Go live | Import CSV | FF | `POST /v1/import -> 201`; report: 1 accepted, 1 rejected (line 3, invalid_email_syntax); audit row persisted (`ctl-import.png`) | - |
 | 56 | Go live | "Skip deliverability check" | FF | `skip_mx:true` sent; report says "Verification was skipped" | - |
-| 57 | Go live | "Purge N sample contacts" | NI | Toast tells the operator to run `node server/purge-demo.js` on the server | - |
+| 57 | Go live | "Purge N sample contacts" | NI | Toast tells the operator to run `node server/data/purge-demo.js` on the server | - |
 | 58 | Go live | Acknowledge alert | NV | No open alerts. Wired to `POST /v1/alerts/:id/ack` | - |
 | 59 | Go live | Fix sender identification, mailbox, clearance | NI | Blocking checks name actions ("Set legal_name, mailing_address…on the organisation") that have no UI, although `PATCH /v1/org`, `POST /v1/mailboxes` and `POST /v1/clearance` exist | - |
 | 60 | Job queue | Refresh | FF | `GET /v1/jobs -> 200` | - |
@@ -6732,7 +6769,7 @@ The DB audit log lists import, suppression.removed/added, meeting.booked, conver
 
 | Stage | What exists | Real or demo | Blocking gap |
 |---|---|---|---|
-| Discover | Companies, People, Segments search; ICP "Find companies" | **Demo**: browser search over generated `data.js` | No real data source. The empty or purged DB still returns 268 fake companies |
+| Discover | Companies, People, Segments search; ICP "Find companies" | **Demo**: browser search over generated `client/data.js` | No real data source. The empty or purged DB still returns 268 fake companies |
 | Enrich | Drawer firmographics, email status, "Verified" pills; Go live CSV import | Import **real** (consent provenance, per-row rejection report). Enrichment **demo** | No enrichment provider; MX check only, and the verifier is "skipped: no verifier is registered" |
 | Research | Deep research drawer | **Demo** template with fabricated sources. Server `/v1/research` plus research memory exist but are unused | Wire the drawer to `/v1/research` and label the source honestly |
 | Opportunity | Buying-signal pills, "Why now", ICP fit | **Demo** (seed signals) | No real signal source |
@@ -6748,7 +6785,7 @@ The DB audit log lists import, suppression.removed/added, meeting.booked, conver
 
 #### Measured contrast
 
-Values are WCAG 2.1 ratios computed from the `styles.css` tokens (`tmp/ui-audit/contrast.js`).
+Values are WCAG 2.1 ratios computed from the `client/styles.css` tokens (`tmp/ui-audit/contrast.js`).
 
 | Foreground | `--ink` #0A1628 (page) | `--ink-1` #0C1A2F (cards, table, drawer, sidebar) | `--ink-2` #101F38 | `--ink-3` #152741 | `--ink-4` #1C314E (toast) |
 |---|---|---|---|---|---|
@@ -6840,11 +6877,11 @@ Values are WCAG 2.1 ratios computed from the `styles.css` tokens (`tmp/ui-audit/
 
 ---
 
-# 7. Research
+# 7. Other documents
 
-<a id="doc-reports-smartlead-feature-gap-analysis"></a>
+<a id="doc-archive-reports-smartlead-feature-gap-analysis"></a>
 
-## `reports/Smartlead feature gap analysis.md`
+## `archive/reports/Smartlead feature gap analysis.md`
 
 ## Build the control loop, not Smartlead
 
@@ -7033,9 +7070,9 @@ The most useful reframing this research produces is that **the feature gap is sm
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-01-data-platforms"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-01-data-platforms"></a>
 
-## `research_notes/Lead gen platform gap analysis/01_data_platforms.md`
+## `archive/research_notes/Lead gen platform gap analysis/01_data_platforms.md`
 
 ## Data-First Lead Generation Platforms — Feature Gap Inventory (observation date: 2026-10-13)
 
@@ -7437,9 +7474,9 @@ Table stakes across the category: a contact/company database with search, credit
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-02-clay-gtm-engineering"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-02-clay-gtm-engineering"></a>
 
-## `research_notes/Lead gen platform gap analysis/02_clay_gtm_engineering.md`
+## `archive/research_notes/Lead gen platform gap analysis/02_clay_gtm_engineering.md`
 
 ## Clay.com and the GTM-Engineering / Orchestration-and-AI-Research Category (as of 13 Oct 2026)
 
@@ -7774,9 +7811,9 @@ Cost estimates are my own engineering judgement for our stack, not sourced.
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-03-signals-visitor-id"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-03-signals-visitor-id"></a>
 
-## `research_notes/Lead gen platform gap analysis/03_signals_visitor_id.md`
+## `archive/research_notes/Lead gen platform gap analysis/03_signals_visitor_id.md`
 
 ## Signal-Based and Visitor-Identification Lead Generation — Category Research (as of 13 Oct 2026)
 
@@ -8060,9 +8097,9 @@ Ordering criterion: legal cleanliness × relevance to our five brands × impleme
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-04-crm-engagement"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-04-crm-engagement"></a>
 
-## `research_notes/Lead gen platform gap analysis/04_crm_engagement.md`
+## `archive/research_notes/Lead gen platform gap analysis/04_crm_engagement.md`
 
 ## CRM and Sales-Engagement Platforms — Gap Analysis vs Our Lead Engine (as of 13 Oct 2026)
 
@@ -9196,9 +9233,9 @@ DKIM-sign both headers, or the compliance is void.**
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-05-sending-infrastructure-aup"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-05-sending-infrastructure-aup"></a>
 
-## `research_notes/Lead gen platform gap analysis/05_sending_infrastructure_aup.md`
+## `archive/research_notes/Lead gen platform gap analysis/05_sending_infrastructure_aup.md`
 
 ## Sending Infrastructure Options and Acceptable-Use Positions for Cold B2B Outbound (as of 2026-10-13)
 
@@ -9645,9 +9682,9 @@ CASL's "conspicuously published" implied consent is a real and usable basis for 
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-lead-gen-platform-gap-analysis-06-casl-consent-operations"></a>
+<a id="doc-archive-research-notes-lead-gen-platform-gap-analysis-06-casl-consent-operations"></a>
 
-## `research_notes/Lead gen platform gap analysis/06_casl_consent_operations.md`
+## `archive/research_notes/Lead gen platform gap analysis/06_casl_consent_operations.md`
 
 ## CASL Consent Operations — Operational Mechanics for a Canadian B2B Sender (as of 13 October 2026)
 
@@ -10145,9 +10182,9 @@ There is **no CASL retention period that I could locate (CONFIRMED gap).** The o
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-smartlead-feature-gap-analysis-01-core-features-and-pricing"></a>
+<a id="doc-archive-research-notes-smartlead-feature-gap-analysis-01-core-features-and-pricing"></a>
 
-## `research_notes/Smartlead feature gap analysis/01_core_features_and_pricing.md`
+## `archive/research_notes/Smartlead feature gap analysis/01_core_features_and_pricing.md`
 
 ## Smartlead.ai — Core Product Feature Inventory and Pricing/Packaging
 
@@ -10438,9 +10475,9 @@ Four tiers as of the help centre's most recent update (**pricing-plans article l
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-smartlead-feature-gap-analysis-02-deliverability-warmup-verification"></a>
+<a id="doc-archive-research-notes-smartlead-feature-gap-analysis-02-deliverability-warmup-verification"></a>
 
-## `research_notes/Smartlead feature gap analysis/02_deliverability_warmup_verification.md`
+## `archive/research_notes/Smartlead feature gap analysis/02_deliverability_warmup_verification.md`
 
 ## Smartlead: Deliverability, Email Warmup and Email Verification (state as of October 2026)
 
@@ -10739,9 +10776,9 @@ There is **no independent, controlled public evidence that engagement-pool warmu
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-smartlead-feature-gap-analysis-03-replies-crm-analytics-api"></a>
+<a id="doc-archive-research-notes-smartlead-feature-gap-analysis-03-replies-crm-analytics-api"></a>
 
-## `research_notes/Smartlead feature gap analysis/03_replies_crm_analytics_api.md`
+## `archive/research_notes/Smartlead feature gap analysis/03_replies_crm_analytics_api.md`
 
 ## Smartlead: Reply Handling, Lead Categorisation, CRM/Pipeline, Analytics, A/B Testing, API/Webhooks/Integrations
 
@@ -11000,9 +11037,9 @@ Native integrations centre on HubSpot, Salesforce, Pipedrive, Clay and Slack, wi
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations"></a>
+<a id="doc-archive-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations"></a>
 
-## `research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
+## `archive/research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
 
 ## Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)
 
@@ -11665,9 +11702,9 @@ not show whether warmup mail is landing in inbox or spam.
 
 [Back to contents](#contents)
 
-<a id="doc-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance"></a>
+<a id="doc-archive-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance"></a>
 
-## `research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
+## `archive/research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
 
 ## Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)
 
@@ -11948,47 +11985,9 @@ Volume-priced senders run **$37–$379/mo**; multichannel per-seat tools run **$
 
 [Back to contents](#contents)
 
----
+<a id="doc-client-vendor-readme"></a>
 
-# 8. Other documents
-
-<a id="doc-docs-qa-feedback-2026-11-27"></a>
-
-## `docs/QA-FEEDBACK-2026-11-27.md`
-
-## Tester feedback of 27 November 2026: what was done
-
-**Source:** "QA, UX & UI Testing Feedback" form, tested 27 November 2026 on Windows (Git Bash and VS Code terminal).
-**Answered:** 28 November 2026 on `student-build/phase1-safe-parallel`.
-
-### Read this first: the report tested `main`
-
-The form's header says "v1.0.0 (main branch)", and its counts match `main`: 135 checks in `npm test`, 30 in e2e, 537 in total. `main` is still the original import from before the stabilisation work. This branch has 165 and 64 in those suites, and 943 checks in total. So some findings were already fixed here.
-
-Test this branch: `docs/TESTER-GUIDE.md` now says so in its set-up steps. Or open a reviewed pull request that brings `main` up to date.
-
-### Item by item
-
-| Item | Finding | Status on this branch | What changed |
-|---|---|---|---|
-| BUG-01 / UX-01 | npm scripts fail in cmd.exe on `NODE_NO_WARNINGS=1` | **Already fixed** | Scripts use `node --no-warnings`, so no shell syntax is involved. A new Windows CI job runs the whole chain through cmd.exe on every push, so it cannot regress. |
-| BUG-02 | Windows libuv abort (`UV_HANDLE_CLOSING`, `src\win\async.c`) when chaining suites, right after the unsubscribe suite | **Fixed** | Every suite called `process.exit()` while its HTTP server and keep-alive sockets were still closing, which is what triggers that abort on Windows. Suites now set the exit code, close their server and let Node exit once handles have closed (`server/testing/exit.js`), with a short fallback for anything still open. Exit codes are unchanged (0 pass, 1 fail). Verified on Linux; the new `windows` CI job verifies it on Windows. |
-| BUG-03 / UX-02 | `npm run readiness` on an unseeded database prints `org_not_found` | **Fixed** | `scripts/readiness.js` explains a missing database or one the app has not started on yet ("a fresh install, not a failure") and lists the next command. It no longer creates an empty database file when pointed at a path that does not exist, and it checks the database's own organisation instead of assuming `org_root`. |
-| UX-03 | Link each failing readiness check to where it is fixed | **Done** | On the Go live screen, failing checks fixable there (sample data, real contacts, consent, alerts) have a "Fix this below" button that moves to that panel. The others say "Set up outside the app: see docs/CAMPAIGN-SETUP.md". Covered by 3 new UI checks, which fail without the change. |
-| UX-04 | Persistent web banner when demo contacts exist | **Already done** | The "SAMPLE DATA: N generated contacts" banner is on every screen (`modeBanner` in `app.js`). |
-| UX-05 / QA-11 / UI-03 | UI suite blocked: Playwright not installed | **Fixed** | `npm run test:ui:setup` installs Playwright and its Chromium on any OS without changing `package.json` or the lockfile. The suite now also finds Playwright's own Chromium; it used to look only at a Linux path, so it could never run on Windows or macOS. |
-| UI-01, UI-02, UI-05 | Verified behaviour | No change needed | |
-| UI-04 | Manual viewport walkthrough pending | Open for the tester | The UI was restyled on 24 November (contrast, keyboard rows, mobile table labels). Please do the walkthrough on this branch. |
-
-### Blockers listed in section 6
-
-These are owner and legal actions, not code: the outbound mailbox, DNS, OAuth credentials, the public URL, sender identity, real contacts, and legal clearance. They are tracked in `docs/PILOT-READINESS-AUDIT.md` §5 and `docs/SESSION-HANDOFF.md` §7. Item 8 (Playwright) is addressed above.
-
-[Back to contents](#contents)
-
-<a id="doc-vendor-readme"></a>
-
-## `vendor/README.md`
+## `client/vendor/README.md`
 
 ## Vendored browser libraries
 
@@ -12039,6 +12038,896 @@ Download the new tarball with `npm pack`, compare its sha512 with
 `npm view <package>@<version> dist.integrity`, copy the same file names here,
 update the table and hashes above, then run `npm run verify` (the UI suite
 fails on any console error, including a Content Security Policy violation).
+
+[Back to contents](#contents)
+
+<a id="doc-docs-brand-removal"></a>
+
+## `docs/BRAND-REMOVAL.md`
+
+## Removing a brand
+
+**Task: remove Dr. D Learn and HireEd Nexus.**
+
+These steps were run end to end on 14 December 2026 before being written
+down. The full test suite passed afterwards and the UI was checked in a
+browser. You are repeating a known-good change, not experimenting.
+
+---
+
+### What a brand is, in this codebase
+
+Every brand lives in one place: the `brands` array in **`client/data.js`**. There is
+no brands table in the database, no admin screen, and no migration. A brand is
+a configuration object, so removing one is a text edit.
+
+There are six today:
+
+| id | Name | Role |
+|---|---|---|
+| `drdverse` | DRDverse | portfolio roll-up |
+| `edvisingu` | EdVisingU | pipeline |
+| `drdsports` | DRD Sports | pipeline |
+| `crediversity` | CrediVersity | pipeline |
+| **`hireed`** | **HireEd Nexus** | **pipeline — remove** |
+| **`drdlearn`** | **Dr. D Learn** | **audience — remove** |
+
+The two to remove are the **last two entries** in the array, and they are
+next to each other. That is why this is a single cut.
+
+---
+
+### Step 1: open the file
+
+Open `client/data.js` and find the line:
+
+```js
+const brands = [
+```
+
+Scroll down to the entry that begins:
+
+```js
+    {
+      id: "hireed", name: "HireEd Nexus", domain: "hireednexus.com",
+```
+
+---
+
+### Step 2: delete both entries
+
+Delete everything from the `{` that opens the `hireed` entry, down to and
+including the `},` that closes the `drdlearn` entry.
+
+The last brand left in the array must be `crediversity`, and the line
+immediately after its closing `},` must be `];`.
+
+**Before:**
+
+```js
+    {
+      id: "crediversity", name: "CrediVersity", ...
+    },
+    {
+      id: "hireed", ...          <-- delete from here
+    },
+    {
+      id: "drdlearn", ...
+    },                           <-- to here, inclusive
+  ];
+```
+
+**After:**
+
+```js
+    {
+      id: "crediversity", name: "CrediVersity", ...
+    },
+  ];
+```
+
+A common mistake is leaving a stray comma or deleting the closing `];`. Both
+break the file.
+
+---
+
+### Step 3: check you have not broken the syntax
+
+```bash
+node --check data.js
+```
+
+Silence means it is valid. Any output means you removed a bracket you
+should not have. Undo and try again.
+
+Then confirm the right four remain:
+
+```bash
+grep -oE 'id: "(drdverse|edvisingu|drdsports|crediversity|hireed|drdlearn)"' data.js
+```
+
+You should see exactly four lines, and neither `hireed` nor `drdlearn`.
+
+---
+
+### Step 4: rebuild and test
+
+```bash
+npm run build
+npm run verify
+```
+
+Everything must still pass. **Be aware this proves less than it looks:**
+no test covers the brand list, so the suite would pass even if you deleted
+the wrong brand. Step 5 is the real check.
+
+---
+
+### Step 5: look at it
+
+```bash
+npm run demo
+```
+
+Open the address, sign in, and check the Overview. The "Across every brand"
+table must list **four** brands and neither removed one. Open the brand
+picker in the top left and confirm the same.
+
+Done.
+
+---
+
+### What this does NOT do, and should not
+
+**It does not touch the deployment domain.** `deploy/DEPLOY.md` hosts the app
+at `leads.drdlearn.com`. That is a hosting address, not the brand entry, and
+removing the brand leaves it working.
+
+Worth raising with Dr. D rather than deciding yourself: if Dr. D Learn is
+being retired as a brand, hosting the engine on its domain may no longer be
+what is wanted. That is a judgement call, not a cleanup.
+
+**It does not remove historical data.** If any contact, consent record,
+campaign or send already references `brand_id = 'hireed'` or `'drdlearn'`,
+those rows stay. That is correct: consent records are append-only by design
+and deleting them would destroy the evidence the system exists to keep. A
+removed brand simply stops appearing in the UI and stops being selectable
+for new work.
+
+To check whether any such rows exist before you start:
+
+```bash
+sqlite3 server/drd.db \
+  "SELECT 'consents', COUNT(*) FROM consents WHERE brand_id IN ('hireed','drdlearn')
+   UNION ALL
+   SELECT 'sends', COUNT(*) FROM sends WHERE brand_id IN ('hireed','drdlearn');"
+```
+
+On a fresh demo database both are zero.
+
+---
+
+### Adding a brand later
+
+The same file, in reverse. Copy an existing entry, change `id`, `name`,
+`domain`, `role` and `fit`, and give it its own `profile` and `icps`. Keep
+`drdverse` first: it is the roll-up and the UI expects the portfolio brand
+at the top.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-lead-finder"></a>
+
+## `docs/LEAD-FINDER.md`
+
+## Lead Finder
+
+Turns a public directory page into an import file. Issue #13.
+
+The reason it exists, and the reason it reads directories instead of buying
+data, is in `docs/NEXT-STEPS.md` under "Where leads come from instead".
+
+### Run it
+
+```bash
+npm run find-leads -- --brand drdsports --country Canada \
+  https://www.bcschoolsports.ca/contact/school-board-athletic-pe-district-contacts
+```
+
+You can pass several URLs in one run. Useful options:
+
+| Option | What it does |
+|---|---|
+| `--brand <id>` | The brand's ICP buyer roles decide who is relevant |
+| `--roles "Convenor,Coach"` | Adds roles to the brand's list (it does not replace it) |
+| `--company "..."` | Organisation name. Defaults to the page's site name |
+| `--out <dir>` | Where to write the output. Default `tmp/finder/` |
+| `--import --api <url>` | Also posts the file to `/v1/import`. The API key goes in `DRD_API_TOKEN` |
+
+It writes:
+
+- `leads.csv`: in the importer's format.
+- `report.json`: every address it found, and why each one it skipped was skipped.
+- `evidence/`: for each page, an HTML snapshot, a PDF (when Chrome is installed or `CHROMIUM_PATH` is set) and a JSON note of the URL and the time it was fetched. File names carry a hash of what was saved.
+
+### What it does for each page
+
+1. **Checks `robots.txt`.** A page that `robots.txt` disallows is skipped. So is a site whose `robots.txt` answers with a server error. It waits 2 seconds between pages on the same site.
+2. **Saves evidence** before reading anything.
+3. **Refuses the whole page** if it carries a notice refusing unsolicited or commercial mail. "Do not send unsolicited…", "not to be used for marketing", "internal use only" and similar all count. The check errs towards refusing.
+4. **Keeps a named person whose published title fits the brand's buyer roles.** When a card shows no title, the page's own heading counts if it names a role, such as "School Board Athletic / PE District Contacts". It skips shared mailboxes (`info@`, `office@`…), addresses with no name beside them, and roles the brand does not sell to.
+5. **Fills all four `implied_publication` fields:** `source_url`, `evidence_ref`, `role_relevance` and `anti_solicitation_checked`.
+
+### What it does not do
+
+- **It does not write to the database.** Rows go through `/v1/import` like any other file. That means `consent.js`, the suppression list, the MX check and the duplicate check all apply to them. A row missing any of the four fields is rejected there, and `npm run test:finder` proves it.
+- **It does not import by default.** Before importing, a person should open `leads.csv` and the evidence. The refusal check reads the directory page itself, not the site's terms page, which can also refuse mail.
+- **It does not send anything.**
+- **It does not follow links or crawl.** It reads exactly the URLs you give it.
+
+### Checked against a real page
+
+On 14 Dec 2026 it was run, without importing, on the BC School Sports district contacts page. It found 6 addresses and kept 6. Each had a name, and its role came from either the card or the page heading. Other directory layouts will need checking the same way: run it, read `report.json`, and look at what was skipped.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-next-steps"></a>
+
+## `docs/NEXT-STEPS.md`
+
+## Next steps
+
+**As of 9 December 2026.** Read this before starting work. It says what is
+built, what is decided, and what is left. Where it disagrees with an older
+document, this one is newer.
+
+---
+
+### Where the build stands
+
+The engine works and is deliberately disabled. It cannot send until a gate
+passes, and that gate includes a clearance it cannot grant itself.
+
+```
+135  core          97  stress        30  end to end
+ 43  gmail         55  job runner    56  replies
+ 67  sequences     26  calendar      17  unsubscribe
+ 41  exposure      14  UI flow
+```
+
+All green on this commit.
+
+What exists: consent records with five bases and their own expiry clocks,
+an org-wide suppression list enforced by database triggers, a single send
+gate with per-mailbox daily caps, sequences that stop on a reply, reply
+classification, a durable job runner with leases and idempotency keys, and
+a readiness gate that refuses to arm while any blocking check fails.
+
+What does not exist: a Lead Finder, hosting, and any real contact.
+
+---
+
+### Decided: we do not buy lead data
+
+This was researched properly in December. **LeadOcean, Explee, LeadRocks,
+AroundDeal, Apollo and Lusha were all considered and all rejected.** Do not
+revisit this without reading the reasoning first.
+
+#### The arithmetic
+
+`server/sending/sending.js` pauses a mailbox at **4% bounce**, measured once 20
+messages have gone out. Independent testing of bought B2B data:
+
+| Finding | Source quality |
+|---|---|
+| Good exports bounce **22 to 28%** on first send | practitioner reports |
+| One AppSumo database claims 98% accuracy, buyers measure **18 to 53%** | one reviewer |
+| Apollo: **65% of its database** has unverified emails | third-party test |
+| Vendor claims run **15 to 25 points above** independent measurement | benchmark study |
+
+A purchased list at 22% bounce trips the pause threshold on the **21st
+message**. The engine would disable the mailbox before the first sequence
+finished. That is the system working correctly, not a bug to tune around.
+
+#### The legal problem, which is worse
+
+`server/compliance/consent.js` defines five consent bases. **None of them is "we bought
+this."** That absence is deliberate.
+
+A bought row has an email, a name, a company and a title. It has no record
+of who published the address or where, because the person never agreed to
+hear from us. `server/data/importer.js` requires `consent_basis` on every row and
+rejects anything else.
+
+The only way bought data enters is if someone selects `implied_publication`
+and types a `source_url` they never checked. That does not make the send
+lawful. It manufactures documentary evidence against us, and under CASL the
+burden of proof sits with the sender.
+
+Every guide consulted agrees on the following, though none of it is legal
+advice:
+
+- A third party selling a list does not create implied consent
+- "The vendor said they were opted in" is not a defence
+- Scraped or pattern-guessed addresses do not qualify for the publication
+  exception
+- Penalties reach **$10M per violation** for a corporation
+
+#### Why the tools cannot fix this
+
+None of these products records who published an address or where. That is
+not an oversight in any of them. They are built for CAN-SPAM, where opt-out
+is sufficient. This system is built for CASL, where it is not.
+
+So comparing them is comparing things that all fail the same test. Picking
+the best one does not help.
+
+#### Canada makes it worse again
+
+- No single business registry: one federal system plus thirteen provincial
+  and territorial ones
+- Global databases treat Canada as overflow from US collection, with
+  provincial gaps and missing Quebec French-language contacts
+- Coverage drops hardest for small and mid-size organisations
+
+Our buyers are small Canadian sports clubs and school athletics. That is the
+thinnest cell in the entire matrix.
+
+---
+
+### Where leads come from instead
+
+**The organisations publish this themselves, free, and that publication is
+exactly what the consent model requires.**
+
+| Source | What it gives |
+|---|---|
+| [Durham District School Board](https://www.ddsb.ca/contacts-directory/) | contacts directory including an athletic program director |
+| [OFSAA](https://en.wikipedia.org/wiki/Ontario_Federation_of_School_Athletic_Associations) | the Ontario provincial body; its regional associations (SOSSA, SWOSSAA, TDCAA, TDSSAA, WOSSAA, YRAA) map every school athletics contact in the province |
+| [BC School Sports](https://www.bcschoolsports.ca/contact/school-board-athletic-pe-district-contacts) | district athletic contacts with names, phones and emails, plus member-school lists naming athletic directors |
+| [LIMSSA](https://lowerislandschoolsports.ca/middle-schools/limssa-2/) | athletic directors by school, Greater Victoria, Sooke, Saanich |
+
+Each of these is published by the organisation, concerns the person's role,
+and carries no statement refusing unsolicited messages. That is
+`implied_publication`, with a real `source_url` the importer accepts.
+
+The free source is not a compromise. It is the only one that produces
+sendable contacts.
+
+#### What the Lead Finder should therefore do
+
+Harvest these directories, not a database. For each contact it must capture:
+
+1. `source_url`, the page where the address is actually published
+2. `evidence_ref`, a screenshot or PDF of that page
+3. `role_relevance`, why our message concerns this person's role
+4. `anti_solicitation_checked`, confirmation the page carried no notice
+   refusing unsolicited mail
+
+Without all four, `server/compliance/consent.js` rejects the row. Build to that
+interface and the rest of the system already works.
+
+---
+
+### The gates, and who owns each
+
+`server/compliance/readiness.js` blocks arming until every one of these passes.
+
+| Gate | State | Owner |
+|---|---|---|
+| `no_demo_data` | not started, 5 minutes | engineering |
+| `has_real_contacts` | **blocked on the Lead Finder** | engineering |
+| `consent_coverage` | blocked on the same | engineering |
+| `sender_identification` | legal name and address set; **needs a contact email or phone** | Dr. D |
+| `has_active_mailbox` | believed done, **never proven** | Dr. D |
+| `sender_send_as` | **never proven** | Dr. D |
+| `mailbox_timezone` | not started, minutes | engineering |
+| `no_critical_alerts` | not started, minutes | engineering |
+| `unsubscribe_url` | **nothing started, no owner** | unassigned |
+| `email_authentication` | record pack written, 20 rows to enter | Dr. D |
+| `clearance_recorded` | **blocked on counsel and the CPA** | Dr. D |
+
+---
+
+### Ordered next steps
+
+#### 1. Prove send-as, 10 minutes, Dr. D
+
+Send one email from each brand alias to a mailbox you control. Check the
+From: address on what arrives.
+
+If an alias is not properly verified, **Gmail silently rewrites From: to the
+primary address and reports success.** Every send would be recorded against
+the wrong brand with no error anywhere. `verifiedSendAs()` in
+`server/sending/transports/gmail.js` catches this once OAuth is connected, but the
+test proves it today.
+
+#### 2. Close sender identification, 1 minute, Dr. D
+
+Supply a contact email or a phone number. CASL requires whichever is given
+to stay valid for 60 days after a message is sent.
+
+```bash
+curl -X PATCH "$BASE/v1/org" \
+  -H "authorization: Bearer $DRD_TOKEN" -H "content-type: application/json" \
+  -d '{"contact_email": "..."}'
+```
+
+#### 3. Hosting, half a day, unassigned
+
+This is the oldest unowned item. Every message the system would send carries
+an unsubscribe link that currently points nowhere, which fails both the
+one-click expectation and the requirement that opt-out be readily performed.
+
+`fly.toml`, a `Dockerfile` and `deploy/` already exist in this repository.
+Deploy, then set `DRD_PUBLIC_URL` to the https base that serves `/u/<token>`.
+
+#### 4. DNS, an afternoon, Dr. D
+
+20 records across 4 domains. SPF, DKIM and DMARC per sending domain. See
+`docs/GO-LIVE.md` step 2. Forwarding does not let one domain inherit
+another's authentication.
+
+#### 5. Build the Lead Finder, the main engineering task
+
+Per the brief, writing into `/v1/import` with the four provenance fields
+above. Nothing it produces can bypass the consent gate, and it should not try.
+
+#### 6. Clearance, unknown duration, Dr. D
+
+Counsel and the CPA both. The system refuses to arm without a recorded
+clearance, and that record is an audit of a decision made outside the
+software.
+
+---
+
+### The one thing that could stop all of it
+
+**The brand names are not registered operating names of the corporation.**
+
+Our understanding, which needs confirmation and is not legal advice, is that
+Ontario's Business Names Act requires registration before a corporation
+carries on business or identifies itself to the public under a name other
+than its corporate name, and that unregistered use carries a penalty and
+limits the corporation's access to the courts in connection with that
+business.
+
+The footer is the small part. The real question is whether **sending from a
+brand domain, signed as the brand, is itself identifying to the public under
+an unregistered name.** If it is, registration is a prerequisite to the
+first send rather than a refinement of the footer.
+
+Until that is answered:
+
+- Set **no** per-brand identities. Every footer falls back to the corporate
+  name, which is accurate.
+- The mechanism is built and waiting. `PUT /v1/org/brands/<id>` takes one
+  string per brand the day the answer arrives.
+
+This is the only open question that could stop the project rather than shape
+it. It is with counsel.
+
+---
+
+### Two notes for whoever works here next
+
+**A failing test is never ignored.** On 9 December two reply tests were
+failing on `main`. They were not anyone's recent change: an out-of-office
+fixture hardcoded a date that had passed, so the system correctly refused to
+schedule a follow-up into the past. Fixed by dating the fixture relative to
+run time. If a test goes red, find out why before assuming it is noise.
+
+**The core is frozen.** `server/compliance/consent.js`, `server/sending/sending.js` and the
+suppression triggers in `server/data/db.js` are the parts that make this lawful to
+run. Changing them is not a refactor. If something there seems to be in the
+way, that is usually the point of it.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-qa-feedback-2026-11-27"></a>
+
+## `docs/QA-FEEDBACK-2026-11-27.md`
+
+## Tester feedback of 27 November 2026: what was done
+
+**Source:** "QA, UX & UI Testing Feedback" form, tested 27 November 2026 on Windows (Git Bash and VS Code terminal).
+**Answered:** 28 November 2026 on `student-build/phase1-safe-parallel`.
+
+### Read this first: the report tested `main`
+
+The form's header says "v1.0.0 (main branch)", and its counts match `main`: 135 checks in `npm test`, 30 in e2e, 537 in total. `main` is still the original import from before the stabilisation work. This branch has 165 and 64 in those suites, and 943 checks in total. So some findings were already fixed here.
+
+Test this branch: `docs/TESTER-GUIDE.md` now says so in its set-up steps. Or open a reviewed pull request that brings `main` up to date.
+
+### Item by item
+
+| Item | Finding | Status on this branch | What changed |
+|---|---|---|---|
+| BUG-01 / UX-01 | npm scripts fail in cmd.exe on `NODE_NO_WARNINGS=1` | **Already fixed** | Scripts use `node --no-warnings`, so no shell syntax is involved. A new Windows CI job runs the whole chain through cmd.exe on every push, so it cannot regress. |
+| BUG-02 | Windows libuv abort (`UV_HANDLE_CLOSING`, `src\win\async.c`) when chaining suites, right after the unsubscribe suite | **Fixed** | Every suite called `process.exit()` while its HTTP server and keep-alive sockets were still closing, which is what triggers that abort on Windows. Suites now set the exit code, close their server and let Node exit once handles have closed (`server/test/support/exit.js`), with a short fallback for anything still open. Exit codes are unchanged (0 pass, 1 fail). Verified on Linux; the new `windows` CI job verifies it on Windows. |
+| BUG-03 / UX-02 | `npm run readiness` on an unseeded database prints `org_not_found` | **Fixed** | `scripts/readiness.js` explains a missing database or one the app has not started on yet ("a fresh install, not a failure") and lists the next command. It no longer creates an empty database file when pointed at a path that does not exist, and it checks the database's own organisation instead of assuming `org_root`. |
+| UX-03 | Link each failing readiness check to where it is fixed | **Done** | On the Go live screen, failing checks fixable there (sample data, real contacts, consent, alerts) have a "Fix this below" button that moves to that panel. The others say "Set up outside the app: see docs/CAMPAIGN-SETUP.md". Covered by 3 new UI checks, which fail without the change. |
+| UX-04 | Persistent web banner when demo contacts exist | **Already done** | The "SAMPLE DATA: N generated contacts" banner is on every screen (`modeBanner` in `client/app.js`). |
+| UX-05 / QA-11 / UI-03 | UI suite blocked: Playwright not installed | **Fixed** | `npm run test:ui:setup` installs Playwright and its Chromium on any OS without changing `package.json` or the lockfile. The suite now also finds Playwright's own Chromium; it used to look only at a Linux path, so it could never run on Windows or macOS. |
+| UI-01, UI-02, UI-05 | Verified behaviour | No change needed | |
+| UI-04 | Manual viewport walkthrough pending | Open for the tester | The UI was restyled on 24 November (contrast, keyboard rows, mobile table labels). Please do the walkthrough on this branch. |
+
+### Blockers listed in section 6
+
+These are owner and legal actions, not code: the outbound mailbox, DNS, OAuth credentials, the public URL, sender identity, real contacts, and legal clearance. They are tracked in `docs/PILOT-READINESS-AUDIT.md` §5 and `docs/SESSION-HANDOFF.md` §7. Item 8 (Playwright) is addressed above.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-stress-test-2026-12-14"></a>
+
+## `docs/STRESS-TEST-2026-12-14.md`
+
+## Stress test, 14 December 2026
+
+Everything below was reproduced on this commit. Where a finding contradicts
+an earlier audit, the probe that produced it is included so you can re-run it
+rather than take my word.
+
+**Headline: the suppression list can be walked around, and it is reachable
+through the normal CSV import.** Everything else here is smaller.
+
+---
+
+### 1. HIGH — a person who unsubscribes can be re-imported and mailed
+
+> **Fixed** by issue #10: `server/compliance/suppression.js` matches on a canonical form
+> (case, `+tags`, dots on every domain, subdomains) in every suppression check.
+> The probe below is now `npm run test:suppression`.
+
+`docs/AUDIT-security-and-abuse.md` raised this. It is **not fixed**, and one
+detail in that audit is wrong.
+
+#### Reproduced through the real import path
+
+Suppress `target@example.invalid` (Address, Global) and `banned.invalid`
+(Domain, Global), then import a CSV:
+
+```
+accepted: 3  rejected: 3
+
+ACCEPTED -> target+news@example.invalid          <- same inbox on Gmail/Workspace
+ACCEPTED -> t.a.r.g.e.t@example.invalid          <- same inbox on gmail.com
+ACCEPTED -> someone@mail.banned.invalid          <- subdomain of a banned domain
+
+rejected: target@example.invalid     (suppressed)
+rejected: someone@banned.invalid     (suppressed)
+```
+
+Those three then pass the send gate. Calling `consent.eligibility()` on them
+directly returns `eligible: true`, `origin = import`, so the demo guard does
+not apply. **Once armed with a real list, those addresses get mail.**
+
+#### Why
+
+Two queries, both exact-match, neither canonicalising the local part.
+
+`server/compliance/consent.js:159`
+```sql
+WHERE s.value = ct.email OR (s.type = 'Domain' AND ct.email LIKE '%@' || s.value)
+```
+
+`server/data/importer.js:193` uses the same shape. `'%@' || s.value` anchors the
+domain rule to the character immediately after `@`, so it cannot descend into
+subdomains. Nothing strips `+tags` or dots.
+
+#### One correction to the earlier audit
+
+That audit lists **uppercase** as rejected. At the import layer it is, because
+`importer.js:156` lowercases first. At the consent layer it is **not**:
+
+```
+uppercase | TARGET@example.invalid | *** WOULD RECEIVE MAIL ***
+```
+
+`consent.js` compares with `=` and never lowers, so a contact that reaches the
+database by any route other than the CSV importer, such as a future Lead
+Finder writing rows directly, carries the hole with it. The Domain rule is
+accidentally safe here only because SQLite's `LIKE` is case-insensitive for
+ASCII, which is a coincidence rather than a decision.
+
+#### Why this one matters more than its severity label
+
+Honouring an unsubscribe is the single obligation CASL is least forgiving
+about, and this system's whole claim is that it honours them across every
+brand at once. A person who opts out, and whose address is later collected
+again with a plus tag, gets mail. That is the exact failure the product
+exists to prevent.
+
+#### Not fixed here
+
+The consent and suppression modules are frozen. This needs a canonicalisation
+function applied at write time and at read time, plus a decision about whether
+dot-stripping should apply to every domain or only to Gmail, which is a policy
+question rather than a coding one. It belongs to whoever owns the freeze.
+
+---
+
+### 2. MEDIUM — nothing tests the brand list
+
+Deleting two of the six brands and running the full suite:
+
+```
+167 / 97 / 64 e2e / 43 / 61 / 111 / 96 / 38 / 22 / 85 / 46  — all pass
+```
+
+Over 700 checks, and not one noticed that a third of the brands had gone. You
+could delete the wrong brand, or all of them, and CI would stay green.
+
+Cheap to fix: one test asserting the expected brand ids and count.
+
+---
+
+### 3. LOW — restore is documented but not scripted or practised
+
+My first pass claimed restore did not exist. That was wrong: my search missed
+`deploy/`. `deploy/DEPLOY.md` documents a full procedure, and `npm run backup`
+is better than I expected, using `VACUUM INTO` for a consistent snapshot while
+the server runs, verifying `PRAGMA integrity_check`, comparing row counts for
+contacts, consents, suppressions and sends, writing mode 600, and pruning to
+`DRD_BACKUP_KEEP`.
+
+What is actually missing is smaller: restore is a hand-run procedure with no
+`npm run restore` beside the backup command, and per the 5 December brief it
+has **never been practised**. A backup nobody has restored is a backup nobody
+knows works. Practising it once on a copy would close this.
+
+---
+
+### 4. LOW — the MX check masks suppression bugs in testing
+
+While probing, every `.invalid` address was rejected as
+`domain_cannot_receive_mail` before the suppression check ran. That is correct
+behaviour, but it means a test suite written against `.invalid` domains can
+never exercise the suppression path at all. Use `skipMx: true` when testing
+suppression, as the probe above does.
+
+---
+
+### Missing features, as distinct from bugs
+
+| Gap | Note |
+|---|---|
+| **Lead Finder** | the main build task; nothing finds contacts today |
+| **Hosting** | still unassigned; the unsubscribe link points nowhere without it |
+| **Address canonicalisation** | finding 1; no such function exists |
+| **Practised restore** | finding 3; the procedure exists, nobody has run it |
+| **Brand-list test** | finding 2 |
+
+Three of those five are already on the list in `docs/NEXT-STEPS.md`. The two
+new ones are canonicalisation and the brand test.
+
+---
+
+### How to re-run the probes
+
+Both scripts are short enough to retype. The suppression probe:
+
+1. open a fresh database, insert an org and an import
+2. insert two suppressions, one Address and one Domain, both scope Global
+3. insert contacts for each variant with `origin = 'import'` and an express
+   consent row
+4. call `consent.eligibility(db, contactId, Date.now(), null)` on each
+
+The import probe is the same setup, then `importer.importCsv(db, orgId, csv,
+{ actor: "probe", skipMx: true })` with the variants as CSV rows.
+
+Both take about twenty lines and no network.
+
+[Back to contents](#contents)
+
+<a id="doc-docs-work-queue"></a>
+
+## `docs/WORK-QUEUE.md`
+
+## Work queue
+
+**For the student picking this up. Updated 14 December 2026.**
+
+This is a task list, in order, with how to check each one. It is not an
+orientation document: `README.md` says what the system is, `docs/START-HERE.md`
+is the primer, and `docs/NEXT-STEPS.md` says what is decided and why.
+
+Work top to bottom. Each task says what done looks like.
+
+**Every task here is also a GitHub issue (#9 to #13).** Pick one up by
+assigning yourself, and close it with the pull request that fixes it, the way
+#4 to #8 were done. The issue is the short version; this page has the
+context.
+
+---
+
+### Before you start
+
+Read three things, in this order. Twenty minutes total.
+
+1. **`docs/NEXT-STEPS.md`** — what is decided. Most importantly: we do not buy
+   lead data, and the reasoning is written out so nobody has to rediscover it.
+2. **`README.md` → The three invariants** — the rules that make this lawful to
+   run.
+3. **`docs/STRESS-TEST-2026-12-14.md`** — the open bug you are about to fix.
+
+Then get it running:
+
+```bash
+DRD_ADMIN_PASSWORD=pickanything npm run demo
+```
+
+The password is regenerated every run unless you set it, which is why people
+keep failing to log in. Set it and stop thinking about it.
+
+---
+
+### Task 1 — Remove two brands ([#9](https://github.com/edvisingu/drd-lead-engine/issues/9))
+
+**Why:** Dr. D Learn and HireEd Nexus are being retired. They still appear in
+the UI.
+
+**How:** `docs/BRAND-REMOVAL.md`, start to finish. The steps were run before
+being written, so you are repeating a known-good change.
+
+**Done when:** `npm run verify` passes, `npm run demo` shows four brands on the
+Overview, and the brand picker shows four.
+
+**Time:** 20 minutes. Start here because it is small and it teaches you the
+layout.
+
+---
+
+### Task 2 — Fix the suppression bypass ([#10](https://github.com/edvisingu/drd-lead-engine/issues/10))
+
+**This is the most important task in this file.** Do not skip it to do
+something more interesting.
+
+**Why:** someone who unsubscribes can be re-imported and mailed. Reproduced
+end to end on 14 December:
+
+```
+suppressed: target@example.invalid
+
+ACCEPTED -> target+news@example.invalid       same inbox on Gmail
+ACCEPTED -> t.a.r.g.e.t@example.invalid       same inbox on gmail.com
+ACCEPTED -> someone@mail.banned.invalid       subdomain of a banned domain
+```
+
+All three then pass the send gate. Honouring an unsubscribe is the single
+obligation CASL is least forgiving about, and this system's whole claim is
+that it honours them across every brand at once.
+
+**Where:** two queries, both exact-match.
+
+- `server/compliance/consent.js:159`
+- `server/data/importer.js:193`
+
+`server/compliance/consent.js` also compares with `=` and never lowercases, so uppercase
+bypasses there even though the importer catches it.
+
+**Both files are frozen.** Do not change them on your own. Write the fix, open
+a pull request, and get it reviewed. The freeze exists because these are the
+files that make sending lawful.
+
+**One question you cannot answer alone:** should dot-stripping apply to every
+domain, or only to Gmail and Workspace? `first.last@company.com` and
+`firstlast@company.com` are usually **different people** outside Gmail.
+Stripping dots everywhere would suppress the wrong person. Ask before you
+decide, and put the answer in a comment next to the code.
+
+**Done when:** the three variants above are rejected, the probe in the stress
+test re-runs clean, and `npm run verify` still passes.
+
+---
+
+### Task 3 — Make the brand list testable ([#11](https://github.com/edvisingu/drd-lead-engine/issues/11))
+
+**Why:** you can delete a third of the brands and all 700+ checks stay green.
+I proved this in Task 1's dry run. CI would not have caught a wrong deletion.
+
+**How:** one test asserting the expected brand ids and the count.
+
+**Done when:** deleting a brand fails the suite.
+
+**Time:** 30 minutes. Do it right after Task 1, while the brand list is fresh.
+
+---
+
+### Task 4 — Get it on a real URL ([#12](https://github.com/edvisingu/drd-lead-engine/issues/12))
+
+**Why:** every message the system would send carries an unsubscribe link that
+currently points nowhere. This is the oldest item with no owner.
+
+**How:** there is a one-command installer you have probably not seen.
+
+```bash
+git clone -b main https://github.com/edvisingu/drd-lead-engine.git /tmp/drd \
+  && sudo bash /tmp/drd/deploy/install.sh
+```
+
+It installs the app and service, installs `cloudflared`, walks through
+Cloudflare authorisation, creates the tunnel and DNS route, starts everything
+and prints the URL and password.
+
+Note `deploy/DEPLOY.md` still shows `-b student-build/phase1-safe-parallel` in
+that command. That branch is merged. Use `main`, and fix the doc while you are
+there.
+
+**Where to run it:** Cloudflare Tunnel on a machine that stays on is free and
+needs no public IP or open ports. Do **not** use Render or Railway free tiers:
+they sleep, and the job runner has to keep polling.
+
+**Done when:** the app answers on `https://...`, you can sign in, and
+`DRD_PUBLIC_URL` is set so `/u/<token>` resolves.
+
+---
+
+### Task 5 — Build the Lead Finder ([#13](https://github.com/edvisingu/drd-lead-engine/issues/13))
+
+The main engineering task, and the reason there are no contacts.
+
+**Read first:** `docs/NEXT-STEPS.md` → "Where leads come from instead". The
+sources are public directories published by school boards and provincial
+athletics federations, not a purchased database. That decision is made.
+
+**The interface it has to meet.** For every contact, capture:
+
+1. `source_url` — the page where the address is actually published
+2. `evidence_ref` — a screenshot or PDF of that page
+3. `role_relevance` — why our message concerns this person's role
+4. `anti_solicitation_checked` — the page carried no notice refusing
+   unsolicited mail
+
+Without all four, `server/compliance/consent.js` rejects the row. **Build to that
+interface. Do not try to route around it.** If it seems to be in the way, that
+is the point of it.
+
+---
+
+### Not your tasks, but you will be blocked by them
+
+These belong to Dr. D. Ask, do not work around.
+
+| Blocked | What is needed |
+|---|---|
+| `sender_identification` | a contact email or phone for the CASL footer |
+| `has_active_mailbox`, `sender_send_as` | Gmail OAuth, then four test emails, one per brand alias |
+| `email_authentication` | 20 DNS records across 4 domains |
+| `clearance_recorded` | counsel and the CPA |
+| **Everything, potentially** | the brand names are not registered operating names of the corporation; whether that blocks the first send is with counsel |
+
+---
+
+### Three things not to do
+
+**Do not buy lead data.** LeadOcean, Explee, LeadRocks, AroundDeal, Apollo and
+Lusha were all researched and all rejected. Bought data bounces 22 to 28% on
+first send and the mailbox pauses at 4%, so the engine would disable itself on
+the 21st message. More importantly none of them records who published an
+address or where, so no row from them can carry a consent basis. The full
+reasoning is in `docs/NEXT-STEPS.md`.
+
+**Do not change the frozen files on your own.** `server/compliance/consent.js`,
+`server/sending/sending.js`, and the suppression triggers in `server/data/db.js`. Task 2
+touches two of them, which is exactly why it goes through review.
+
+**Do not arm sending.** Not even to see what happens. The gate refuses while
+any blocking check fails, and that is the feature.
+
+---
+
+### A note on red tests
+
+If a test goes red, find out why before assuming it is noise.
+
+On 9 December two reply tests were failing and it looked like someone's recent
+change. It was not. An out-of-office fixture hardcoded a date, that date
+passed, and the system correctly refused to schedule a follow-up into the past.
+The fix was to date the fixture relative to the run.
+
+Nobody had broken anything. But for eight days the suite was red, and a red
+suite that everyone has learned to ignore is worse than no suite.
 
 [Back to contents](#contents)
 

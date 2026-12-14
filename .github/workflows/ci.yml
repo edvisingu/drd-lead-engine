@@ -101,12 +101,12 @@ jobs:
           set -e
           uid=$(docker run --rm --entrypoint id drd-lead-engine:ci -u)
           [ "$uid" != "0" ] || { echo "container runs as root"; exit 1; }
-          for p in tmp .env.test .env.test.example server/test.js server/ui docs scripts; do
+          for p in tmp .env.test .env.test.example server/test docs scripts archive; do
             if docker run --rm --entrypoint sh drd-lead-engine:ci -c "test -e /app/$p"; then
               echo "image must not contain /app/$p"; exit 1
             fi
           done
-          docker run --rm --entrypoint sh drd-lead-engine:ci -c "test -f /app/server/server.js && test -f /app/index.html"
+          docker run --rm --entrypoint sh drd-lead-engine:ci -c "test -f /app/server/api/server.js && test -f /app/client/index.html && test -f /app/server/compliance/consent.js"
 
       - name: Boot and health check
         run: |

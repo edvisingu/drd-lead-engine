@@ -106,7 +106,7 @@ POST /v1/webhooks  accepted every one of these, 201:
   not-even-a-url
 ```
 
-`server/routes/operations.js:254` checks only that `url` is truthy, then
+`server/api/routes/operations.js:254` checks only that `url` is truthy, then
 stores it verbatim.
 
 **There is no live SSRF today.** `fireWebhook` records deliveries and never
@@ -220,7 +220,7 @@ no audit.
 | Soak / memory growth over hours | needs a long-running harness |
 | The browser UI beyond the 25 Playwright checks | no independent DOM-level XSS sweep |
 | Dependency supply chain | 4 packages, 0 vulnerabilities per `npm audit`; not reviewed by hand |
-| `server/server.js:521` destroy-after-write | flagged in the companion file, still unexamined |
+| `server/api/server.js:521` destroy-after-write | flagged in the companion file, still unexamined |
 
 ---
 

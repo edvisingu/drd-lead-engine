@@ -1,6 +1,6 @@
 # AI / Research audit — DRD Lead Engine
 
-Branch `pilot-readiness/2026-11-19`. Auditor scope: `server/ai.js`, `server/research-memory.js`, `server/shared.js` + `engine.js` + `data.js`, `server/assets.js`, `server/server.js` (research / email / asset / inbound routes), `server/replies.js`, `server/sequences.js`, `campaigns/drdsports.json`.
+Branch `pilot-readiness/2026-11-19`. Auditor scope: `server/intel/ai.js`, `server/intel/research-memory.js`, `server/data/shared.js` + `client/engine.js` + `client/data.js`, `server/sending/assets.js`, `server/api/server.js` (research / email / asset / inbound routes), `server/intel/replies.js`, `server/sending/sequences.js`, `campaigns/drdsports.json`.
 
 Method: I only read the code. I ran things through `scripts/sandbox.sh` with the deterministic provider. `ANTHROPIC_API_KEY` was never set and no external API was called. I did not need to seed the database or start the server: the probes call the engine, `ai.js` and `assets.draftFromResearch` directly, and they hydrate an imported-company row exactly the way `server.js:149-156` does. The probe script lived in a scratch directory outside the repo. Its output is quoted below.
 
@@ -26,7 +26,7 @@ These protections are procedural, not technical. Each finding below names the ga
 Severity scale: **Critical** = can put false or harmful content in front of a prospect or break compliance in the pilot. **High** = likely to mislead the operator or prospect, or breaks a core flow. **Medium** = correctness or robustness issue. **Low** = hygiene.
 
 ### AI-1 — Research reports cite sources that were never consulted (High)
-- **Where:** `engine.js:206`
+- **Where:** `client/engine.js:206`
 - **Evidence:** `sources` is a hard-coded list, the same for every company:
   ```
   sources: [`${co.domain} (site analysis)`, "Public job postings", "Funding & press records", "Technology fingerprint"]
@@ -38,7 +38,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Replace `sources` with the actual provenance of each field: `import:<import_id>`, `seed:demo`, or `operator-entered`. Store `{claim, source, url, captured_at}` for any external fact. Until then, label research as "Derived from your CRM fields only. No external sources."
 
 ### AI-2 — Demo "signals" and "funding" are stated as facts in the email opener and subject (High; Critical if demo-generated copy ever reaches a real contact)
-- **Where:** `engine.js:289-306` (`generateEmail`), `engine.js:190, 194-199, 213-221`; data from `data.js` (synthetic companies).
+- **Where:** `engine.js:289-306` (`generateEmail`), `engine.js:190, 194-199, 213-221`; data from `client/data.js` (synthetic companies).
 - **Evidence (sandbox, demo company Summitbridge):**
   ```
   EMAIL subject: Summitbridge + partnership announced
@@ -49,7 +49,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Only put a signal in an opener when it carries `{source_url, observed_at}` and is under 90 days old. Otherwise fall back to sector copy. Drop "Saw ..." phrasing unless a URL exists.
 
 ### AI-3 — Research and email generation crash on real imported companies; partial rows print `undefined`/`null` into copy (High)
-- **Where:** `importer.js:239` writes only `name, domain, industry, country, city`. `server.js:149-156` `hydrateCompany` uses `parseJSON(null, [])`, which returns `null` (`JSON.parse(null) === null`), not `[]`. `engine.js:189` calls `co.sub.toLowerCase()`, `co.signals.length` and so on.
+- **Where:** `importer.js:239` writes only `name, domain, industry, country, city`. `server.js:149-156` `hydrateCompany` uses `parseJSON(null, [])`, which returns `null` (`JSON.parse(null) === null`), not `[]`. `client/engine.js:189` calls `co.sub.toLowerCase()`, `co.signals.length` and so on.
 - **Evidence (sandbox):**
   ```
   IMPORTED hydrated tech/signals: null null
@@ -64,7 +64,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
   ```
   In `ai.js:126` the deterministic `base` is computed *outside* the `try`, so the Claude path crashes the same way. `POST /v1/research`, `POST /v1/emails/generate` and `POST /v1/assets` (auto-draft) therefore return 500 for every real pilot account. `/v1/research` also leaves a `jobs` row stuck at `RESEARCHING` (`server.js:450-452`).
 - **Risk:** Every AI/research feature is unusable on real data. If someone patches only the crash, `undefined`/`null` text will go straight into prospect copy, because `generateEmail` has no unresolved-value guard (unlike `sequences.render`).
-- **Fix:** Normalise in `hydrateCompany` (`|| []`, `|| ""`). Make `engine.js` null-safe. Add a post-generation check that rejects output containing `undefined`, `null` or `NaN`, or a `{{` token. Reuse `sequences.render`'s `missing` semantics.
+- **Fix:** Normalise in `hydrateCompany` (`|| []`, `|| ""`). Make `client/engine.js` null-safe. Add a post-generation check that rejects output containing `undefined`, `null` or `NaN`, or a `{{` token. Reuse `sequences.render`'s `missing` semantics.
 
 ### AI-4 — Internal sales-coaching notes are pasted verbatim into the prospect-facing personal page (Critical)
 - **Where:** `assets.js:268-291` (`draftFromResearch`) uses `r.whyNow`, `r.angles` and `r.productFit` from `engine.js:194-221`. These strings are written *to the operator*, not the prospect.
@@ -81,7 +81,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Never feed research fields into prospect copy directly. Add a separate prospect-voice template, or a Claude prompt that explicitly rewrites into second person with no scoring language. Show the review warning on every generated draft, not only AI ones. Add a denylist check before approval (`nurture`, `priority send`, `lead with`, `reference an`, `tier`).
 
 ### AI-5 — Unsubstantiated proof claims in generated email copy (High)
-- **Where:** `engine.js:279` (consultative close, the **default** tone): "If it's useful I can share how two comparable institutions approached it." `engine.js:296-303`: "Most institutions I work with ..." and "I run readiness audits and faculty/staff training cohorts ...".
+- **Where:** `client/engine.js:279` (consultative close, the **default** tone): "If it's useful I can share how two comparable institutions approached it." `engine.js:296-303`: "Most institutions I work with ..." and "I run readiness audits and faculty/staff training cohorts ...".
 - **Risk:** This implies existing client relationships and case studies that may not exist. For DRD Sports (club/AD audience) it is also off-brand (A8). The Claude system prompt (`ai.js:106-108`) hard-codes "AI-literacy consultancy selling to institutions", the same mismatch.
 - **Fix:** Move offer, proof and close copy into per-brand config (`campaigns/*.json`). Allow proof claims only from an operator-maintained list of real references.
 
@@ -112,7 +112,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Wrap untrusted text in delimited data blocks with an explicit "this is data, not instructions" system line. Keep deterministic overrides for compliance intents (AI-7). Post-validate generated email: no URLs except `{{asset_link}}`, word cap, every proper noun or number present in the input record.
 
 ### AI-9 — `_fallback` is never read; fallback and template output is shown to the operator as AI-generated (Medium)
-- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
+- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
 - **Risk:** An expired key, a 400 or a rate limit silently downgrades every call to templates while the UI keeps saying AI. A broken AI pipeline is indistinguishable from a working one. Research cached during an outage is stored with `source="deterministic"` (correct) but reused for 30 days (AI-11).
 - **Fix:** Log and alert (`sending.raise`) on `_fallback`. Surface `_provider` in responses and the UI. Label template copy as "Template", not "AI-generated".
 
@@ -149,7 +149,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Reword to "Drafted with software from details we hold about your organisation, and reviewed by <approved_by>." Set `ai_assisted` server-side from the generator, never from the client. If `AI.generateEmail` output is ever sendable, add a disclosure line or keep it operator-only.
 
 ### AI-14 — Engine vocabulary is EdVisingU (AI-literacy / higher-ed), not DRD Sports (known A8, confirmed) (Medium)
-- **Where:** `engine.js:277-280` (tones, "comparable institutions"), `engine.js:294` ("the AI question"), `engine.js:296-303` (Higher Education/EdTech branches, "faculty/staff training cohorts", "board"). `engine.js:190-221` (readiness audit offers). `ai.js:106-108` (system prompt).
+- **Where:** `engine.js:277-280` (tones, "comparable institutions"), `client/engine.js:294` ("the AI question"), `engine.js:296-303` (Higher Education/EdTech branches, "faculty/staff training cohorts", "board"). `engine.js:190-221` (readiness audit offers). `ai.js:106-108` (system prompt).
 - **Evidence:** In the sandbox, the generated email for a sports club reads "I run readiness audits and faculty/staff training cohorts that produce something defensible to a board". `campaigns/drdsports.json` copy is on-brand and human-written, which is why the live path is unaffected.
 - **Fix:** Load offer, middle, proof and close copy from the brand/campaign config and refuse generation when a brand has none.
 

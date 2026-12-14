@@ -10,7 +10,7 @@ browser. You are repeating a known-good change, not experimenting.
 
 ## What a brand is, in this codebase
 
-Every brand lives in one place: the `brands` array in **`data.js`**. There is
+Every brand lives in one place: the `brands` array in **`client/data.js`**. There is
 no brands table in the database, no admin screen, and no migration. A brand is
 a configuration object, so removing one is a text edit.
 
@@ -32,7 +32,7 @@ next to each other. That is why this is a single cut.
 
 ## Step 1: open the file
 
-Open `data.js` and find the line:
+Open `client/data.js` and find the line:
 
 ```js
 const brands = [
@@ -106,7 +106,7 @@ You should see exactly four lines, and neither `hireed` nor `drdlearn`.
 ## Step 4: rebuild and test
 
 ```bash
-node build.js
+npm run build
 npm run verify
 ```
 

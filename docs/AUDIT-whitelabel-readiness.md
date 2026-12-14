@@ -22,7 +22,7 @@ are structurally unsendable, and no input produced a 5xx. **The whitelabel goal
 reachable today.** Not because it is broken, but because three creation
 endpoints do not exist: there is no way to create a project, an ICP, or a brand
 through the API. What exists is a single-tenant instance with eight brands
-hardcoded in `data.js`. This matches the Phase 2 brief, which is explicitly
+hardcoded in `client/data.js`. This matches the Phase 2 brief, which is explicitly
 unstarted and explicitly gated on Phase 1 producing real replies.
 
 ---
@@ -118,7 +118,7 @@ GET  /v1/icps                  -> 5 ICPs, unchanged. The new brand got 0.
 data.js                        -> 'northwind' not present; the UI cannot show it
 ```
 
-The eight brands the UI displays are hardcoded in `data.js`: `drdverse`,
+The eight brands the UI displays are hardcoded in `client/data.js`: `drdverse`,
 `edvisingu`, `drdsports`, `platform`, `coaching`, `crediversity`, `hireed`,
 `drdlearn`.
 
@@ -142,7 +142,7 @@ or campaigned against. This is the single hard blocker.
 The column exists. The INSERT omits it.
 
 ```js
-// server/routes/campaigns.js — POST /v1/campaigns
+// server/api/routes/campaigns.js — POST /v1/campaigns
 INSERT INTO campaigns (id,project_id,name,icp_id,goal,tone,status,
                        autopilot,budget,spend,sent,replies,positive,
                        sequence_json,created_at)
@@ -196,7 +196,7 @@ that is a support burden. Rejecting unknown params with `400` would surface
 
 ### 3.6 Single-tenant is a deliberate architectural decision
 
-From `server/server.js`, verbatim in a comment:
+From `server/api/server.js`, verbatim in a comment:
 
 > Contacts, companies and several other tables carry no `org_id`, and the
 > browser session always resolves to the first organization, so this server is
@@ -244,7 +244,7 @@ To make "add a brand, research it, build a campaign" real, in dependency order:
 | 2 | `POST /v1/projects` — create a brand/project | small | Everything hangs off a project |
 | 3 | `POST /v1/icps` — create an ICP under a project | small | **The hard blocker.** Without it nothing downstream can run |
 | 4 | Honour `brand` in search/segments, or `400` on unknown params | medium | Stops silent no-ops; surfaces #1 and #3 as real errors |
-| 5 | `tenant.json` + one loader shared by client and server | medium | Phase 2 tasks 1–2; kills the hardcoded brands in `data.js` |
+| 5 | `tenant.json` + one loader shared by client and server | medium | Phase 2 tasks 1–2; kills the hardcoded brands in `client/data.js` |
 | 6 | Neutralise the education/sports sample vocabulary | medium | Phase 2 task 5 |
 | 7 | First-run flow: org → brand → mission → ICP | large | Phase 2 task 6, the actual product |
 | 8 | Pagination on the three unbounded endpoints | small | Scale, not correctness |

@@ -47,7 +47,7 @@ if (!org) {
   process.exit(0);
 }
 
-const db = require(path.join(ROOT, "server", "db.js")).open(dbFile);
-require(path.join(ROOT, "server", "readiness.js")).evaluate(db, org.id)
+const db = require(path.join(ROOT, "server", "data", "db.js")).open(dbFile);
+require(path.join(ROOT, "server", "compliance", "readiness.js")).evaluate(db, org.id)
   .then((r) => print(Object.assign({ database: dbFile, org: org.id }, r)))
   .catch((e) => { console.error("Readiness could not be evaluated: " + e.message); process.exit(1); });

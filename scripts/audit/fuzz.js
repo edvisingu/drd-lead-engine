@@ -12,7 +12,7 @@ const OUT = process.argv[2] || path.join(REPO, "tmp", "audit-fuzz.json");
 const PORT = 18210, BASE = "http://127.0.0.1:" + PORT, PASS = "fuzz-password-0123";
 const DB = path.join(REPO, "tmp", "fuzz.db");
 for (const s of ["", "-wal", "-shm"]) try { fs.unlinkSync(DB + s); } catch (e) {}
-execFileSync(process.execPath, ["--no-warnings", "server/seed.js", DB], { cwd: REPO, env: { ...process.env, DRD_DEMO: "1", DRD_SEED_TOKEN: "fuzz-token" }, stdio: "ignore" });
+execFileSync(process.execPath, ["--no-warnings", "server/data/seed.js", DB], { cwd: REPO, env: { ...process.env, DRD_DEMO: "1", DRD_SEED_TOKEN: "fuzz-token" }, stdio: "ignore" });
 const KEYS = [];
 {
   const { DatabaseSync } = require("node:sqlite"); const crypto = require("crypto");
@@ -29,8 +29,8 @@ let reqN = 0;
 
 // ---- route table from source
 const routes = [];
-for (const f of fs.readdirSync(path.join(REPO, "server", "routes"))) {
-  const src = fs.readFileSync(path.join(REPO, "server", "routes", f), "utf8");
+for (const f of fs.readdirSync(path.join(REPO, "server", "api", "routes"))) {
+  const src = fs.readFileSync(path.join(REPO, "server", "api", "routes", f), "utf8");
   const re = /R\("(GET|POST|PUT|PATCH|DELETE)",\s*(\/\^.*?\$\/|new RegExp\([^)]*\))/g;
   const hits = [...src.matchAll(re)];
   hits.forEach((m, i) => {
@@ -42,7 +42,7 @@ for (const f of fs.readdirSync(path.join(REPO, "server", "routes"))) {
   });
 }
 // verbs registered in a loop (campaign start/pause/...)
-const verbs = (fs.readFileSync(path.join(REPO, "server", "routes", "campaigns.js"), "utf8").match(/for \(const verb of \[([^\]]+)\]/) || [, ""])[1]
+const verbs = (fs.readFileSync(path.join(REPO, "server", "api", "routes", "campaigns.js"), "utf8").match(/for \(const verb of \[([^\]]+)\]/) || [, ""])[1]
   .split(",").map((s) => s.trim().replace(/["']/g, "")).filter(Boolean);
 
 const IDS = ["cmp_1", "co_1", "ct_1", "nope", "0", "x".repeat(4000), "__proto__", "constructor", "-", "a-b-c"];
@@ -66,7 +66,7 @@ function bodies(r) {
 }
 const QS = ["", "?limit=-1", "?limit=abc", "?limit=1e12", "?q=%00%ff", "?q=" + "a".repeat(5000), "?page=-5&offset=NaN", "?brand=__proto__", "?status=%27%20OR%201%3D1"];
 
-const srv = spawn(process.execPath, ["--no-warnings", "server/server.js"], { cwd: REPO,
+const srv = spawn(process.execPath, ["--no-warnings", "server/api/server.js"], { cwd: REPO,
   env: { ...process.env, PORT: String(PORT), HOST: "127.0.0.1", DRD_DB_PATH: DB, DRD_ADMIN_PASSWORD: PASS, DRD_SESSION_SECRET: "fuzz-secret-0123456789abcdef" } });
 let log = ""; srv.stdout.on("data", (d) => (log += d)); srv.stderr.on("data", (d) => (log += d));
 let exited = null; srv.on("exit", (c, s) => (exited = { c, s }));

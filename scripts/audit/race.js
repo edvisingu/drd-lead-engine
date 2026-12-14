@@ -9,7 +9,7 @@ const REPO = path.resolve(__dirname, "..", "..");
 const [MODE, DBF, WIRE, WNO] = process.argv.slice(2);
 if (!MODE) { run(); return; }
 const S = (m) => require(path.join(REPO, "server", m));
-const { open, id } = S("db.js");
+const { open, id } = S("data/db.js");
 process.env.DRD_PUBLIC_URL = "https://leads.example.invalid";
 const ORG = "org_race", CID = "cmp_race", CAP = 25, N = 200;
 
@@ -31,10 +31,10 @@ if (MODE === "setup") {
     db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,'drdsports','implied_publication','https://x.example','e.png','r',1,?,'t',NULL,?)").run(id("cs"), ct, ORG, now, now);
     ids.push(ct);
   }
-  S("sequences.js").enrol(db, ORG, CID, ids);
+  S("sending/sequences.js").enrol(db, ORG, CID, ids);
   console.log(JSON.stringify({ setup: true, enrolled: db.prepare("SELECT COUNT(*) n FROM campaign_leads WHERE campaign_id=?").get(CID).n, jobs: db.prepare("SELECT COUNT(*) n FROM jobs").get().n }));
 } else if (MODE === "worker") {
-  const db = open(DBF); const runner = S("runner.js"); const seqs = S("sequences.js"); const sending = S("sending.js");
+  const db = open(DBF); const runner = S("sending/runner.js"); const seqs = S("sending/sequences.js"); const sending = S("sending/sending.js");
   seqs.registerJobs(runner);
   sending.registerTransport("race-wire", { send: async (m) => {
     await new Promise((r) => setTimeout(r, Math.random() * 15));          // a realistic await, so processes interleave

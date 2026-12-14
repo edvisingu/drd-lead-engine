@@ -38,7 +38,7 @@ revisit this without reading the reasoning first.
 
 ### The arithmetic
 
-`server/sending.js` pauses a mailbox at **4% bounce**, measured once 20
+`server/sending/sending.js` pauses a mailbox at **4% bounce**, measured once 20
 messages have gone out. Independent testing of bought B2B data:
 
 | Finding | Source quality |
@@ -54,12 +54,12 @@ finished. That is the system working correctly, not a bug to tune around.
 
 ### The legal problem, which is worse
 
-`server/consent.js` defines five consent bases. **None of them is "we bought
+`server/compliance/consent.js` defines five consent bases. **None of them is "we bought
 this."** That absence is deliberate.
 
 A bought row has an email, a name, a company and a title. It has no record
 of who published the address or where, because the person never agreed to
-hear from us. `server/importer.js` requires `consent_basis` on every row and
+hear from us. `server/data/importer.js` requires `consent_basis` on every row and
 rejects anything else.
 
 The only way bought data enters is if someone selects `implied_publication`
@@ -127,14 +127,14 @@ Harvest these directories, not a database. For each contact it must capture:
 4. `anti_solicitation_checked`, confirmation the page carried no notice
    refusing unsolicited mail
 
-Without all four, `server/consent.js` rejects the row. Build to that
+Without all four, `server/compliance/consent.js` rejects the row. Build to that
 interface and the rest of the system already works.
 
 ---
 
 ## The gates, and who owns each
 
-`server/readiness.js` blocks arming until every one of these passes.
+`server/compliance/readiness.js` blocks arming until every one of these passes.
 
 | Gate | State | Owner |
 |---|---|---|
@@ -162,7 +162,7 @@ From: address on what arrives.
 If an alias is not properly verified, **Gmail silently rewrites From: to the
 primary address and reports success.** Every send would be recorded against
 the wrong brand with no error anywhere. `verifiedSendAs()` in
-`server/transports/gmail.js` catches this once OAuth is connected, but the
+`server/sending/transports/gmail.js` catches this once OAuth is connected, but the
 test proves it today.
 
 ### 2. Close sender identification, 1 minute, Dr. D
@@ -240,7 +240,7 @@ fixture hardcoded a date that had passed, so the system correctly refused to
 schedule a follow-up into the past. Fixed by dating the fixture relative to
 run time. If a test goes red, find out why before assuming it is noise.
 
-**The core is frozen.** `server/consent.js`, `server/sending.js` and the
-suppression triggers in `server/db.js` are the parts that make this lawful to
+**The core is frozen.** `server/compliance/consent.js`, `server/sending/sending.js` and the
+suppression triggers in `server/data/db.js` are the parts that make this lawful to
 run. Changing them is not a refactor. If something there seems to be in the
 way, that is usually the point of it.

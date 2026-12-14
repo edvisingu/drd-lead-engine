@@ -19,11 +19,11 @@ const jsonAt = process.argv.indexOf("--json");
 const OUT = jsonAt > -1 ? process.argv[jsonAt + 1] : null;
 const S = (m) => require(path.join(REPO, "server", m));
 
-const { open, id } = S("db.js");
-const seqs = S("sequences.js");
-const runner = S("runner.js");
-const sending = S("sending.js");
-const replies = S("replies.js");
+const { open, id } = S("data/db.js");
+const seqs = S("sending/sequences.js");
+const runner = S("sending/runner.js");
+const sending = S("sending/sending.js");
+const replies = S("intel/replies.js");
 
 process.env.DRD_PUBLIC_URL = "https://leads.example.invalid";
 const dbFile = path.join(REPO, "tmp", "simulation-" + Date.now() + ".db");

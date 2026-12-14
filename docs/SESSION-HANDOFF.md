@@ -37,15 +37,15 @@ without the original conversation.
   running as a single process. There is an in-process durable job runner, and
   a vanilla-JS browser client with no build step.
 - **Layout** (see README):
-  - `server/server.js`: HTTP, security headers, CSRF, auth, static files.
+  - `server/api/server.js`: HTTP, security headers, CSRF, auth, static files.
   - `server/routes/*.js`: the API by area.
-  - `server/sending.js`: the single send gate.
-  - `server/sequences.js`: the step executor.
-  - `server/replies.js`: reply ingestion and polling.
-  - `server/runner.js`: the job queue.
-  - `server/calendar.js`, `server/assets.js` (personal pages),
-    `server/sessions.js`, `server/backup.js`.
-  - `app.js`, `index.html`: the client.
+  - `server/sending/sending.js`: the single send gate.
+  - `server/sending/sequences.js`: the step executor.
+  - `server/intel/replies.js`: reply ingestion and polling.
+  - `server/sending/runner.js`: the job queue.
+  - `server/sending/calendar.js`, `server/sending/assets.js` (personal pages),
+    `server/api/sessions.js`, `server/data/backup.js`.
+  - `client/app.js`, `client/index.html`: the client.
 - **Owner and roles:**
   - The repo owner works with **Andre**, who owns the handoff and must review
     frozen-file changes.
@@ -58,8 +58,8 @@ without the original conversation.
 
 ### Frozen files and approvals
 
-`server/consent.js`, `server/sending.js`, `server/readiness.js` and
-`server/db.js` are frozen by the handoff document. Changes made to them, each
+`server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js` and
+`server/data/db.js` are frozen by the handoff document. Changes made to them, each
 **approved in-session by the repo owner**:
 
 | Commit | File(s) | What | Andre reviewed? |

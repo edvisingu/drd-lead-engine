@@ -78,15 +78,15 @@ Second pass, in order: a separate read-only audit of `f729561` (eight reviewers:
 
 | # | Finding | Severity | What was done |
 |---|---|---|---|
-| A1 | `npm run verify` used `NODE_NO_WARNINGS=1 node …`, which is POSIX-only. On Windows it failed before running anything, which blocks Phase 1, task 1 for anyone on Windows. | High (blocks onboarding) | **Fixed.** `node --no-warnings`; the seed script reads `DRD_DEMO=1` from `server/demo.env` via `--env-file`. |
+| A1 | `npm run verify` used `NODE_NO_WARNINGS=1 node …`, which is POSIX-only. On Windows it failed before running anything, which blocks Phase 1, task 1 for anyone on Windows. | High (blocks onboarding) | **Fixed.** `node --no-warnings`; the seed script reads `DRD_DEMO=1` from `server/data/demo.env` via `--env-file`. |
 | A2 | The UI flow suite prints `SKIP: playwright-core not installed` and exits 0, so it counts as a pass. The handoff's "548 checks pass" claim therefore depends on the machine. | Medium | **Not changed**: making it fail would block everyone without Playwright. Flagged for a decision (§7, C7). |
 | A3 | An out-of-office reply with a return date queued a `campaign.followup` job whose handler only wrote an audit row ("placeholder until sequence steps are built"). Meanwhile the lead's **next step still fired on its original schedule**, into an empty inbox. The Inbox screen told the operator the thread was "auto-snoozed". | Medium (embarrassing send, false UI) | **Fixed**: deferral only, never an extra send. See §4.2. |
 | A4 | `replies.test.js` hard-coded `2026-12-01` as a *future* return date. From that day the parser (correctly) returns null and the suite goes red. | Medium (false red in 12 days) | **Fixed**: date is now relative to today. |
 | A5 | Deep research regenerated from scratch and billed 4 credits on every call. `research_reports` was written but never read. | Medium (cost, lost context) | **Fixed**: §4.3. |
 | A6 | `POST /v1/campaigns/:id/send` is a leftover from the prototype. It never calls a transport, so nothing is emailed, but it marks leads `Contacted`, writes `Sent` conversations, increments `campaigns.sent` and bills credits **without any consent check**. `runStep` increments the same `campaigns.sent` counter, so the two can be confused on dashboards. | Medium (misleading data) | **Not changed.** It sits next to sending, so it is escalated (§7, C3). |
-| A7 | The handoff says five brands; `data.js` defines **six** (DRDverse is the roll-up). | Low | Noted for Phase 2's `tenant.json`. |
-| A8 | Deterministic copy in `engine.js` is EdVisingU-flavoured. A draft for a soccer club pitched "the focused training cohort offer" and "hiring revenue leaders". | Medium (copy quality) | Not changed. This is exactly why personal pages require human approval. Phase 2's vocabulary neutralisation should cover it. |
-| A9 | The default model name `claude-opus-5` in `server/ai.js` is hard-coded. If the account does not have it, every AI call silently falls back to deterministic output (the `_fallback` field records why). | Low | Noted. Set `DRD_MODEL` explicitly in deployment. |
+| A7 | The handoff says five brands; `client/data.js` defines **six** (DRDverse is the roll-up). | Low | Noted for Phase 2's `tenant.json`. |
+| A8 | Deterministic copy in `client/engine.js` is EdVisingU-flavoured. A draft for a soccer club pitched "the focused training cohort offer" and "hiring revenue leaders". | Medium (copy quality) | Not changed. This is exactly why personal pages require human approval. Phase 2's vocabulary neutralisation should cover it. |
+| A9 | The default model name `claude-opus-5` in `server/intel/ai.js` is hard-coded. If the account does not have it, every AI call silently falls back to deterministic output (the `_fallback` field records why). | Low | Noted. Set `DRD_MODEL` explicitly in deployment. |
 | A10 | The server's access log prints the request path, which includes the `/u/<token>` and now `/p/<token>` secrets. | Low | Noted (§7, C9). Same as existing behaviour for `/u/`. |
 
 ### 3.3 Second pass: confirmed by running the code
@@ -122,13 +122,13 @@ The handoff's boundary: *nothing you build may cause a message to be sent that t
 ### 4.1 Windows-portable scripts
 
 - **Why:** Phase 1, task 1 is "all suites must pass on your machine before you change anything". On Windows they could not run.
-- **What:** `package.json` scripts use `node --no-warnings`; `npm run seed` uses `--env-file=server/demo.env` (contains only `DRD_DEMO=1`, which unlocks generating *sample* data that is unsendable by design).
+- **What:** `package.json` scripts use `node --no-warnings`; `npm run seed` uses `--env-file=server/data/demo.env` (contains only `DRD_DEMO=1`, which unlocks generating *sample* data that is unsendable by design).
 - **Safety:** no runtime behaviour change. `demo.env` is not in the static allowlist so it cannot be served.
 
 ### 4.2 Out-of-office actually defers
 
 - **Why:** finding A3.
-- **What:** `runStep` in [server/sequences.js](../server/sequences.js) checks for a queued `campaign.followup` marker for the same contact and campaign whose time is still in the future. If one exists, the step is re-queued for that time and nothing is sent. The marker's handler moved from `server.js` into `sequences.registerJobs` and still sends nothing.
+- **What:** `runStep` in [server/sending/sequences.js](../server/sending/sequences.js) checks for a queued `campaign.followup` marker for the same contact and campaign whose time is still in the future. If one exists, the step is re-queued for that time and nothing is sent. The marker's handler moved from `server.js` into `sequences.registerJobs` and still sends nothing.
 - **Why not just make the follow-up handler run the step?** Because `runStep` relies on the job's idempotency key, not on the `sends` table, to stop a step going twice. Running the step from the marker *and* from the lead's own job would send it twice. That is the kind of change that looks like finishing a placeholder and would have broken rule 3.
 - **Safety:** it can only delay a send. Exit checks (reply, meeting, suppression) still run first.
 - **Tests:** a new end-to-end case: step 1 sends → real out-of-office reply ingested → step 2 comes due while away and does **not** send → it is re-queued after the return date → after return it sends **exactly once**. With the deferral disabled, 3 checks fail.
@@ -136,13 +136,13 @@ The handoff's boundary: *nothing you build may cause a message to be sent that t
 ### 4.3 Research memory per account (Phase 3, item 4)
 
 - **Why:** finding A5, and the handoff calls it "the clearest gap against the better tools in the category".
-- **What:** [server/research-memory.js](../server/research-memory.js), wired into `POST /v1/research`:
+- **What:** [server/intel/research-memory.js](../server/intel/research-memory.js), wired into `POST /v1/research`:
   - a report younger than 30 days (or `max_age_days`) is returned with `cached: true` and **no credits charged**;
   - `refresh: true` regenerates, and passes the previous conclusions to the model with an instruction to keep what still holds and say what changed;
   - `GET /v1/companies/:id/research` lists the history with conclusions and dates;
   - `POST /v1/emails/generate` uses the remembered report.
 - **Safety:** read-side only. It does not decide who may be contacted.
-- **Tests:** 7 new checks in `server/test.js`.
+- **Tests:** 7 new checks in `server/test/api.test.js`.
 
 ### 4.4 Personal pages and `{{asset_link}}`
 
@@ -160,7 +160,7 @@ contact with live consent for brand X
   → prospect opens the link: brief, video, "Pick a time", sender identity, opt-out
 ```
 
-**The rules** (all in [server/assets.js](../server/assets.js)):
+**The rules** (all in [server/sending/assets.js](../server/sending/assets.js)):
 
 1. **Draft until a named person approves.** An approval needs a reviewer name; it is stored with the time. Any edit to an approved page sends it back to draft.
 2. **`{{asset_link}}` only resolves for an approved, unexpired page for that brand, for a contact who could still be emailed.** Otherwise it is undefined, and an unresolved merge field is already a hard stop in `sequences.js`. So a template using it **can only send less**: enrolment refuses the contact, and a step that comes due after the page was edited, withdrawn or expired is blocked with a recorded reason.
@@ -183,7 +183,7 @@ contact with live consent for brand X
 | `POST` | `/v1/assets/:id/revoke` | `{ "reason": "…" }` |
 | `GET` | `/p/:token` | The public page (no session) |
 
-**Tests:** `server/assets.test.js`, 42 checks, including over real HTTP. Two mutations were run: letting drafts resolve (8 checks fail), and skipping the suppression re-check on page load (2 fail).
+**Tests:** `server/test/assets.test.js`, 42 checks, including over real HTTP. Two mutations were run: letting drafts resolve (8 checks fail), and skipping the suppression re-check on page load (2 fail).
 
 **Why the table is not in `db.js`:** `db.js` is frozen. `assets.js` creates its own `personal_assets` table with `CREATE TABLE IF NOT EXISTS`. This touches no existing table, trigger or migration, but it *is* a schema addition to the same database, so it is raised for a decision (§7, C1).
 
@@ -206,7 +206,7 @@ The review queue for §4.4: draft from research, edit headline, brief, video and
   - `runStep` awaits `send()`. A `FAILED` send no longer advances the lead: it is marked `Blocked` with `exit_reason='send_failed'`, step 2 is not queued, and `campaigns.sent` does not move. It is **not retried automatically**, because Gmail can return an error after it accepted the message, and a blind retry would send it twice. A `send_failed` alert tells a person.
 - **Safety:** the gate decides exactly as before for every contact. Counting in-flight mail can only refuse more.
 - **Visible effect:** the mailbox list's "sent today" now includes messages in flight.
-- **Tests:** new suite `server/transport.test.js` runs the **real** `transports/gmail.js` through the gate with `node:https` stubbed, so nothing leaves the machine. Four mutations (no await; cap ignores in-flight; gap ignores in-flight; FAILED advances the lead) each turn it red. The existing stress test that sends 20 messages at once against a cap of 5 now really interleaves, and still holds.
+- **Tests:** new suite `server/test/transport.test.js` runs the **real** `transports/gmail.js` through the gate with `node:https` stubbed, so nothing leaves the machine. Four mutations (no await; cap ignores in-flight; gap ignores in-flight; FAILED advances the lead) each turn it red. The existing stress test that sends 20 messages at once against a cap of 5 now really interleaves, and still holds.
 
 ### 4.8 One bad request cannot end the server (B3) — commit `4cddc5e`
 
@@ -295,7 +295,7 @@ The full brief was produced from web sources on 19 November 2026. Where a source
 ### 5.3 Deliverability
 
 - Google's sender guidelines require SPF or DKIM, TLS, and a spam rate under 0.30% for all senders; DMARC and one-click unsubscribe for bulk senders (5,000+/day) ([Google](https://support.google.com/mail/answer/81126)). At our volume the risk is complaints and reputation, not the bulk rules.
-- The repository's existing research already concluded: **open tracking off by default**; vendor data suggests tracking pixels correlate with worse placement and fewer replies; a shared tracking domain ties our reputation to strangers' ([reports/Smartlead feature gap analysis.md](../reports/Smartlead%20feature%20gap%20analysis.md)).
+- The repository's existing research already concluded: **open tracking off by default**; vendor data suggests tracking pixels correlate with worse placement and fewer replies; a shared tracking domain ties our reputation to strangers' ([archive/reports/Smartlead feature gap analysis.md](../reports/Smartlead%20feature%20gap%20analysis.md)).
 - Images, multiple links, link shorteners and third-party video domains are widely held to hurt cold email *(industry heuristic, unverified)*.
 - **Conclusion:** plain text, one link, our own domain. That is what `{{asset_link}}` produces.
 
