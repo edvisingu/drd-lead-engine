@@ -55,6 +55,7 @@ const REFUSING = `<html><head><title>Lakeside Athletic Association</title></head
 <p>The addresses on this page are published for member schools. Please do not send unsolicited commercial messages to them.</p>
 </body></html>`;
 
+let site = null, app = null;
 (async () => {
   section("1. reading a page");
   ok("Cloudflare-protected addresses decode", F.decodeCfEmail(cf("a.b@c.example")) === "a.b@c.example");
@@ -141,14 +142,14 @@ const REFUSING = `<html><head><title>Lakeside Athletic Association</title></head
   db.close();
 
   section("6. the command, against a local site, through /v1/import");
-  const site = http.createServer((req, res) => {
+  site = http.createServer((req, res) => {
     const pages = { "/robots.txt": "User-agent: *\nDisallow: /private\n", "/athletics": TABLE, "/lakeside": REFUSING, "/private/staff": TABLE };
     if (!(req.url in pages)) { res.writeHead(404); return res.end(); }
     res.writeHead(200, { "content-type": req.url === "/robots.txt" ? "text/plain" : "text/html" });
     res.end(pages[req.url]);
   });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
-  const app = create({ dbFile, quiet: true });
+  app = create({ dbFile, quiet: true });
   await new Promise((r) => app.listen(0, "127.0.0.1", r));
   const siteUrl = "http://127.0.0.1:" + site.address().port;
   const out = path.join(dir, "out");
@@ -180,6 +181,8 @@ const REFUSING = `<html><head><title>Lakeside Athletic Association</title></head
   db2.close();
 
   console.log("\n" + pass + " passed, " + fail + " failed");
-  fs.rmSync(dir, { recursive: true, force: true });
   finish(fail ? 1 : 0, site, app);
-})().catch((e) => { console.error(e); process.exitCode = 1; });
+  // Best effort: on Windows the server may still hold the database open
+  // until it has closed, and deleting it then throws EBUSY.
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+})().catch((e) => { console.error(e); finish(1, site, app); });
