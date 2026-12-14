@@ -45,11 +45,11 @@ What I did find:
 | FIX-17 | Holds | — | **`requestJson` deadline.** A normal response resolves on `end` before `close`, and the `settled` flag makes `close`, `aborted`, `error` and the deadline no-ops after that. r4 now gives `replies.poll handler runs: 1`, `sends: [{"state":"FAILED"}]`: the runner keeps going. Side effect: a Gmail send accepted after 30 s is recorded FAILED and the lead is Blocked (safe, but see FIX-3). A very large `format=full` fetch that takes over 30 s is retried on every poll; a critical alert is raised. |
 | FIX-18 | Holds | Low | **WRITE THIS marker.** `approve()` checks the *current* brief and headline (`assets.js:196`), `update()` returns the page to draft, and nothing else sets `status='approved'`. The check is case-sensitive (`[Write this:` passes), so it is a nudge for an honest reviewer, not a control. Research now goes back as `reviewer_notes` and is not stored on the page. |
 
-## 4. `client/app.js` honesty labels
+## 4. `client/app/` honesty labels
 
 | ID | Verdict | Severity | Evidence |
 |---|---|---|---|
-| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `client/app.js:1984`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `client/app.js:1476` and the lookalikes result `client/app.js:1876` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`client/app.js:1650`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
+| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `client/app/ (was app.js:1984)`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `client/app/ (was app.js:1476)` and the lookalikes result `client/app/ (was app.js:1876)` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`client/app/ (was app.js:1650)`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
 
 ## 5. Did anything loosen a control?
 

@@ -20,10 +20,10 @@ The app is a single Node 22 process, `server/api/server.js`, with zero dependenc
 - **"Shared engine".** The server `eval`s the browser files `client/data.js` and `client/engine.js` (`shared.js:12-21`). The seeded demo graph and the deterministic classifier therefore live in server memory.
 - **AI module.** `ai.js` calls Claude only if `ANTHROPIC_API_KEY` is set and the SDK is installed. Otherwise it uses the deterministic engine (`ai.js:14-23`).
 
-The browser client is vanilla JS: `client/index.html`, `client/app.js`, `client/workspace.js`, `client/engine.js`, `client/data.js`. It runs in one of two modes:
+The browser client is vanilla JS: `client/index.html`, `client/app/`, `client/workspace.js`, `client/engine.js`, `client/data.js`. It runs in one of two modes:
 
 - **Backend mode.** Used when the server serves `/config.js`, which sets `DRD_AUTH="cookie"` (`server.js:1322-1329`, `client/workspace.js:227`). The workspace is hydrated from about 9 GET calls (`workspace.js:247-298`). Writes go to the server and update the UI optimistically (`app.js:37-43`).
-- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`client/app.js:917`).
+- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`client/app/ (was app.js:917)`).
 
 ### 1.2 The send path (one gate)
 

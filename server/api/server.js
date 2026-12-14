@@ -287,7 +287,8 @@ function create(opts) {
   // build into dist/; only where they are read from did.
   const PUBLIC_FILES = new Map([
     ["index.html", "client/index.html"],
-    ["app.js", "client/app.js"],
+    // Joined from the per-screen parts in client/app/ (server/lib/client-app.js).
+    ["app.js", "client/app/parts.json"],
     ["engine.js", "client/engine.js"],
     ["data.js", "client/data.js"],
     ["workspace.js", "client/workspace.js"],
@@ -315,6 +316,10 @@ function create(opts) {
     if (!file.startsWith(ROOT + path.sep) || !fs.existsSync(file) || !fs.statSync(file).isFile()) {
       res.writeHead(404, Object.assign({ "content-type": "text/plain" }, SEC_HEADERS));
       return res.end("Not found");
+    }
+    if (rel === "app.js") {
+      res.writeHead(200, Object.assign({ "content-type": MIME[".js"] }, SEC_HEADERS));
+      return res.end(require("../lib/client-app.js").joinApp());
     }
     const type = MIME[path.extname(file)];
     if (!type) {

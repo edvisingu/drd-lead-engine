@@ -58,7 +58,7 @@ Legend: D = called directly; H = exercised over HTTP; I = indirect only; no entr
 | `db.js` | all (I) | triggers for suppression scope, unique idempotency index | `migrate`/`ADDED_COLUMNS` on an old schema file. **No `busy_timeout` is set (db.js:6 only WAL)**, and nothing tests SQLITE_BUSY |
 | `server.js` routes with **no test at all** | none | none | `PATCH /v1/autopilot`, `/v1/icps*`, `/v1/segments`, `/v1/auth/logout`, `/v1/alerts*` (ack), `/v1/sends/skip-report`, `/v1/imports*`, `/v1/consent/*`, `/v1/contacts/:id/consent`, `/v1/pipeline`, `PATCH /conversations/:id/pipeline`, `/v1/campaigns/:id/{sequence,preview,enrol,status}`, `/v1/jobs/drain`, `/v1/jobs/:id/revive`, `GET /v1/replies`, `/v1/calendar/*`, `GET /v1/clearance` |
 | `load-campaign.js`, `seed.js` | test (seed only) | seed used as a fixture | `load-campaign` untested. Seed `force` semantics untested |
-| `client/app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
+| `client/app/` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
 
 ## 3. Tests that can pass falsely
 

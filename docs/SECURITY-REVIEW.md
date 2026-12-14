@@ -1,6 +1,6 @@
 # Security review
 
-Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`client/app.js`, `client/index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
+Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`client/app/`, `client/index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
 
 Sources:
 - the security audit `docs/audit/security.md` (SEC-1 to SEC-18);

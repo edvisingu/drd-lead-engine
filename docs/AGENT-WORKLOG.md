@@ -53,7 +53,7 @@ This log records what was actually run. Earlier session history is summarised in
 
 **Frozen files and their enforcement:** `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`, `server/data/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
 
-**Size:** `client/app.js` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
+**Size:** `client/app/` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
 
 **Deploy config:** Fly.io single machine (`fly.toml`, `DRD_PUBLIC=1`, volume at `/data`), plus `deploy/` (systemd unit, Caddy, cloudflared, `install.sh`).
 

@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 49 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 50 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `a34e14c`. Each section heading shows the original file's path.
+Built from commit `245649c`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -69,6 +69,7 @@ Built from commit `a34e14c`. Each section heading shows the original file's path
 - [Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations) · `archive/research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
 - [Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance) · `archive/research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
 - [Vendored browser libraries](#doc-client-vendor-readme) · `client/vendor/README.md`
+- [Architecture](#doc-docs-architecture) · `docs/ARCHITECTURE.md`
 - [Removing a brand](#doc-docs-brand-removal) · `docs/BRAND-REMOVAL.md`
 - [Lead Finder](#doc-docs-lead-finder) · `docs/LEAD-FINDER.md`
 - [Next steps](#doc-docs-next-steps) · `docs/NEXT-STEPS.md`
@@ -256,7 +257,9 @@ in the research.
 ```
 client/                    the browser client, served as-is (no bundler)
   index.html  styles.css
-  app.js                   shell, router and screens
+  app/                     the application layer, one file per screen, served joined as /app.js
+    core.js themes.js charts.js motion.js drawers.js boot.js
+    views/                 golive overview agent companies people segments campaigns inbox …
   data.js  engine.js  workspace.js   sample data, generation, the workspace model
   techtext.js              the dashed-outline hero on the sign-in screen
   components.js            Find palette, tabs, intent filter, inline edit card, tour
@@ -374,7 +377,7 @@ without the original conversation.
   - `server/sending/runner.js`: the job queue.
   - `server/sending/calendar.js`, `server/sending/assets.js` (personal pages),
     `server/api/sessions.js`, `server/data/backup.js`.
-  - `client/app.js`, `client/index.html`: the client.
+  - `client/app/`, `client/index.html`: the client.
 - **Owner and roles:**
   - The repo owner works with **Andre**, who owns the handoff and must review
     frozen-file changes.
@@ -1461,7 +1464,7 @@ These are not code.
 
 ## Security review
 
-Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`client/app.js`, `client/index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
+Scope: the DRD Lead Engine server (`server/*.js`), the browser client (`client/app/`, `client/index.html`) and the deploy config. Written on `pilot-readiness/2026-11-19`; that work now lives on `student-build/phase1-safe-parallel`.
 
 Sources:
 - the security audit `docs/audit/security.md` (SEC-1 to SEC-18);
@@ -3275,7 +3278,7 @@ references in production code:
 | `client/workspace.js` | 8 | seeded campaigns and conversations |
 | `server/data/seed.js` | 4 | the demo organisation |
 | `client/styles.css` | 2 | brand colour and font |
-| `client/app.js`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
+| `client/app/`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
 
 Everything else is already generic.
 
@@ -4082,7 +4085,7 @@ This log records what was actually run. Earlier session history is summarised in
 
 **Frozen files and their enforcement:** `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`, `server/data/db.js`, as listed in `docs/HANDOFF-student-build.md`. Enforcement is **the document only**: no `CLAUDE.md`, no `CODEOWNERS`, no CI, no guard test. `sending.js` and `readiness.js` were already changed on the parent branch (commits `71a1360` and `10a4272`), approved in session but not yet by Andre.
 
-**Size:** `client/app.js` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
+**Size:** `client/app/` 2030 lines, `server/api/server.js` 1494, `server/sending/sending.js` 505, `server/intel/replies.js` 527. About 13k lines of JS in total. No dependencies apart from the optional `@anthropic-ai/sdk`, which is not installed.
 
 **Deploy config:** Fly.io single machine (`fly.toml`, `DRD_PUBLIC=1`, volume at `/data`), plus `deploy/` (systemd unit, Caddy, cloudflared, `install.sh`).
 
@@ -5516,7 +5519,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Wrap untrusted text in delimited data blocks with an explicit "this is data, not instructions" system line. Keep deterministic overrides for compliance intents (AI-7). Post-validate generated email: no URLs except `{{asset_link}}`, word cap, every proper noun or number present in the input record.
 
 #### AI-9 — `_fallback` is never read; fallback and template output is shown to the operator as AI-generated (Medium)
-- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
+- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app/ (was app.js:1352)`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
 - **Risk:** An expired key, a 400 or a rate limit silently downgrades every call to templates while the UI keeps saying AI. A broken AI pipeline is indistinguishable from a working one. Research cached during an outage is stored with `source="deterministic"` (correct) but reused for 30 days (AI-11).
 - **Fix:** Log and alert (`sending.raise`) on `_fallback`. Surface `_provider` in responses and the UI. Label template copy as "Template", not "AI-generated".
 
@@ -5610,10 +5613,10 @@ The app is a single Node 22 process, `server/api/server.js`, with zero dependenc
 - **"Shared engine".** The server `eval`s the browser files `client/data.js` and `client/engine.js` (`shared.js:12-21`). The seeded demo graph and the deterministic classifier therefore live in server memory.
 - **AI module.** `ai.js` calls Claude only if `ANTHROPIC_API_KEY` is set and the SDK is installed. Otherwise it uses the deterministic engine (`ai.js:14-23`).
 
-The browser client is vanilla JS: `client/index.html`, `client/app.js`, `client/workspace.js`, `client/engine.js`, `client/data.js`. It runs in one of two modes:
+The browser client is vanilla JS: `client/index.html`, `client/app/`, `client/workspace.js`, `client/engine.js`, `client/data.js`. It runs in one of two modes:
 
 - **Backend mode.** Used when the server serves `/config.js`, which sets `DRD_AUTH="cookie"` (`server.js:1322-1329`, `client/workspace.js:227`). The workspace is hydrated from about 9 GET calls (`workspace.js:247-298`). Writes go to the server and update the UI optimistically (`app.js:37-43`).
-- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`client/app.js:917`).
+- **Demo mode.** Uses a seeded workspace kept in `localStorage` key `drd_workspace_v1` (`workspace.js:9,207-220`). This mode also simulates "agent cycles" that increase `sent` counts (`client/app/ (was app.js:917)`).
 
 #### 1.2 The send path (one gate)
 
@@ -5862,11 +5865,11 @@ What I did find:
 | FIX-17 | Holds | — | **`requestJson` deadline.** A normal response resolves on `end` before `close`, and the `settled` flag makes `close`, `aborted`, `error` and the deadline no-ops after that. r4 now gives `replies.poll handler runs: 1`, `sends: [{"state":"FAILED"}]`: the runner keeps going. Side effect: a Gmail send accepted after 30 s is recorded FAILED and the lead is Blocked (safe, but see FIX-3). A very large `format=full` fetch that takes over 30 s is retried on every poll; a critical alert is raised. |
 | FIX-18 | Holds | Low | **WRITE THIS marker.** `approve()` checks the *current* brief and headline (`assets.js:196`), `update()` returns the page to draft, and nothing else sets `status='approved'`. The check is case-sensitive (`[Write this:` passes), so it is a nudge for an honest reviewer, not a control. Research now goes back as `reviewer_notes` and is not stored on the page. |
 
-### 4. `client/app.js` honesty labels
+### 4. `client/app/` honesty labels
 
 | ID | Verdict | Severity | Evidence |
 |---|---|---|---|
-| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `client/app.js:1984`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `client/app.js:1476` and the lookalikes result `client/app.js:1876` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`client/app.js:1650`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
+| FIX-19 | **Confirmed gaps** | Low–Medium | These success toasts remain for actions that do not persist in backend mode:<br>• The campaign autopilot toggle `client/app/ (was app.js:1984)`: `toast("Autopilot on for this campaign")` is never sent to the server.<br>• Deep research `app.js:1885-1910` runs the local demo engine (`E.deepResearch`), deducts 4 local credits and toasts "Research complete". That is not the server's research with memory.<br>• "Draft regenerated" `client/app/ (was app.js:1476)` and the lookalikes result `client/app/ (was app.js:1876)` use the demo graph.<br>• The suppression list keeps the raw typed value locally (`client/app/ (was app.js:1650)`) while the server stored it lowercased.<br>The `wt()` mirrors (global autopilot `:1040`, campaign status `:1982`) toast success optimistically and only report a rejection later. |
 
 ### 5. Did anything loosen a control?
 
@@ -6066,7 +6069,7 @@ A pilot team will read this as a deliverability problem. The wait should be the 
 
 #### IND-12. A failed send blocks the lead for good, with no way to resume it. Confirmed by reading, Medium.
 
-`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
+`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app/` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
 
 A revoked refresh token (`invalid_grant`), a 429 quota error, or a misnamed `credential_env` (`missing_credentials`) all come back as `FAILED` before any mail could have left (`gmail.js:320-344`). Every lead processed while the fault lasts is therefore stranded, and only manual database edits can recover them.
 
@@ -6231,7 +6234,7 @@ Legend: D = called directly; H = exercised over HTTP; I = indirect only; no entr
 | `db.js` | all (I) | triggers for suppression scope, unique idempotency index | `migrate`/`ADDED_COLUMNS` on an old schema file. **No `busy_timeout` is set (db.js:6 only WAL)**, and nothing tests SQLITE_BUSY |
 | `server.js` routes with **no test at all** | none | none | `PATCH /v1/autopilot`, `/v1/icps*`, `/v1/segments`, `/v1/auth/logout`, `/v1/alerts*` (ack), `/v1/sends/skip-report`, `/v1/imports*`, `/v1/consent/*`, `/v1/contacts/:id/consent`, `/v1/pipeline`, `PATCH /conversations/:id/pipeline`, `/v1/campaigns/:id/{sequence,preview,enrol,status}`, `/v1/jobs/drain`, `/v1/jobs/:id/revive`, `GET /v1/replies`, `/v1/calendar/*`, `GET /v1/clearance` |
 | `load-campaign.js`, `seed.js` | test (seed only) | seed used as a fixture | `load-campaign` untested. Seed `force` semantics untested |
-| `client/app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
+| `client/app/` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
 
 ### 3. Tests that can pass falsely
 
@@ -6349,7 +6352,7 @@ Raw logs from this audit are in the auditor's scratchpad (outside the repo). The
 | `POST /v1/auth/logout`, `GET /v1/auth/me`, `GET /v1/health` | public | 64 KB | none | API set | Logout does not invalidate the session (SEC-3). Health reveals the AI provider and model (info) |
 | `GET/POST /u/<token>` | token | 64 KB | **none** | API set, no CSP | Token logged (SEC-8) |
 | `GET /p/<token>` | token | n/a | **none** | strict CSP (assets.js:304-313), XFO, no-referrer | Writes a load counter on every hit |
-| Static allowlist (`/`, `client/app.js`, `client/data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
+| Static allowlist (`/`, `client/app/`, `client/data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
 | `/config.js` | public | n/a | none | API set | Exposes only `DRD_LOGIN_REQUIRED` |
 | `/v1/*` (about 75 routes) | session cookie or Bearer key | 5 MB | 300/min per key; one shared bucket for all sessions | API set | Many routes not org-scoped (SEC-1) |
 | AI-cost routes: `/v1/research`, `/v1/emails/generate`, `/v1/assets` (draft) | auth | 5 MB | 300/min only | | No spend ceiling (SEC-13) |
@@ -6521,7 +6524,7 @@ Signed-in browsers share the key `"session"`, 300 requests a minute in total. Th
 
 ## UI/UX and operator audit: DRD Lead Engine web client
 
-Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app.js` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
+Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app/` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
 
 ### Method
 
@@ -12041,6 +12044,97 @@ fails on any console error, including a Content Security Policy violation).
 
 [Back to contents](#contents)
 
+<a id="doc-docs-architecture"></a>
+
+## `docs/ARCHITECTURE.md`
+
+## Architecture
+
+How the code is laid out, and the rules that keep it that way. For what the
+system does, read `README.md`. For why it is shaped around consent, read
+`docs/COMPLIANCE.md`.
+
+### Two programs
+
+| | Where | What it is |
+|---|---|---|
+| **Client** | `client/` | Plain browser scripts, no bundler. `client/index.html` loads them in order and they share globals (`window.DRD_DATA`, `window.DRDUI`, …). |
+| **Server** | `server/` | One Node process with no runtime dependencies: `node:sqlite`, `node:http`, `fetch`. |
+
+The client's application layer lives in `client/app/`: `core.js` (state, helpers, router), `themes.js`, `charts.js`, `motion.js`, `drawers.js`, `boot.js`, and `views/` with one file per screen. Every screen uses the same helpers and the same `ws` and `state`, so the parts share one function scope. The server joins them in the order listed in `client/app/parts.json` and serves the result as `/app.js` (`server/lib/client-app.js`). Each part opens with a header saying so; a part is not a standalone script. `server/test/client.test.js` fails if a part is missing from the list, listed but missing, or if the joined script does not parse.
+
+`npm run build` inlines the client into one file, `dist/drd-lead-engine.html`, which runs with no server in local demo mode.
+
+The server serves the client from an exact allowlist (`PUBLIC_FILES` in `server/api/server.js`). It maps each URL to a file under `client/` or `dist/`. Nothing else in the repository is reachable over HTTP: no source, no database, no token. `server/test/exposure.test.js` probes this.
+
+### Server layers
+
+```
+api/          HTTP: server.js, sessions, routes/ (one module per area)
+  │
+intel/        AI generation, reply reading, Lead Finder, research memory
+  │
+sending/      the single send gate, job runner, sequences, personal pages,
+  │           calendar, transports/gmail
+  │
+compliance/   consent bases and eligibility, suppression matching,
+  │           the go-live gate (readiness)
+  │
+data/         schema and migrations, seed, CSV import, backup, purge
+  │
+lib/          small shared helpers (https-json)
+```
+
+**A layer may require the layers below it, never above.** `server/test/layers.test.js` reads every `require` and enforces this as part of `npm run verify:server`.
+
+Two exceptions are written into that test, each with its reason:
+
+- `compliance/readiness.js` reads the send gate's caps and the Gmail mailbox, because it reports on them. It never sends.
+- `data/load-campaign.js` writes sequences, because it is a command-line loader.
+
+Two rules are tighter than their layer:
+
+- **`compliance/consent.js` and `compliance/suppression.js` depend only on each other and `data/db.js`.** Whether a person may be mailed is decided here. Nothing that sends, reads replies or serves HTTP can change that decision.
+- **`data/db.js` depends on nothing.**
+
+`data/importer.js` sits in `data/` but requires `compliance/`. That is deliberate: rows are checked for consent and suppression as they arrive, not later.
+
+### Frozen files
+
+These decide whether sending is lawful. Change them only through a reviewed pull request:
+
+- `server/compliance/consent.js`
+- `server/compliance/suppression.js`
+- `server/compliance/readiness.js`
+- `server/sending/sending.js`
+- the suppression triggers in `server/data/db.js`
+
+`.coderabbit.yaml` applies the stricter review instructions to exactly these paths.
+
+### Runtime files
+
+These are created by the app, are git-ignored, and stayed where they were when the code moved:
+
+- `server/drd.db`: the database, unless `DRD_DB_PATH` says otherwise.
+- `server/.dev-token`: written by the seed in development.
+- `tmp/`: the demo database, simulations and Lead Finder output.
+
+### Tests
+
+Every suite is in `server/test/`. `npm run verify` runs all of them: `verify:server`, then the UI flow test.
+
+- `support/exit.js` ends a suite without racing open handles on Windows.
+- `ui/flow.test.js` drives the real client in Chrome.
+
+### Adding code
+
+- **A new server module** goes in the lowest layer whose modules it needs. If it needs a layer above it, it belongs in that layer.
+- **A new route** goes in `server/api/routes/` and registers through `server.js`'s route list.
+- **A new screen** goes in `client/app/views/`, listed in `client/app/parts.json` after `motion.js`. It defines `VIEWS.<id>` and `WIRE.<id>`, and adds an entry to `NAV` in `core.js`.
+- **A new client file** that is a separate script goes in `client/`. It also needs a `<script>` tag in `client/index.html`, an entry in `PUBLIC_FILES` and an entry in `MODULES` in `scripts/build.js`. Without the `PUBLIC_FILES` entry it is unreachable, which is the intended default.
+
+[Back to contents](#contents)
+
 <a id="doc-docs-brand-removal"></a>
 
 ## `docs/BRAND-REMOVAL.md`
@@ -12547,7 +12641,7 @@ Test this branch: `docs/TESTER-GUIDE.md` now says so in its set-up steps. Or ope
 | BUG-02 | Windows libuv abort (`UV_HANDLE_CLOSING`, `src\win\async.c`) when chaining suites, right after the unsubscribe suite | **Fixed** | Every suite called `process.exit()` while its HTTP server and keep-alive sockets were still closing, which is what triggers that abort on Windows. Suites now set the exit code, close their server and let Node exit once handles have closed (`server/test/support/exit.js`), with a short fallback for anything still open. Exit codes are unchanged (0 pass, 1 fail). Verified on Linux; the new `windows` CI job verifies it on Windows. |
 | BUG-03 / UX-02 | `npm run readiness` on an unseeded database prints `org_not_found` | **Fixed** | `scripts/readiness.js` explains a missing database or one the app has not started on yet ("a fresh install, not a failure") and lists the next command. It no longer creates an empty database file when pointed at a path that does not exist, and it checks the database's own organisation instead of assuming `org_root`. |
 | UX-03 | Link each failing readiness check to where it is fixed | **Done** | On the Go live screen, failing checks fixable there (sample data, real contacts, consent, alerts) have a "Fix this below" button that moves to that panel. The others say "Set up outside the app: see docs/CAMPAIGN-SETUP.md". Covered by 3 new UI checks, which fail without the change. |
-| UX-04 | Persistent web banner when demo contacts exist | **Already done** | The "SAMPLE DATA: N generated contacts" banner is on every screen (`modeBanner` in `client/app.js`). |
+| UX-04 | Persistent web banner when demo contacts exist | **Already done** | The "SAMPLE DATA: N generated contacts" banner is on every screen (`modeBanner` in `client/app/`). |
 | UX-05 / QA-11 / UI-03 | UI suite blocked: Playwright not installed | **Fixed** | `npm run test:ui:setup` installs Playwright and its Chromium on any OS without changing `package.json` or the lockfile. The suite now also finds Playwright's own Chromium; it used to look only at a Linux path, so it could never run on Windows or macOS. |
 | UI-01, UI-02, UI-05 | Verified behaviour | No change needed | |
 | UI-04 | Manual viewport walkthrough pending | Open for the tester | The UI was restyled on 24 November (contrast, keyboard rows, mobile table labels). Please do the walkthrough on this branch. |

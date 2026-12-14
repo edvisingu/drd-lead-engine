@@ -155,7 +155,7 @@ references in production code:
 | `client/workspace.js` | 8 | seeded campaigns and conversations |
 | `server/data/seed.js` | 4 | the demo organisation |
 | `client/styles.css` | 2 | brand colour and font |
-| `client/app.js`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
+| `client/app/`, `client/engine.js`, `client/index.html`, `server/api/server.js`, `server/sending/calendar.js` | 1 each | product name, a default timezone, a default |
 
 Everything else is already generic.
 

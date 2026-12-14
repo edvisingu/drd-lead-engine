@@ -179,7 +179,7 @@ A pilot team will read this as a deliverability problem. The wait should be the 
 
 ### IND-12. A failed send blocks the lead for good, with no way to resume it. Confirmed by reading, Medium.
 
-`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app.js` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
+`FAILED` leads to `Blocked` (`sequences.js:360-370`). Nothing in `server.js` or `client/app/` un-blocks a lead, and `enrol` rejects the contact as `already_enrolled` (`sequences.js:428-434`).
 
 A revoked refresh token (`invalid_grant`), a 429 quota error, or a misnamed `credential_env` (`missing_credentials`) all come back as `FAILED` before any mail could have left (`gmail.js:320-344`). Every lead processed while the fault lasts is therefore stranded, and only manual database edits can recover them.
 

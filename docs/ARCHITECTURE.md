@@ -11,6 +11,8 @@ system does, read `README.md`. For why it is shaped around consent, read
 | **Client** | `client/` | Plain browser scripts, no bundler. `client/index.html` loads them in order and they share globals (`window.DRD_DATA`, `window.DRDUI`, …). |
 | **Server** | `server/` | One Node process with no runtime dependencies: `node:sqlite`, `node:http`, `fetch`. |
 
+The client's application layer lives in `client/app/`: `core.js` (state, helpers, router), `themes.js`, `charts.js`, `motion.js`, `drawers.js`, `boot.js`, and `views/` with one file per screen. Every screen uses the same helpers and the same `ws` and `state`, so the parts share one function scope. The server joins them in the order listed in `client/app/parts.json` and serves the result as `/app.js` (`server/lib/client-app.js`). Each part opens with a header saying so; a part is not a standalone script. `server/test/client.test.js` fails if a part is missing from the list, listed but missing, or if the joined script does not parse.
+
 `npm run build` inlines the client into one file, `dist/drd-lead-engine.html`, which runs with no server in local demo mode.
 
 The server serves the client from an exact allowlist (`PUBLIC_FILES` in `server/api/server.js`). It maps each URL to a file under `client/` or `dist/`. Nothing else in the repository is reachable over HTTP: no source, no database, no token. `server/test/exposure.test.js` probes this.
@@ -78,4 +80,5 @@ Every suite is in `server/test/`. `npm run verify` runs all of them: `verify:ser
 
 - **A new server module** goes in the lowest layer whose modules it needs. If it needs a layer above it, it belongs in that layer.
 - **A new route** goes in `server/api/routes/` and registers through `server.js`'s route list.
-- **A new client file** goes in `client/`. It also needs a `<script>` tag in `client/index.html`, an entry in `PUBLIC_FILES` and an entry in `MODULES` in `scripts/build.js`. Without the `PUBLIC_FILES` entry it is unreachable, which is the intended default.
+- **A new screen** goes in `client/app/views/`, listed in `client/app/parts.json` after `motion.js`. It defines `VIEWS.<id>` and `WIRE.<id>`, and adds an entry to `NAV` in `core.js`.
+- **A new client file** that is a separate script goes in `client/`. It also needs a `<script>` tag in `client/index.html`, an entry in `PUBLIC_FILES` and an entry in `MODULES` in `scripts/build.js`. Without the `PUBLIC_FILES` entry it is unreachable, which is the intended default.

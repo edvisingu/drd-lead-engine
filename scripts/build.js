@@ -43,7 +43,8 @@ const out = [
   read("styles.css").trim(),
   "</style>",
   markup,
-  ...MODULES.map((m) => "<script>\n" + read(m).trim() + "\n</script>"),
+  // app.js is joined from its per-screen parts, exactly as the server serves it.
+  ...MODULES.map((m) => "<script>\n" + (m === "app.js" ? require("../server/lib/client-app.js").joinApp(dir) : read(m)).trim() + "\n</script>"),
   "",
 ].join("\n");
 
