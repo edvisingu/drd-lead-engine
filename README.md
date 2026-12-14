@@ -14,6 +14,14 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 ---
 
+## Picking this up for the first time?
+
+**Go to [`docs/WORK-QUEUE.md`](docs/WORK-QUEUE.md).** It is the ordered task
+list with how to verify each one. This page explains what the system is; that
+page says what to do next.
+
+---
+
 ## State of play
 
 | | |
@@ -28,10 +36,15 @@ our reading of CASL and is pending qualified Canadian legal review. See
 
 ### What is blocked on you, not on code
 
-1. A dedicated Workspace user for outbound. **Not** the primary mailbox: it
-   holds ~36,000 messages across tax, legal and personal matters, and one spam
-   complaint against it damages the account everything else depends on. A
-   separate user, not an alias, since an alias shares the primary's reputation.
+1. A dedicated address for outbound. **Not** the primary mailbox: it holds
+   ~36,000 messages across tax, legal and personal matters, and one spam
+   complaint against it damages the account everything else depends on.
+   An earlier version of this page said to use a separate user rather than an
+   alias, "since an alias shares the primary's reputation". That was wrong.
+   Sending reputation attaches to the **domain**, so a user and an alias on the
+   same domain share it equally. The separation that matters is sending as a
+   different domain, which is what the per-brand aliases on drdsports.com,
+   crediversity.com and edvisingu.com now do.
 2. SPF, DKIM and DMARC on the sending domain.
 3. OAuth credentials for the Gmail API (`docs/CAMPAIGN-SETUP.md` has the steps).
 4. A real list, with consent provenance. The capture sheet is in Drive; 20 to
