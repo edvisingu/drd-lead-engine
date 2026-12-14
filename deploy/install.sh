@@ -61,7 +61,7 @@ mkdir -p "$APP_DIR" "$DATA_DIR"
 
 TMP=$(mktemp -d)
 HERE="$(cd "$(dirname "$0")/.." && pwd)"
-if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 && [ -f "$HERE/server/server.js" ]; then
+if git -C "$HERE" rev-parse --git-dir >/dev/null 2>&1 && [ -f "$HERE/server/api/server.js" ]; then
   SRC="$HERE"                                   # running from inside a checkout
 else
   [ -n "$BRANCH" ] || die "Set BRANCH (for example BRANCH=main), or run this script from inside a checkout."
@@ -69,7 +69,7 @@ else
     || die "Clone failed. If the repo is private, clone it yourself and run deploy/install.sh from inside the checkout."
   SRC="$TMP/src"
 fi
-[ -f "$SRC/server/server.js" ] || die "$SRC does not look like this repository (no server/server.js)."
+[ -f "$SRC/server/api/server.js" ] || die "$SRC does not look like this repository (no server/api/server.js)."
 REV=$(git -C "$SRC" rev-parse HEAD)
 git -C "$SRC" diff --quiet HEAD 2>/dev/null || warn "The checkout has uncommitted changes; only committed files are installed."
 # Committed files only: never local databases, .env files, tmp/ or test scratch.

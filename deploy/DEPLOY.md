@@ -219,9 +219,9 @@ before any manual SQL:
 
 ```bash
 # systemd host, as the service user
-sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/backup.js
+sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db node /opt/drd-lead-engine/server/data/backup.js
 # Fly.io
-fly ssh console -C "node /app/server/backup.js"
+fly ssh console -C "node /app/server/data/backup.js"
 ```
 
 Copy backups off the machine: a backup on the same volume does not survive
@@ -230,7 +230,7 @@ losing the volume.
 **Restore** (service stopped):
 
 ```bash
-node server/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
+node server/data/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
 cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
 rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
 ```

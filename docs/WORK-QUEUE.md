@@ -74,10 +74,10 @@ that it honours them across every brand at once.
 
 **Where:** two queries, both exact-match.
 
-- `server/consent.js:159`
-- `server/importer.js:193`
+- `server/compliance/consent.js:159`
+- `server/data/importer.js:193`
 
-`server/consent.js` also compares with `=` and never lowercases, so uppercase
+`server/compliance/consent.js` also compares with `=` and never lowercases, so uppercase
 bypasses there even though the importer catches it.
 
 **Both files are frozen.** Do not change them on your own. Write the fix, open
@@ -153,7 +153,7 @@ athletics federations, not a purchased database. That decision is made.
 4. `anti_solicitation_checked` — the page carried no notice refusing
    unsolicited mail
 
-Without all four, `server/consent.js` rejects the row. **Build to that
+Without all four, `server/compliance/consent.js` rejects the row. **Build to that
 interface. Do not try to route around it.** If it seems to be in the way, that
 is the point of it.
 
@@ -182,8 +182,8 @@ the 21st message. More importantly none of them records who published an
 address or where, so no row from them can carry a consent basis. The full
 reasoning is in `docs/NEXT-STEPS.md`.
 
-**Do not change the frozen files on your own.** `server/consent.js`,
-`server/sending.js`, and the suppression triggers in `server/db.js`. Task 2
+**Do not change the frozen files on your own.** `server/compliance/consent.js`,
+`server/sending/sending.js`, and the suppression triggers in `server/data/db.js`. Task 2
 touches two of them, which is exactly why it goes through review.
 
 **Do not arm sending.** Not even to see what happens. The gate refuses while

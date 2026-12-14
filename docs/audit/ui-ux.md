@@ -1,13 +1,13 @@
 # UI/UX and operator audit: DRD Lead Engine web client
 
-Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `app.js` (2030 lines), `workspace.js` (322), `index.html` (60) and `styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
+Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app.js` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
 
 ## Method
 
 - **Read-only.** No code was edited. The only files written are this report and the screenshots in `tmp/ui-shots/`.
 - **Sandbox servers.** All servers ran through `scripts/sandbox.sh` with `DRD_ADMIN_PASSWORD=` and `DRD_PUBLIC=` (loopback owner mode), bound to 127.0.0.1. Nothing reached an external host and no email was sent.
   - **Empty live DB** on :18106, `tmp/ui-live.db`. This is the documented fresh production start, with no seed.
-  - **Purged DB** on :18106, `tmp/ui-purged.db`. Seeded with `DRD_DEMO=1 DRD_SEED_TOKEN=drd_live_uiaudit`, then cleaned with `server/purge-demo.js`. It holds 0 companies, 0 contacts, 5 campaigns and 5 ICPs. This is what an operator has after following the Go live instruction to purge.
+  - **Purged DB** on :18106, `tmp/ui-purged.db`. Seeded with `DRD_DEMO=1 DRD_SEED_TOKEN=drd_live_uiaudit`, then cleaned with `server/data/purge-demo.js`. It holds 0 companies, 0 contacts, 5 campaigns and 5 ICPs. This is what an operator has after following the Go live instruction to purge.
   - **Demo-seeded DB** on :18107, `tmp/ui-demo.db`, seeded with `DRD_SEED_TOKEN=drd_live_uiaudit`.
 - **Drivers.**
   - Playwright Chromium (`/opt/pw-browsers/chromium-1243`) at deviceScaleFactor 1 and 1366x900, plus a 390x844 mobile pass.
@@ -37,7 +37,7 @@ Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at
 2. **UI-2 (Critical): "Live backend" is shown while most of the screen is seeded fiction.**
    - In backend mode the pill is green "Live backend" (app.js:1952) with the tooltip "Reading and writing the API and database."
    - Data that is fiction in every mode:
-     - Companies, People, Segments, company and person drawers, Deep research, Draft email and lookalikes all come from the in-browser `data.js` graph through `engine.js`. They make no API call.
+     - Companies, People, Segments, company and person drawers, Deep research, Draft email and lookalikes all come from the in-browser `client/data.js` graph through `client/engine.js`. They make no API call.
      - The agent feed is `seedLocal.activity` (workspace.js:288).
      - The API keys are `seedLocal.apiKeys` (workspace.js:294).
      - The Data screen tiles "Reachable contacts 694" and "Verified share 84%" (app.js:1572-1573).
@@ -97,11 +97,11 @@ Evidence is from the demo DB (:18107) unless noted.
 | 12 | Overview | Brand roll-up table and row click | B | All per-brand counts 0 in backend mode (UI-4) | - |
 | 13 | Overview | Stat tiles | P | Read from DB campaign counters, but "Companies found" uses the seeded graph. After purge: 264 contacted, 35 replies, $8.19, with 0 contacts in DB (`live-purged-overview.png`) | - |
 | 14 | Overview / Agent | "What the agent is doing" and "Agent state" feeds | M | `seedLocal.activity` (workspace.js:288): "Shifted 120 sends…", "Sent 84 personalized openers…" | Yes |
-| 15 | Overview / Analytics | "What it is learning" / "AI recommendations" | P | Computed from campaign counters. Also quotes "84% of contacts … verified" from `data.js` | - |
+| 15 | Overview / Analytics | "What it is learning" / "AI recommendations" | P | Computed from campaign counters. Also quotes "84% of contacts … verified" from `client/data.js` | - |
 | 16 | Overview | Hot leads / Upcoming meetings cards | FF | From DB conversations and meetings | - |
 | 17 | Agent | Re-analyze website | M | No call. Adds a feed line (app.js:1013-1016) | Yes: "Website re-analyzed" |
 | 18 | Agent | Autopilot toggle | FF | `PATCH /v1/autopilot -> 200` both ways; value persisted. Defect: header pill not repainted (row 5) | - |
-| 19 | Agent | "AI understanding of your business" card with "Editable" pill | M | Brand profile from `data.js`. Nothing on the card can be edited (app.js:968) | Implied |
+| 19 | Agent | "AI understanding of your business" card with "Editable" pill | M | Brand profile from `client/data.js`. Nothing on the card can be edited (app.js:968) | Implied |
 | 20 | Agent | Add ICP | B | No call. Gone after reload. Approving it then gives `PATCH /v1/icps/icp_mwoge6pn -> 404` and "Server rejected: icp_not_found" | Yes: "ICP added to DRDverse" |
 | 21 | Agent | ICP Approve / Reject (seeded) | P | Sends `PATCH /v1/icps/:id`, but the list comes from `brand().icps` (data.js config), not `GET /v1/icps`. The displayed state does not reflect the DB after reload. DRDverse has 0 ICPs | - |
 | 22 | Agent | Find companies (per ICP) | M | Client search over the seed graph | - |
@@ -139,7 +139,7 @@ Evidence is from the demo DB (:18107) unless noted.
 | 54 | Go live | Get template | FF | `GET /v1/import/template -> 200`; fills the textarea | - |
 | 55 | Go live | Import CSV | FF | `POST /v1/import -> 201`; report: 1 accepted, 1 rejected (line 3, invalid_email_syntax); audit row persisted (`ctl-import.png`) | - |
 | 56 | Go live | "Skip deliverability check" | FF | `skip_mx:true` sent; report says "Verification was skipped" | - |
-| 57 | Go live | "Purge N sample contacts" | NI | Toast tells the operator to run `node server/purge-demo.js` on the server | - |
+| 57 | Go live | "Purge N sample contacts" | NI | Toast tells the operator to run `node server/data/purge-demo.js` on the server | - |
 | 58 | Go live | Acknowledge alert | NV | No open alerts. Wired to `POST /v1/alerts/:id/ack` | - |
 | 59 | Go live | Fix sender identification, mailbox, clearance | NI | Blocking checks name actions ("Set legal_name, mailing_address…on the organisation") that have no UI, although `PATCH /v1/org`, `POST /v1/mailboxes` and `POST /v1/clearance` exist | - |
 | 60 | Job queue | Refresh | FF | `GET /v1/jobs -> 200` | - |
@@ -248,7 +248,7 @@ The DB audit log lists import, suppression.removed/added, meeting.booked, conver
 
 | Stage | What exists | Real or demo | Blocking gap |
 |---|---|---|---|
-| Discover | Companies, People, Segments search; ICP "Find companies" | **Demo**: browser search over generated `data.js` | No real data source. The empty or purged DB still returns 268 fake companies |
+| Discover | Companies, People, Segments search; ICP "Find companies" | **Demo**: browser search over generated `client/data.js` | No real data source. The empty or purged DB still returns 268 fake companies |
 | Enrich | Drawer firmographics, email status, "Verified" pills; Go live CSV import | Import **real** (consent provenance, per-row rejection report). Enrichment **demo** | No enrichment provider; MX check only, and the verifier is "skipped: no verifier is registered" |
 | Research | Deep research drawer | **Demo** template with fabricated sources. Server `/v1/research` plus research memory exist but are unused | Wire the drawer to `/v1/research` and label the source honestly |
 | Opportunity | Buying-signal pills, "Why now", ICP fit | **Demo** (seed signals) | No real signal source |
@@ -264,7 +264,7 @@ The DB audit log lists import, suppression.removed/added, meeting.booked, conver
 
 ### Measured contrast
 
-Values are WCAG 2.1 ratios computed from the `styles.css` tokens (`tmp/ui-audit/contrast.js`).
+Values are WCAG 2.1 ratios computed from the `client/styles.css` tokens (`tmp/ui-audit/contrast.js`).
 
 | Foreground | `--ink` #0A1628 (page) | `--ink-1` #0C1A2F (cards, table, drawer, sidebar) | `--ink-2` #101F38 | `--ink-3` #152741 | `--ink-4` #1C314E (toast) |
 |---|---|---|---|---|---|

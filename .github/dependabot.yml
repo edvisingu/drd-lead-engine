@@ -10,7 +10,7 @@
 #   docker          the base image in the Dockerfile
 #
 # What it cannot watch: the libraries vendored by hand in vendor/ (ECharts,
-# Anime.js). vendor/README.md has the manual update procedure for those.
+# Anime.js). client/vendor/README.md has the manual update procedure for those.
 #
 # Every update still goes through CI and human review. Nothing merges itself.
 version: 2

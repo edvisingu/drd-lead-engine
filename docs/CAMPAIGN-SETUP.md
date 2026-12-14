@@ -201,13 +201,13 @@ from the send log.
 
 From the competitive research, ranked by what actually unblocks the next thing:
 
-1. ~~**A durable job runner.**~~ Built: `server/runner.js`, a SQLite-backed
+1. ~~**A durable job runner.**~~ Built: `server/sending/runner.js`, a SQLite-backed
    queue in-process with leases, idempotency keys and recurring jobs. It
    carries sequence steps and reply polling, and its health is on the Job
    queue screen.
-2. ~~**Reply ingestion.**~~ Built: `server/replies.js`, scheduled per Gmail
+2. ~~**Reply ingestion.**~~ Built: `server/intel/replies.js`, scheduled per Gmail
    mailbox since 19 November (see `docs/STUDENT-BUILD-REPORT.md` §4.9, §4.11).
-3. ~~**Calendar booking.**~~ Built: `server/calendar.js`. Open concern: a booking
+3. ~~**Calendar booking.**~~ Built: `server/sending/calendar.js`. Open concern: a booking
    sends a Google invite (`sendUpdates=all`) without the suppression and
    consent checks the send gate applies (`docs/STUDENT-BUILD-REPORT.md` §3.3).
    The original note: Google Calendar is connected. The hard part is not the
@@ -224,7 +224,7 @@ From the competitive research, ranked by what actually unblocks the next thing:
    have.
 
 Explicitly **not** worth building, with reasons in
-`reports/Smartlead feature gap analysis.md`: a warmup pool, our own contact
+`archive/reports/Smartlead feature gap analysis.md`: a warmup pool, our own contact
 database, a seed-list placement panel, a verification engine, whitelabel and
 client portals, native LinkedIn or SMS steps, a deals pipeline, and
 person-level website visitor identification — the last of which carries

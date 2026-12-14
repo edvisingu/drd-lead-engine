@@ -71,7 +71,7 @@ server.
 
 ## 4. The two changes
 
-### 4a. `server/server.js` — flush before closing (1 line)
+### 4a. `server/api/server.js` — flush before closing (1 line)
 
 ```diff
        const tooLarge = () => {
@@ -98,7 +98,7 @@ not by a field bug. That is why it needs a decision rather than a merge.
 
 `server.js` is **not** in the frozen set.
 
-### 4b. `server/e2e.js` — read the response while still writing
+### 4b. `server/test/e2e.js` — read the response while still writing
 
 The 6 MB probe used `fetch` and let the rejection escape:
 
@@ -204,7 +204,7 @@ collapsed to 5 crashes out of 5 on repeat.
 
 ## 7. Running the UI suite on Windows
 
-`server/ui/flow.test.js` looks for Chromium at `CHROMIUM_PATH`, falling back to
+`server/test/ui/flow.test.js` looks for Chromium at `CHROMIUM_PATH`, falling back to
 `/opt/pw-browsers/chromium` — a Linux path, so Windows always skipped its 25
 checks and `verify` reported NOT EXECUTED.
 
@@ -293,7 +293,7 @@ and `7054c6c`, approved in-session but **awaiting Andre's review specifically**.
 `consent.js` is unchanged. Nothing should be armed before that review lands.
 
 **Q5. Audit for the same destroy-after-write pattern elsewhere.** `tooLarge()`
-was found only because a test crashed. `server/server.js:521`
+was found only because a test crashed. `server/api/server.js:521`
 (`if (res.headersSent) { res.destroy(); return; }`) is the obvious candidate and
 was **not** examined. No test is watching it.
 
@@ -305,10 +305,10 @@ was **not** examined. No test is watching it.
 ## 11. Files touched
 
 ```
- M server/server.js              1 line  (§4a)  NOT frozen
- M server/e2e.js                 helper  (§4b)  NOT frozen
+ M server/api/server.js              1 line  (§4a)  NOT frozen
+ M server/test/e2e.js                 helper  (§4b)  NOT frozen
 ?? docs/HANDOFF-windows-parity.md        this file
 ```
 
-Frozen files — `server/consent.js`, `server/sending.js`, `server/readiness.js`,
-`server/db.js` — were **not touched**. Nothing is committed.
+Frozen files — `server/compliance/consent.js`, `server/sending/sending.js`, `server/compliance/readiness.js`,
+`server/data/db.js` — were **not touched**. Nothing is committed.

@@ -11,7 +11,7 @@ through the normal CSV import.** Everything else here is smaller.
 
 ## 1. HIGH — a person who unsubscribes can be re-imported and mailed
 
-> **Fixed** by issue #10: `server/suppression.js` matches on a canonical form
+> **Fixed** by issue #10: `server/compliance/suppression.js` matches on a canonical form
 > (case, `+tags`, dots on every domain, subdomains) in every suppression check.
 > The probe below is now `npm run test:suppression`.
 
@@ -42,12 +42,12 @@ not apply. **Once armed with a real list, those addresses get mail.**
 
 Two queries, both exact-match, neither canonicalising the local part.
 
-`server/consent.js:159`
+`server/compliance/consent.js:159`
 ```sql
 WHERE s.value = ct.email OR (s.type = 'Domain' AND ct.email LIKE '%@' || s.value)
 ```
 
-`server/importer.js:193` uses the same shape. `'%@' || s.value` anchors the
+`server/data/importer.js:193` uses the same shape. `'%@' || s.value` anchors the
 domain rule to the character immediately after `@`, so it cannot descend into
 subdomains. Nothing strips `+tags` or dots.
 

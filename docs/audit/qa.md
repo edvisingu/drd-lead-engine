@@ -5,10 +5,10 @@ Every suite was run through `scripts/sandbox.sh` (env cleared, dummy `.env.test`
 
 ## 0. Headline findings
 
-1. **The stated baseline is wrong.** The 12 non-UI suites pass with **736 checks**, not 625. I got the same total on two separate runs against HEAD and in `tmp/baseline-verify.log` (144+97+37+43+61+88+74+26+17+55+42+52). My one full `npm run verify` gave 734, because another agent had edited `server/test.js` in the working tree in the meantime (144 → 142, see 0.4).
-2. **`test:ui` fails every time in the sandbox.** It times out after 30 s at `server/ui/flow.test.js:68` (`waiting for locator('[data-act="imp-template"]')`). The cause: `.env.test` sets `DRD_ADMIN_PASSWORD`, so the app shows the login screen, and the test never signs in. With that variable removed, the suite passes **14/14** on both runs (about 11 s). So `npm run verify` exits 1 in the sandbox.
+1. **The stated baseline is wrong.** The 12 non-UI suites pass with **736 checks**, not 625. I got the same total on two separate runs against HEAD and in `tmp/baseline-verify.log` (144+97+37+43+61+88+74+26+17+55+42+52). My one full `npm run verify` gave 734, because another agent had edited `server/test/api.test.js` in the working tree in the meantime (144 → 142, see 0.4).
+2. **`test:ui` fails every time in the sandbox.** It times out after 30 s at `server/test/ui/flow.test.js:68` (`waiting for locator('[data-act="imp-template"]')`). The cause: `.env.test` sets `DRD_ADMIN_PASSWORD`, so the app shows the login screen, and the test never signs in. With that variable removed, the suite passes **14/14** on both runs (about 11 s). So `npm run verify` exits 1 in the sandbox.
 3. **The UI suite skips silently.** If playwright-core or Chromium is missing, it prints `SKIP` and exits 0 (confirmed with `CHROMIUM_PATH=/nonexistent` → `SKIP: no chromium at /nonexistent`, rc=0). In that case `verify` reports green without running any browser check.
-4. **The working tree changed during the audit.** Other agents edited `server/test.js` and `server/server.js`. In HEAD's `test.js`, lines 178–194 assert that the legacy `POST /v1/campaigns/:id/send` *delivers* (200, sent>0). The working-tree version asserts a 410. Whichever version is committed, the suite currently encodes the behaviour of the route it tests rather than an independent safety property. HEAD's version actually *locks in* the bypass route.
+4. **The working tree changed during the audit.** Other agents edited `server/test/api.test.js` and `server/api/server.js`. In HEAD's `test.js`, lines 178–194 assert that the legacy `POST /v1/campaigns/:id/send` *delivers* (200, sent>0). The working-tree version asserts a 410. Whichever version is committed, the suite currently encodes the behaviour of the route it tests rather than an independent safety property. HEAD's version actually *locks in* the bypass route.
 5. **Stray files appeared in the repo root:** untracked `undefined`, `undefined-shm`, `undefined-wal` (a SQLite DB opened with the literal path "undefined"). Their mtime (2026-11-19 20:12:42) falls in the same window as the test:ui run1 and other agents' activity. Later sandbox runs did not touch them, so I could not tie them to a suite. They are not gitignored.
 
 ## 1. Suite table
@@ -17,7 +17,7 @@ The check counts are the suites' own summary lines. Durations are wall-clock tim
 
 | Suite | Checks | Run 1 | Run 2 | Full verify | Duration | Skip / conditional paths | Env dependencies |
 |---|---|---|---|---|---|---|---|
-| `test` (server/test.js) | 144 (HEAD) | 144 passed, 0 failed | 144 passed, 0 failed | 142 passed (WT edited) | 0.70 / 0.78 s | `if (fresh2)` L217, `if (fresh3)` L278: 5 checks silently skip if no matching thread | Overwrites `DRD_ADMIN_PASSWORD`, `DRD_SESSION_SECRET` (L3-4); inherits `DRD_PUBLIC*`, `ANTHROPIC_API_KEY` (AI provider changes generated output) |
+| `test` (server/test/api.test.js) | 144 (HEAD) | 144 passed, 0 failed | 144 passed, 0 failed | 142 passed (WT edited) | 0.70 / 0.78 s | `if (fresh2)` L217, `if (fresh3)` L278: 5 checks silently skip if no matching thread | Overwrites `DRD_ADMIN_PASSWORD`, `DRD_SESSION_SECRET` (L3-4); inherits `DRD_PUBLIC*`, `ANTHROPIC_API_KEY` (AI provider changes generated output) |
 | `stress` | 97 | 97 passed | 97 passed | 97 passed | 0.92 / 0.95 s | none | Sets `DRD_PUBLIC_URL` *after* modules load (L96); 30 s wall-clock assertion L453 |
 | `e2e` | 37 | ALL 37 PASSED | ALL 37 PASSED | ALL 37 PASSED | 0.30 / 0.34 s | none | Sets DB/URL/password; L131-133 depends on `GMAIL_REFRESH_TOKEN` and `GOOGLE_CLIENT_ID` being unset (if set, it attempts a real OAuth call) |
 | `test:gmail` | 43 | 43 passed | 43 passed | 43 passed | 0.15 / 0.11 s | none | Deletes/restores `GOOGLE_CLIENT_*`; restore is skipped on throw |
@@ -58,30 +58,30 @@ Legend: D = called directly; H = exercised over HTTP; I = indirect only; no entr
 | `db.js` | all (I) | triggers for suppression scope, unique idempotency index | `migrate`/`ADDED_COLUMNS` on an old schema file. **No `busy_timeout` is set (db.js:6 only WAL)**, and nothing tests SQLITE_BUSY |
 | `server.js` routes with **no test at all** | none | none | `PATCH /v1/autopilot`, `/v1/icps*`, `/v1/segments`, `/v1/auth/logout`, `/v1/alerts*` (ack), `/v1/sends/skip-report`, `/v1/imports*`, `/v1/consent/*`, `/v1/contacts/:id/consent`, `/v1/pipeline`, `PATCH /conversations/:id/pipeline`, `/v1/campaigns/:id/{sequence,preview,enrol,status}`, `/v1/jobs/drain`, `/v1/jobs/:id/revive`, `GET /v1/replies`, `/v1/calendar/*`, `GET /v1/clearance` |
 | `load-campaign.js`, `seed.js` | test (seed only) | seed used as a fixture | `load-campaign` untested. Seed `force` semantics untested |
-| `app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
+| `client/app.js` (client) | ui (one path) | import, readiness, arm refusal | Everything else: inbox, campaigns, sequences, assets, calendar, alerts, export, login screen (the very screen that breaks the suite in the sandbox) |
 
 ## 3. Tests that can pass falsely
 
 | # | File:line | Problem |
 |---|---|---|
-| F1 | `server/exposure.test.js:101` | `ok("nosniff is set on static replies", true)`: a tautology (the real check is L102-104). The `r` on L100 is unused |
-| F2 | `server/replies.test.js:214` | `ok("a non-hot intent does not raise a hot alert", true)`: a tautology. Also, if the classifier stops marking pricing questions hot, the hot-alert assertion at L211 silently disappears |
-| F3 | `server/test.js:217`, `:278` | `if (fresh2) {...}` / `if (fresh3) {...}`: 5+ assertions (unsubscribe classification, auto-suppress, suppression row, reply-to-suppressed 409, newly subscribed hook) vanish without a FAIL if the seed changes. The working-tree edit makes threads easier to miss |
-| F4 | `server/ui/flow.test.js:23`, `:26` | `SKIP` → `process.exit(0)`. `verify` cannot tell "skipped" from "passed" |
-| F5 | `server/ui/flow.test.js:134-135` | "the system did NOT become armed" is true when no `.pill` elements exist at all (for example a blank or crashed view) |
-| F6 | `server/ui/flow.test.js:133` | `/Refused\|readiness/i` matches any toast that mentions readiness, including unrelated ones |
-| F7 | `server/exposure.test.js:124-127` | It regex-greps `server.js` source for `!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)`. An equivalent refactor fails it, and a semantically broken guard with the same text passes it. L128-129 `new Function` evaluates a source slice, so it tests text and not the running server |
-| F8 | `server/stress.js:175`, `:511`; `e2e.js:73-74` | Arm refusal only asserts `ok===false` / `checks.length>0`. Several checks fail at once, so any single blocking check could be deleted without a test failing |
-| F9 | `server/stress.js:273-297` | The section is titled "Warn before pause", but no warn alert is asserted, only the pause at 10% |
-| F10 | `server/stress.js:529-530` | The "concurrency" test is microtask interleaving on one synchronous DB handle with the synchronous dryrun transport, so it cannot race. Only `transport.test.js:255-292` (async transport) really tests in-flight accounting |
-| F11 | `server/runner.test.js:177-178` | "Two workers cannot claim the same job" runs two sequential `claim()` calls on one connection. It cannot exercise a real race between processes |
-| F12 | `server/stress.js:453` | `ms < 30000` is a wall-clock assertion. It is generous now (about 0.3 s), but it is machine-dependent |
-| F13 | `server/sequences.test.js:391`, `:393`; `runner.test.js:261` | `=== 0 \|\| === null`, `Array.isArray(...)`, `Array.isArray(st.dead)`: these assertions hold for almost any output |
-| F14 | `server/e2e.js:118` | It accepts 401 **or** 403 for unauthenticated access, which hides a change in auth semantics |
-| F15 | `server/test.js:362` | `typeof org_legal_name === "string"` passes for an empty string |
-| F16 | `server/test.js` (HEAD) `:178-194` | It asserts the ungated legacy send *works*, which locks in a consent and suppression bypass as "passing" |
-| F17 | `server/e2e.js:30`, `unsubscribe.test.js:42`, `exposure.test.js:57`, `ui/flow.test.js:42`, `replies.test.js:546` | An async `listen` callback / IIFE with no `.catch`. A thrown TypeError becomes an unhandled rejection: Node 22 exits non-zero (good), but with no summary line, and the temp dirs and the `.dev-token` decoy are left behind. The UI case also leaves a Chromium process to the OS |
-| F18 | `server/transport.test.js:43` | A global `unhandledRejection` recorder. It is mitigated by the L396 and L405 checks, but a rejection that arrives after L396 is swallowed |
+| F1 | `server/test/exposure.test.js:101` | `ok("nosniff is set on static replies", true)`: a tautology (the real check is L102-104). The `r` on L100 is unused |
+| F2 | `server/test/replies.test.js:214` | `ok("a non-hot intent does not raise a hot alert", true)`: a tautology. Also, if the classifier stops marking pricing questions hot, the hot-alert assertion at L211 silently disappears |
+| F3 | `server/test/api.test.js:217`, `:278` | `if (fresh2) {...}` / `if (fresh3) {...}`: 5+ assertions (unsubscribe classification, auto-suppress, suppression row, reply-to-suppressed 409, newly subscribed hook) vanish without a FAIL if the seed changes. The working-tree edit makes threads easier to miss |
+| F4 | `server/test/ui/flow.test.js:23`, `:26` | `SKIP` → `process.exit(0)`. `verify` cannot tell "skipped" from "passed" |
+| F5 | `server/test/ui/flow.test.js:134-135` | "the system did NOT become armed" is true when no `.pill` elements exist at all (for example a blank or crashed view) |
+| F6 | `server/test/ui/flow.test.js:133` | `/Refused\|readiness/i` matches any toast that mentions readiness, including unrelated ones |
+| F7 | `server/test/exposure.test.js:124-127` | It regex-greps `server.js` source for `!ADMIN_PASSWORD && !PUBLIC && isLoopback(req)`. An equivalent refactor fails it, and a semantically broken guard with the same text passes it. L128-129 `new Function` evaluates a source slice, so it tests text and not the running server |
+| F8 | `server/test/stress.js:175`, `:511`; `e2e.js:73-74` | Arm refusal only asserts `ok===false` / `checks.length>0`. Several checks fail at once, so any single blocking check could be deleted without a test failing |
+| F9 | `server/test/stress.js:273-297` | The section is titled "Warn before pause", but no warn alert is asserted, only the pause at 10% |
+| F10 | `server/test/stress.js:529-530` | The "concurrency" test is microtask interleaving on one synchronous DB handle with the synchronous dryrun transport, so it cannot race. Only `transport.test.js:255-292` (async transport) really tests in-flight accounting |
+| F11 | `server/test/runner.test.js:177-178` | "Two workers cannot claim the same job" runs two sequential `claim()` calls on one connection. It cannot exercise a real race between processes |
+| F12 | `server/test/stress.js:453` | `ms < 30000` is a wall-clock assertion. It is generous now (about 0.3 s), but it is machine-dependent |
+| F13 | `server/test/sequences.test.js:391`, `:393`; `runner.test.js:261` | `=== 0 \|\| === null`, `Array.isArray(...)`, `Array.isArray(st.dead)`: these assertions hold for almost any output |
+| F14 | `server/test/e2e.js:118` | It accepts 401 **or** 403 for unauthenticated access, which hides a change in auth semantics |
+| F15 | `server/test/api.test.js:362` | `typeof org_legal_name === "string"` passes for an empty string |
+| F16 | `server/test/api.test.js` (HEAD) `:178-194` | It asserts the ungated legacy send *works*, which locks in a consent and suppression bypass as "passing" |
+| F17 | `server/test/e2e.js:30`, `unsubscribe.test.js:42`, `exposure.test.js:57`, `ui/flow.test.js:42`, `replies.test.js:546` | An async `listen` callback / IIFE with no `.catch`. A thrown TypeError becomes an unhandled rejection: Node 22 exits non-zero (good), but with no summary line, and the temp dirs and the `.dev-token` decoy are left behind. The UI case also leaves a Chromium process to the OS |
+| F18 | `server/test/transport.test.js:43` | A global `unhandledRejection` recorder. It is mitigated by the L396 and L405 checks, but a rejection that arrives after L396 is swallowed |
 
 Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2026, 9, 13)` in replies, `2019-01-01` in stress) are used as explicit `now`/`from` inputs, so they stay deterministic. The exception is `calendar.test.js:135`, `freeBusy(Date.now())`, which is harmless. `today = new Date().toISOString()` (UTC) in stress, e2e and ui could disagree with server-side local-date logic around midnight in non-UTC zones.
 
@@ -141,4 +141,4 @@ Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2
 | QA-18 | Low | DST tests for calendar slots and sequence windows (the March/November transitions in America/Toronto) | No slot or send lands outside local hours on transition days |
 
 ---
-Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).
+Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/test/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).

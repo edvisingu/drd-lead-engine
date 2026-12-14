@@ -157,7 +157,7 @@ These follow the ADR format from the `engineering:architecture` skill. Each reco
 - `db.js` is frozen.
 
 **Decision.**
-- `server/sessions.js` owns `session_revocations`, created with
+- `server/api/sessions.js` owns `session_revocations`, created with
   `CREATE TABLE IF NOT EXISTS`, the same pattern as `personal_assets`.
 - It holds random ids and expiry times only.
 
@@ -215,10 +215,10 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 - (C) Vendor the framework-agnostic ones into `vendor/`, served by exact path. **Chosen** for Apache ECharts 5.6.0 (the "common" build) and Anime.js 3.2.2.
 
 **Consequences.**
-- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `drd-lead-engine.html`.
+- ECharts is fetched only when a screen with a chart opens; Anime.js (17 KB) loads everywhere. Both are inlined into `dist/drd-lead-engine.html`.
 - Charts are disposed before every re-render. A UI check counts live chart instances, which fails if disposal is removed.
 - Animation honours `prefers-reduced-motion` and never runs on Go live.
-- Provenance, checksums, licences and the update procedure are in `vendor/README.md`.
+- Provenance, checksums, licences and the update procedure are in `client/vendor/README.md`.
 - Still no npm runtime dependencies.
 
 **Follow-up, the design-libraries brief (5 December).** The owner's brief listed four items in priority order:
@@ -229,9 +229,9 @@ Re-enrol stays refused, so enrolment keeps meaning "first contact".
 
 The brief's `npm install` lines were met by vendoring the same packages from the npm registry, integrity checked. A browser cannot load `node_modules` without a bundler, which this app deliberately lacks. GetLayers, UberDesigner, MotionSites, Puncta and vgpu were not used, as the brief says.
 
-**Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
+**Follow-up, 8 December: TechText.** The owner supplied a React Bits `TechText` usage snippet. The React source could not be fetched here (reactbits.dev is unreachable, and the npm package named `react-bits` is an unrelated 2022 library), and this client has no React. So `client/techtext.js` is an original vanilla component that takes the same option names. It is used once, as the decorative, `aria-hidden` hero on the sign-in screen. It is static under reduced motion, and destroyed on sign-in so no animation loop runs behind the app.
 
-**Follow-up, 8 December: React component designs.** The owner supplied six React components and a recharts analytics page. Each was rebuilt in vanilla JS in `components.js` and placed where it does a real job:
+**Follow-up, 8 December: React component designs.** The owner supplied six React components and a recharts analytics page. Each was rebuilt in vanilla JS in `client/components.js` and placed where it does a real job:
 
 | Supplied | Became |
 |---|---|
@@ -246,7 +246,7 @@ The brief's `npm install` lines were met by vendoring the same packages from the
 No backend change.
 
 **Follow-up, 9 December: "add as many components as possible" from React Bits, Watermelon UI, KokonutUI, ECharts, Anime.js and vgpu.**
-- All three sites are reachable now. All three are React + Tailwind (React Bits and KokonutUI also use Motion and shadcn), so, as above, each design was rebuilt in vanilla JS in `components.js` on the app's own tokens. No library code was copied.
+- All three sites are reachable now. All three are React + Tailwind (React Bits and KokonutUI also use Motion and shadcn), so, as above, each design was rebuilt in vanilla JS in `client/components.js` on the app's own tokens. No library code was copied.
 - KokonutUI states it is MIT. React Bits' README states MIT + Commons Clause.
 - The bar for inclusion was the same as before: a component goes in only where it does a job on a screen that exists.
 

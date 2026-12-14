@@ -131,7 +131,7 @@ stored XSS. None of those were visible below the HTTP layer.
 
 - **CodeRabbit** reviews every pull request into `main` or a `student-build/*`
   branch, configured in `.coderabbit.yaml`. It is told the four frozen files
-  (`server/consent.js`, `sending.js`, `readiness.js`, `db.js`) need owner
+  (`server/compliance/consent.js`, `sending.js`, `readiness.js`, `db.js`) need owner
   approval and must only ever refuse more, and it runs shellcheck, hadolint,
   actionlint, gitleaks, markdownlint and yamllint. It comments only. It
   cannot merge, and a human review is still required. It needs the CodeRabbit
@@ -140,7 +140,7 @@ stored XSS. None of those were visible below the HTTP layer.
   GitHub Actions and the Docker base image. It stays on the Node 22 line.
   Dependabot reads its config from `main` only, so it starts once this file is
   merged there. It cannot see `vendor/`, so ECharts and Anime.js are updated by
-  hand (see `vendor/README.md`). Every update goes through CI and review, and
+  hand (see `client/vendor/README.md`). Every update goes through CI and review, and
   nothing merges itself.
 
 ---
@@ -168,31 +168,28 @@ in the research.
 ## Layout
 
 ```
-app.js  engine.js  data.js  workspace.js  styles.css   the browser client
-techtext.js                                            the dashed-outline hero on the sign-in screen
-components.js                                          Find palette, tabs, intent filter, inline edit card, tour
-build.js                                               bundles the single-file artifact
-.coderabbit.yaml   .github/dependabot.yml              automated PR review and dependency updates
-vendor/            Apache ECharts and Anime.js, served by the app itself (see vendor/README.md)
-campaigns/drdsports.json                               sequence copy, two audiences
-server/
-  server.js        HTTP, security headers, CSRF, session auth, static
-  routes/          the API, one module per area (core, discovery, campaigns, compliance, public, operations)
-  sessions.js      revocable signed sessions
-  backup.js        verified online backups
-  db.js            schema (28 tables), migrations
-  consent.js       the five bases, expiry clocks, eligibility
-  importer.js      CSV import, provenance enforcement, dedupe
-  sending.js       the single send gate: caps, rates, footer, unsubscribe
-  sequences.js     the step executor
-  runner.js        durable job queue (recurring jobs survive transient outages)
-  replies.js       reply ingestion, classification, scheduled polling
-  assets.js        reviewed personal pages and {{asset_link}}
-  research-memory.js  per-account research reuse
-  calendar.js      Google Calendar free/busy and booking
-  readiness.js     the go-live gate
-  transports/gmail.js   draft-first Gmail transport
-  purge-demo.js    removes generated sample rows
+client/                    the browser client, served as-is (no bundler)
+  index.html  styles.css
+  app.js                   shell, router and screens
+  data.js  engine.js  workspace.js   sample data, generation, the workspace model
+  techtext.js              the dashed-outline hero on the sign-in screen
+  components.js            Find palette, tabs, intent filter, inline edit card, tour
+  vendor/                  Apache ECharts and Anime.js (see client/vendor/README.md)
+dist/drd-lead-engine.html  the single-file build (npm run build)
+server/                    layers, see docs/ARCHITECTURE.md
+  compliance/              consent bases and eligibility, suppression matching, the go-live gate   (frozen)
+  sending/                 the single send gate, job runner, sequences, personal pages, calendar, transports/gmail
+  data/                    schema and migrations, seed, CSV import, backup, purge-demo, campaign loader
+  intel/                   AI generation, reply reading, the Lead Finder, research memory
+  api/                     HTTP server, sessions, routes/ (one module per area)
+  lib/                     https-json
+  test/                    every suite; support/ and ui/
+  drd.db  .dev-token       runtime files, git-ignored, where they always were
+scripts/                   demo, simulate, readiness, find-leads, build, audits
+campaigns/drdsports.json   sequence copy, two audiences
+deploy/                    install.sh, systemd unit, Caddy and Cloudflare Tunnel config
+archive/                   research notes, reports and design exports kept for reference
+.coderabbit.yaml   .github/   automated PR review, CI and dependency updates
 docs/
   GO-LIVE.md       the ordered path to sending
   CAMPAIGN-SETUP.md  Workspace, DNS, OAuth, the first campaign
@@ -202,8 +199,8 @@ reports/           the competitive gap analysis
 research_notes/    the raw research behind it
 ```
 
-One engine, two runtimes: `server/shared.js` evaluates the browser's
-`data.js` and `engine.js` inside Node, so scoring and classification cannot
+One engine, two runtimes: `server/data/shared.js` evaluates the browser's
+`client/data.js` and `client/engine.js` inside Node, so scoring and classification cannot
 drift between client and server.
 
 ---
@@ -232,7 +229,7 @@ drift between client and server.
   acts on POST, because mail scanners fetch links with no human involved.
 
 Features deliberately **not** built, with reasons in
-`reports/Smartlead feature gap analysis.md`: a warmup pool (a two-sided
+`archive/reports/Smartlead feature gap analysis.md`: a warmup pool (a two-sided
 network, where a small one is plausibly worse than none), our own contact
 database, a seed-list placement panel, a verification engine, whitelabel and
 client portals, native LinkedIn or SMS steps, a deals pipeline with weighted

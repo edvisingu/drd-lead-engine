@@ -5,7 +5,7 @@ Evidence: the UI/UX agent drove every control with Playwright against two sandbo
 - a demo-seeded DB on port 18107.
 
 It recorded the API calls and reloaded to check persistence. Full inventory, line references, 74 screenshots and 17 copy rewrites: `docs/audit/ui-ux.md` (screenshots in `tmp/ui-shots/`, gitignored).
-After the fixes, the main agent re-checked the honesty changes in a real browser through `server/ui/flow.test.js` (22 checks).
+After the fixes, the main agent re-checked the honesty changes in a real browser through `server/test/ui/flow.test.js` (22 checks).
 
 ## Classification (83 controls, measured before the fixes)
 

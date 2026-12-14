@@ -41,8 +41,8 @@ complaint cluster across every competing product we researched.
 A live deployment starts empty. That is correct, not broken.
 
 ```sh
-node server/purge-demo.js --dry-run    # see what would go
-node server/purge-demo.js              # remove it
+node server/data/purge-demo.js --dry-run    # see what would go
+node server/data/purge-demo.js              # remove it
 ```
 
 The server used to seed generated companies on first boot "so the deployment is
@@ -189,7 +189,7 @@ No verification vendor ships in this repository, and no vendor data is stored
 in it. Register an adapter at runtime:
 
 ```js
-require("./server/importer.js").registerVerifier(async (email) => {
+require("./server/data/importer.js").registerVerifier(async (email) => {
   // call your provider with a key from the environment
   return { result: "valid" | "invalid" | "unknown" };
 });

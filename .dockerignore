@@ -18,16 +18,9 @@ tmp
 undefined*
 
 # Tests and test-only fixtures are not needed at runtime
-server/*.test.js
-server/test.js
-server/stress.js
-server/e2e.js
-server/ui
-server/testing
+server/test
 
 # Documentation, research and design exports
 *.md
 docs
-reports
-research_notes
-lovable
+archive

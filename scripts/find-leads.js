@@ -30,7 +30,7 @@
 const fs = require("fs");
 const path = require("path");
 const { spawnSync } = require("child_process");
-const finder = require("../server/finder.js");
+const finder = require("../server/intel/finder.js");
 
 const AGENT = "DRDLeadFinder/1.0";
 const PAUSE_MS = 2000;
@@ -95,7 +95,7 @@ async function main() {
     console.log(fs.readFileSync(__filename, "utf8").split("*/")[0].replace(/^#!.*\n\/\* ?/, "").replace(/^ \* ?/gm, ""));
     process.exit(o.help ? 0 : 2);
   }
-  const { DATA } = require("../server/shared.js");
+  const { DATA } = require("../server/data/shared.js");
   const brand = o.brand ? DATA.brands.find((b) => b.id === o.brand) : null;
   if (o.brand && !brand) { console.error("No brand " + o.brand + ". Brands: " + DATA.brands.map((b) => b.id).join(", ")); process.exit(2); }
   if (!brand && !o.roles) { console.error("Pass --brand (its ICP buyer roles decide who is relevant) and/or --roles \"Convenor,Coach\" to add roles."); process.exit(2); }

@@ -31,17 +31,16 @@ reviews:
 
   # Generated, vendored or bulky files that add noise and no signal.
   path_filters:
-    - "!vendor/**"
-    - "!drd-lead-engine.html"
+    - "!client/vendor/**"
+    - "!dist/**"
     - "!docs/ALL-DOCS.md"
     - "!docs/screenshots/**"
     - "!package-lock.json"
     - "!tmp/**"
-    - "!reports/**"
-    - "!lovable/*.csv"
+    - "!archive/**"
 
   path_instructions:
-    - path: "server/{consent,sending,readiness,db}.js"
+    - path: "server/{compliance/consent,compliance/suppression,compliance/readiness,sending/sending,data/db}.js"
       instructions: |
         FROZEN FILE. Changes here need the owner's explicit approval and a
         second human reviewer. Say so at the top of your review. Flag ANY change
@@ -57,13 +56,13 @@ reviews:
         validation, auth/session gaps, secrets or credentials in code or logs,
         unbounded request bodies, and anything that could send real email or
         contact real people outside the gated sending path. Tests must exit via
-        server/testing/exit.js finish().
-    - path: "server/server.js"
+        server/test/support/exit.js finish().
+    - path: "server/api/server.js"
       instructions: |
         Static files are served from an exact-path allowlist (PUBLIC_FILES).
         Flag any change that widens it to directories, globs, docs, env files,
         the database or tests. Keep the CSP (script-src 'self', no CDNs).
-    - path: "{app,components,techtext,engine,workspace,data}.js"
+    - path: "client/**/*.js"
       instructions: |
         Vanilla browser JS, no framework, no CDN. Check for XSS (untrusted text
         into innerHTML without escaping), keyboard and screen-reader

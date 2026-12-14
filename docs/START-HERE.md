@@ -23,8 +23,8 @@ package armed, sent, or loosened a gate. The readiness gate never moved off
 `canArm: false`. If your work makes the gate easier to pass, you have broken
 the most important thing in the system.
 
-**Four files are frozen.** `server/consent.js`, `server/sending.js`,
-`server/readiness.js`, `server/db.js`. You may read them, call them and add
+**Four files are frozen.** `server/compliance/consent.js`, `server/sending/sending.js`,
+`server/compliance/readiness.js`, `server/data/db.js`. You may read them, call them and add
 tests to them. You may not change what they decide. The reason is measured, not
 assumed: four deliberate bugs were introduced into that core to see whether the
 test suite would notice, and **one of them — changing suppression from org-wide

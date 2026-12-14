@@ -37,7 +37,7 @@ fs.mkdirSync(path.dirname(DB), { recursive: true });
 if (fresh) for (const s of ["", "-wal", "-shm"]) { try { fs.unlinkSync(DB + s); } catch (e) {} }
 if (!fs.existsSync(DB)) {
   console.log("Building the demo database (sample data only)...");
-  const r = spawnSync(process.execPath, ["--no-warnings", path.join(ROOT, "server", "seed.js"), DB],
+  const r = spawnSync(process.execPath, ["--no-warnings", path.join(ROOT, "server", "data", "seed.js"), DB],
     { cwd: ROOT, env: { ...env, DRD_DEMO: "1" }, stdio: ["ignore", "ignore", "inherit"] });
   if (r.status !== 0) { console.error("Could not build the demo database."); process.exit(1); }
 }
@@ -52,7 +52,7 @@ console.log("  Password:  " + password);
 console.log("  Stop:      Ctrl+C      Start over:  npm run demo -- --fresh");
 console.log(line + "\n");
 
-const app = spawn(process.execPath, ["--no-warnings", path.join(ROOT, "server", "server.js")], {
+const app = spawn(process.execPath, ["--no-warnings", path.join(ROOT, "server", "api", "server.js")], {
   cwd: ROOT, stdio: "inherit",
   env: { ...env, DRD_DB_PATH: DB, DRD_ADMIN_PASSWORD: password, PORT, HOST: "127.0.0.1",
     DRD_PUBLIC_URL: url },
