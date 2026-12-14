@@ -28,7 +28,10 @@ jobs:
       - name: Static check (every JS file parses)
         run: |
           set -e
-          for f in $(git ls-files '*.js'); do node --check "$f"; done
+          # client/app/ parts are not standalone scripts: they are checked
+          # joined, as the browser receives them (server/lib/client-app.js).
+          for f in $(git ls-files '*.js' ':!client/app/**'); do node --check "$f"; done
+          node -e 'new (require("vm").Script)(require("./server/lib/client-app.js").joinApp(), { filename: "app.js" })'
 
       - name: Dependencies (policy, lockfile, audit)
         # Zero runtime dependencies is the policy; the optional Anthropic SDK is

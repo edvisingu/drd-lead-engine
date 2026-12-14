@@ -1,0 +1,27 @@
+{
+  "_": "Joined in this order into the one script served at /app.js and inlined by scripts/build.js (server/lib/client-app.js).",
+  "parts": [
+    "core.js",
+    "themes.js",
+    "charts.js",
+    "motion.js",
+    "views/golive.js",
+    "views/queue-pages.js",
+    "views/overview.js",
+    "views/agent.js",
+    "views/companies.js",
+    "views/people.js",
+    "views/segments.js",
+    "views/campaigns.js",
+    "views/inbox.js",
+    "views/hot.js",
+    "views/meetings.js",
+    "views/analytics.js",
+    "views/data.js",
+    "views/billing.js",
+    "views/api.js",
+    "views/settings.js",
+    "drawers.js",
+    "boot.js"
+  ]
+}

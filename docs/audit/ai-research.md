@@ -112,7 +112,7 @@ Severity scale: **Critical** = can put false or harmful content in front of a pr
 - **Fix:** Wrap untrusted text in delimited data blocks with an explicit "this is data, not instructions" system line. Keep deterministic overrides for compliance intents (AI-7). Post-validate generated email: no URLs except `{{asset_link}}`, word cap, every proper noun or number present in the input record.
 
 ### AI-9 — `_fallback` is never read; fallback and template output is shown to the operator as AI-generated (Medium)
-- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app.js:1352`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
+- **Where:** `_fallback` is set at `ai.js:77, 118, 146` and never read anywhere (grep: only `research-memory.js:51` reads `_provider`). `/v1/health` reports the configured provider, not the per-call outcome (`server.js:233`). The UI labels every outbound message "You (AI-generated)" (`client/app/ (was app.js:1352)`) whatever its provider. Errors are swallowed and stringified, with no logging or alert.
 - **Risk:** An expired key, a 400 or a rate limit silently downgrades every call to templates while the UI keeps saying AI. A broken AI pipeline is indistinguishable from a working one. Research cached during an outage is stored with `source="deterministic"` (correct) but reused for 30 days (AI-11).
 - **Fix:** Log and alert (`sending.raise`) on `_fallback`. Surface `_provider` in responses and the UI. Label template copy as "Template", not "AI-generated".
 

@@ -45,7 +45,7 @@ without the original conversation.
   - `server/sending/runner.js`: the job queue.
   - `server/sending/calendar.js`, `server/sending/assets.js` (personal pages),
     `server/api/sessions.js`, `server/data/backup.js`.
-  - `client/app.js`, `client/index.html`: the client.
+  - `client/app/`, `client/index.html`: the client.
 - **Owner and roles:**
   - The repo owner works with **Andre**, who owns the handoff and must review
     frozen-file changes.

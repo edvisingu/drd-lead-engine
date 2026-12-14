@@ -3896,6 +3896,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
 })();
 </script>
 <script>
+/* client/app/core.js: state, helpers, icons, brands, navigation and the router.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
 /* Dr. D Lead Engineering System — application layer.
  * Router, all module views, drawers, and persistence wiring.
  */
@@ -4290,6 +4294,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     drawCharts();
   }
 
+/* client/app/themes.js: page-finish constants and the theme switcher.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------------- finish
   // Everything here is presentation and accessibility applied after a view has
   // rendered. It reads the DOM the view produced and never alters data, so a
@@ -4477,6 +4485,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     })(t0);
   }
 
+/* client/app/charts.js: ECharts loading, chart definitions, finishPage.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------------- charts
   // Apache ECharts (client/vendor/echarts.common.min.js, 649 KB) is fetched the first
   // time a screen with a chart opens, so other screens never pay for it. A
@@ -4729,6 +4741,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     marked.forEach((el) => revealIO.observe(el));
   }
 
+/* client/app/motion.js: entrance, scroll and list motion; the VIEWS and WIRE registries.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------------- motion
   /* Motion thesis. Overview's arrival is the one authored moment: the counts
    * of what needs you roll in like a mechanical counter while a gold rule
@@ -4899,6 +4915,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   const WIRE = {};
 
 
+/* client/app/views/golive.js: the Go live screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ------------------------------------------------------------ GO LIVE
   // Everything that decides whether this system may contact a real person.
   // It was all reachable by API and invisible in the app, which is the same as
@@ -5227,6 +5247,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     }));
   };
 
+/* client/app/views/queue-pages.js: the send queue and personal pages screens, and the import report.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   const backendOnly = (title, what) =>
     '<div class="page-head"><div><h2>' + esc(title) + "</h2><p>" + esc(what) + "</p></div></div>" +
     '<div class="banner muted"><span class="pill muted">BACKEND REQUIRED</span>' +
@@ -5443,6 +5467,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           "First 500 shown.</div>" : "") : "");
   }
 
+/* client/app/views/overview.js: the Overview screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------- OVERVIEW
   /* Overview answers "what needs me today?" before anything else: replies
    * waiting, leads that warmed up, and what is blocking sending, each one a
@@ -5638,6 +5666,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     setTimeout(tick, 300);
   }
 
+/* client/app/views/agent.js: the Agent screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ------------------------------------------------------------- AGENT
   VIEWS.agent = function () {
     const b = brand();
@@ -5772,6 +5804,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     }));
   };
 
+/* client/app/views/companies.js: the Companies screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // --------------------------------------------------------- COMPANIES
   VIEWS.companies = function () {
     const r = state.company.results;
@@ -5879,6 +5915,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     localOnlyToast("Added " + added + " leads to " + target.name);
   }
 
+/* client/app/views/people.js: the People screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ------------------------------------------------------------ PEOPLE
   VIEWS.people = function () {
     const r = state.person.results;
@@ -5937,6 +5977,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/segments.js: the Segments screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------- SEGMENTS
   VIEWS.segments = function () {
     const segs = E.segments();
@@ -5968,6 +6012,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     }));
   };
 
+/* client/app/views/campaigns.js: the Campaigns screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // --------------------------------------------------------- CAMPAIGNS
   VIEWS.campaigns = function () {
     return '<div class="page-head"><div><h2>Campaigns</h2>' +
@@ -6012,6 +6060,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/inbox.js: the Inbox screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ------------------------------------------------------------- INBOX
   VIEWS.inbox = function () {
     const list = inboxList();
@@ -6248,6 +6300,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     else if (sp) sp.onclick = () => { if (confirm("Suppress this address on every brand, permanently?")) suppress(); };
   };
 
+/* client/app/views/hot.js: the Hot leads screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // --------------------------------------------------------- HOT LEADS
   VIEWS.hot = function () {
     const hot = convos().filter((c) => c.hot).sort((a, b) => b.intentMeta.confidence - a.intentMeta.confidence);
@@ -6284,6 +6340,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/meetings.js: the Meetings screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------- MEETINGS
   VIEWS.meetings = function () {
     const up = meets().filter((m) => m.at >= Date.now()).sort((a, b) => a.at - b.at);
@@ -6310,6 +6370,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
           : '<div class="card-b" style="color:var(--faint);font-size:13px">No past meetings.</div>') + "</div>";
   };
 
+/* client/app/views/analytics.js: the Analytics screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // --------------------------------------------------------- ANALYTICS
   VIEWS.analytics = function () {
     const a = E.analytics({ campaigns: camps() });
@@ -6400,6 +6464,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/data.js: the Data & Compliance screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ----------------------------------------------- DATA & COMPLIANCE
   VIEWS.data = function () {
     return '<div class="page-head"><div><h2>Data &amp; compliance</h2>' +
@@ -6467,6 +6535,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/billing.js: the Billing screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ----------------------------------------------------------- BILLING
   VIEWS.billing = function () {
     const c = ws.credits, a = E.analytics({ campaigns: camps() });
@@ -6500,6 +6572,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
         "</div>").join("") + "</div>";
   };
 
+/* client/app/views/api.js: the API screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // --------------------------------------------------------------- API
   VIEWS.api = function () {
     const eps = [
@@ -6565,6 +6641,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   };
 
+/* client/app/views/settings.js: the Settings screen.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ---------------------------------------------------------- SETTINGS
   VIEWS.settings = function () {
     return '<div class="page-head"><div><h2>Settings</h2><p>Sending posture, defaults and workspace controls.</p></div></div>' +
@@ -6644,6 +6724,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     else if (rs) rs.onclick = () => { if (confirm("Reset the demo workspace to its seeded state?")) doReset(); };
   };
 
+/* client/app/drawers.js: the company, person and campaign drawers.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ============================================================ DRAWERS
   let drawerOpener = null;
   /* Plain definitions for the product's own words, shown on hover and focus. */
@@ -6890,6 +6974,10 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     };
   }
 
+/* client/app/boot.js: sign-in, boot and init; closes the shared scope.
+ * A part of /app.js, not a standalone script: the parts listed in
+ * client/app/parts.json are joined in order into one function scope.
+ * See docs/ARCHITECTURE.md. */
   // ============================================================== INIT
   /* One reading of the system's state, used by the top bar strip and by the
    * page notice so the two can never disagree. The tone is the worst thing

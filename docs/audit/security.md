@@ -25,7 +25,7 @@
 | `POST /v1/auth/logout`, `GET /v1/auth/me`, `GET /v1/health` | public | 64 KB | none | API set | Logout does not invalidate the session (SEC-3). Health reveals the AI provider and model (info) |
 | `GET/POST /u/<token>` | token | 64 KB | **none** | API set, no CSP | Token logged (SEC-8) |
 | `GET /p/<token>` | token | n/a | **none** | strict CSP (assets.js:304-313), XFO, no-referrer | Writes a load counter on every hit |
-| Static allowlist (`/`, `client/app.js`, `client/data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
+| Static allowlist (`/`, `client/app/`, `client/data.js`, ...) | public | n/a | none | nosniff, referrer, no-store. **No XFO, no CSP** (server.js:45-49) | Traversal blocked (404 verified) |
 | `/config.js` | public | n/a | none | API set | Exposes only `DRD_LOGIN_REQUIRED` |
 | `/v1/*` (about 75 routes) | session cookie or Bearer key | 5 MB | 300/min per key; one shared bucket for all sessions | API set | Many routes not org-scoped (SEC-1) |
 | AI-cost routes: `/v1/research`, `/v1/emails/generate`, `/v1/assets` (draft) | auth | 5 MB | 300/min only | | No spend ceiling (SEC-13) |

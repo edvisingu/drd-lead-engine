@@ -170,7 +170,9 @@ in the research.
 ```
 client/                    the browser client, served as-is (no bundler)
   index.html  styles.css
-  app.js                   shell, router and screens
+  app/                     the application layer, one file per screen, served joined as /app.js
+    core.js themes.js charts.js motion.js drawers.js boot.js
+    views/                 golive overview agent companies people segments campaigns inbox …
   data.js  engine.js  workspace.js   sample data, generation, the workspace model
   techtext.js              the dashed-outline hero on the sign-in screen
   components.js            Find palette, tabs, intent filter, inline edit card, tour

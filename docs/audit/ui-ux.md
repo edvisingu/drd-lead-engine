@@ -1,6 +1,6 @@
 # UI/UX and operator audit: DRD Lead Engine web client
 
-Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app.js` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
+Branch `pilot-readiness/2026-11-19`. Audited 2026-11-19/20 against the client at HEAD `56873bc`. The client files `client/app/` (2030 lines), `client/workspace.js` (322), `client/index.html` (60) and `client/styles.css` (891) have not changed since the earlier audit. Line references below are to these files at HEAD. The server has had further commits, so the server line numbers are approximate.
 
 ## Method
 
