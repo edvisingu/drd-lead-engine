@@ -15,6 +15,7 @@
 
 const dns = require("node:dns");
 const consent = require("./consent");
+const suppression = require("./suppression");
 const { id } = require("./db");
 
 /* Minimal RFC-pragmatic CSV parser: quoted fields, embedded commas, escaped
@@ -189,9 +190,9 @@ async function importCsv(db, orgId, text, opts) {
     }
 
     // Already suppressed anywhere in the org — do not re-add.
-    const sup = db
-      .prepare("SELECT value,type FROM suppressions WHERE org_id=? AND (value=? OR (type='Domain' AND ?=? AND ? LIKE '%@'||value)) LIMIT 1")
-      .get(orgId, email, 1, 1, email);
+    // Canonical match: name+tag@, n.a.m.e@ and subdomains of a suppressed
+    // domain are the same person or place (issue #10, suppression.js).
+    const sup = suppression.find(db, email, orgId);
     if (sup) { reject("suppressed", sup.type + ": " + sup.value); continue; }
 
     const domain = (r.domain || email.split("@")[1] || "").toLowerCase();

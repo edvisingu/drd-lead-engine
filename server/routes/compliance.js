@@ -19,9 +19,9 @@ module.exports = function register(R, h) {
 
   R("POST", /^\/v1\/suppressions$/, (ctx) => {
     if (!ctx.body.value || typeof ctx.body.value !== "string") return { status: 400, body: { error: "missing_value" } };
-    /* Suppression matching (frozen consent.js) compares exact strings, and
-     * stored addresses are lowercase. "  Jane@Club.ca " used to return 201 and
-     * then match nobody (IND-8). Store the trimmed, lowercased value, plus the
+    /* Suppression matching now ignores case, +tags and dots (suppression.js,
+     * issue #10), but it used to compare exact strings: "  Jane@Club.ca " returned
+     * 201 and then matched nobody (IND-8). Store the trimmed, lowercased value, plus the
      * exact stored address of any contact that matches it ignoring case, so
      * this only ever suppresses more. Scope is always Global: the database
      * refuses any other, which used to surface as a false "already

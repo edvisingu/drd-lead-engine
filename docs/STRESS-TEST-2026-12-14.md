@@ -11,6 +11,10 @@ through the normal CSV import.** Everything else here is smaller.
 
 ## 1. HIGH — a person who unsubscribes can be re-imported and mailed
 
+> **Fixed** by issue #10: `server/suppression.js` matches on a canonical form
+> (case, `+tags`, dots on every domain, subdomains) in every suppression check.
+> The probe below is now `npm run test:suppression`.
+
 `docs/AUDIT-security-and-abuse.md` raised this. It is **not fixed**, and one
 detail in that audit is wrong.
 

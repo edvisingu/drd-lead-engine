@@ -214,12 +214,8 @@ function exitReason(db, orgId, campaignId, contactId) {
 
   // Suppression is checked here too so the sequence stops advancing rather
   // than generating a skipped row at every step forever.
-  const sup = db
-    .prepare(
-      "SELECT 1 FROM suppressions s JOIN contacts c ON c.id=? " +
-        "WHERE s.org_id=? AND (s.value = c.email OR (s.type='Domain' AND c.email LIKE '%@'||s.value)) LIMIT 1"
-    )
-    .get(contactId, orgId);
+  const ct = db.prepare("SELECT email FROM contacts WHERE id=?").get(contactId);
+  const sup = ct && require("./suppression.js").find(db, ct.email, orgId);
   if (sup) return "suppressed";
 
   return null;

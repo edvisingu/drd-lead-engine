@@ -235,9 +235,7 @@ function create(opts) {
   }
   function isSuppressed(orgId, email) {
     if (!email) return false;
-    const domain = String(email).split("@")[1] || "";
-    const row = db.prepare("SELECT id FROM suppressions WHERE org_id=? AND (value=? OR value=?)").get(orgId, email, domain);
-    return !!row;
+    return !!require("./suppression.js").find(db, email, orgId);
   }
   const EVENTS = ["lead.hot", "lead.replied", "meeting.booked", "campaign.started",
     "campaign.paused", "campaign.completed", "unsubscribe.received"];
