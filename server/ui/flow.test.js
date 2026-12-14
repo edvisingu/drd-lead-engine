@@ -285,6 +285,15 @@ srv.listen(0, '127.0.0.1', async () => {
     return { canvas: !!(el && el.querySelector("canvas")), label: el ? el.getAttribute("aria-label") : "", echarts: typeof window.echarts };
   });
   await pg.evaluate(() => window.__drd.go("overview")); await pg.waitForTimeout(500);
+  // Issue #11: what a person sees, not only what data.js says.
+  const brandsShown = await pg.evaluate(() => ({
+    picker: Array.from(document.querySelectorAll("#brandsel option")).map((o) => o.value),
+    rollup: Array.from(document.querySelectorAll("#page [data-gobrand]")).map((r) => r.dataset.gobrand),
+  }));
+  ok("brand picker offers exactly the four brands",
+    brandsShown.picker.join(",") === "drdverse,edvisingu,drdsports,crediversity", JSON.stringify(brandsShown));
+  ok("Overview's roll-up names no retired brand",
+    brandsShown.rollup.length > 0 && !brandsShown.rollup.some((x) => x === "hireed" || x === "drdlearn"), JSON.stringify(brandsShown));
   await pg.evaluate(() => window.__drd.go("analytics")); await pg.waitForTimeout(1500);
   // Replacing the page removes old canvases from view either way; what a
   // missing dispose leaks is the chart instances, so count those.

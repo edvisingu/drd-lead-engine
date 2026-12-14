@@ -449,6 +449,24 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   // the seam behaviourally rather than by grepping for a name: change the
   // operator, and generated copy must follow. If someone re-inlines a
   // sign-off, the generated body stops tracking this and the test fails.
+  // Issue #11. Two of six brands were deleted and every suite stayed green,
+  // because nothing asserted the list. The UI reads brands straight from the
+  // data layer, so this is the list a person sees. Changing the brands on
+  // purpose means changing EXPECTED here in the same commit.
+  section("Brand list");
+  {
+    const { DATA } = require("./shared.js");
+    const EXPECTED = ["drdverse", "edvisingu", "drdsports", "crediversity"];
+    const ids = (DATA.brands || []).map((b) => b.id);
+    eq("exactly the expected brands, in order", ids.join(","), EXPECTED.join(","));
+    eq("brand count", ids.length, EXPECTED.length);
+    eq("the portfolio roll-up is first", DATA.brands[0] && DATA.brands[0].role, "portfolio");
+    ok("retired brands stay gone", !ids.some((x) => x === "hireed" || x === "drdlearn"), ids.join(","));
+    ok("every brand has a name, domain and ICPs",
+      DATA.brands.every((b) => b.name && b.domain && Array.isArray(b.icps)),
+      DATA.brands.filter((b) => !(b.name && b.domain && Array.isArray(b.icps))).map((b) => b.id).join(","));
+  }
+
   section("Whitelabel: operator identity");
   {
     const { DATA, ENGINE } = require("./shared.js");
