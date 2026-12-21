@@ -512,6 +512,123 @@ function mkMailbox(db, orgId, over) {
     ok("arming is refused while authentication is unverified", armRes.ok === false);
   }
 
+  // ================= 14b. every blocking check blocks on its own (QA-3)
+  // Start from a gate that passes in full, break exactly one check, and
+  // require arm() to refuse naming only that check. Each case gets its own
+  // throwaway database: demo contacts count globally, and earlier sections
+  // here create some. DNS and Gmail's send-as lookup are stubbed; nothing
+  // leaves this machine, and every mailbox is dry-run or a fake transport.
+  section("Readiness gate — each blocking check blocks on its own (QA-3)");
+  {
+    const dnsMod = require("node:dns");
+    const gmailMod = require("../sending/transports/gmail.js");
+    const realResolveTxt = dnsMod.resolveTxt, realSendAs = gmailMod.verifiedSendAs;
+    const realPublicUrl = process.env.DRD_PUBLIC_URL;
+    const prevGmailDraft = sending.transports["gmail-draft"];
+    let dnsMode = "good";
+    dnsMod.resolveTxt = (name, cb) => setImmediate(() => {
+      if (dnsMode === "unreachable") return cb(Object.assign(new Error("no network"), { code: "ECONNREFUSED" }));
+      if (/^_dmarc\./.test(name)) return cb(null, [["v=DMARC1; p=reject; rua=mailto:dmarc@gate.example"]]);
+      cb(null, dnsMode === "no_spf" ? [["google-site-verification=x"]] : [["v=spf1 include:_spf.google.com -all"]]);
+    });
+    let sendAsList = [];
+    gmailMod.verifiedSendAs = async () => ({ ok: true, addresses: sendAsList.map((a) => ({ address: a, pending: false })) });
+
+    let n = 0;
+    const passing = (opts) => {
+      const o = opts || {};
+      const gdb = open(path.join(tmp, "gate-" + (++n) + ".db"));
+      const org = freshOrg(gdb);
+      const mb = mkMailbox(gdb, org, { address: "out@gate.example", provider: o.provider });
+      const c = mkContact(gdb, mkCompany(gdb, "import"), "import", "ready@readyco.example");
+      grantConsent(gdb, org, c, "express");
+      gdb.prepare("INSERT INTO clearances (id,org_id,subject,granted_by,recorded_by,note,at) VALUES (?,?,?,?,?,?,?)")
+        .run(id("cl"), org, "Outbound activation", "Counsel and CPA", "stress", "QA-3 fixture", Date.now());
+      return { gdb, org, mb, c };
+    };
+    const reset = () => { dnsMode = "good"; sendAsList = ["out@gate.example"]; process.env.DRD_PUBLIC_URL = "https://leads.example.invalid"; };
+    try {
+      reset();
+      const base = passing();
+      const full = await readiness.evaluate(base.gdb, base.org);
+      ok("the fixture passes every blocking check", full.canArm === true,
+        full.checks.filter((c) => c.blocking && c.status !== "pass").map((c) => c.key + "=" + c.status).join(","));
+      const armed = await readiness.arm(base.gdb, base.org, true, "stress");
+      ok("so arm() arms it", armed.ok === true && armed.armed === true &&
+        base.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(base.org).send_armed === 1, JSON.stringify(armed).slice(0, 200));
+      ok("and writes an arm audit row", !!base.gdb.prepare("SELECT 1 FROM audit_logs WHERE org_id=? AND action='arm'").get(base.org));
+      const off = await readiness.arm(base.gdb, base.org, false, "stress");
+      ok("disarm works and is audited", off.ok === true && off.armed === false &&
+        base.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(base.org).send_armed === 0 &&
+        !!base.gdb.prepare("SELECT 1 FROM audit_logs WHERE org_id=? AND action='disarm'").get(base.org));
+      base.gdb.close();
+
+      // [blocking key, how to break it, keys expected to fail]. Two checks
+      // cannot fail alone: with no real contact there is no consent coverage,
+      // and with no active mailbox there is no sending domain to check.
+      const cases = [
+        ["no_demo_data", (f) => mkContact(f.gdb, mkCompany(f.gdb, "demo"), "demo")],
+        ["has_real_contacts", (f) => f.gdb.prepare("DELETE FROM consents").run(), ["consent_coverage", "has_real_contacts"]],
+        ["consent_coverage", (f) => {
+          const c2 = mkContact(f.gdb, mkCompany(f.gdb, "import"), "import", "lapsed@readyco.example");
+          grantConsent(f.gdb, f.org, c2, "express");
+          f.gdb.prepare("UPDATE consents SET revoked_at=? WHERE contact_id=?").run(Date.now(), c2);
+        }],
+        ["sender_identification", (f) => f.gdb.prepare("UPDATE organizations SET legal_name=NULL WHERE id=?").run(f.org)],
+        ["has_active_mailbox", (f) => f.gdb.prepare("UPDATE mailboxes SET status='Disabled' WHERE id=?").run(f.mb),
+          ["email_authentication", "has_active_mailbox"]],
+        ["transport_available", (f) => f.gdb.prepare("UPDATE mailboxes SET provider='no-such-provider' WHERE id=?").run(f.mb)],
+        ["mailbox_timezone", (f) => f.gdb.prepare("UPDATE mailboxes SET timezone='Mars/Olympus' WHERE id=?").run(f.mb)],
+        ["sender_send_as", () => { sendAsList = ["someone-else@gate.example"]; }, null, { provider: "gmail-draft" }],
+        ["no_critical_alerts", (f) => sending.raise(f.gdb, f.org, "qa3_probe", "critical", "probe", "QA-3 probe")],
+        ["unsubscribe_url", () => { process.env.DRD_PUBLIC_URL = "http://leads.example.invalid"; }],
+        ["email_authentication", () => { dnsMode = "no_spf"; }],
+        ["clearance_recorded", (f) => f.gdb.prepare("DELETE FROM clearances WHERE org_id=?").run(f.org)],
+      ];
+      // A fake gmail-draft transport so the send-as case is not also a
+      // transport_available failure. Put back exactly as found afterwards.
+      sending.registerTransport("gmail-draft", { send() { return { ok: false, error: "QA-3 fake, never used" }; } });
+      for (const [key, breakIt, expect, opts] of cases) {
+        reset();
+        const f = passing(opts);
+        const pre = await readiness.evaluate(f.gdb, f.org);
+        if (!pre.canArm) {
+          ok(key + ": the fixture passed before breaking it", false,
+            pre.checks.filter((c) => c.blocking && c.status !== "pass").map((c) => c.key).join(","));
+          f.gdb.close(); continue;
+        }
+        breakIt(f);
+        const r = await readiness.arm(f.gdb, f.org, true, "stress");
+        const named = (r.checks || []).map((c) => c.key).sort().join(",");
+        ok(key + ": arm() refuses, naming only " + (expect || [key]).join(" + "),
+          r.ok === false && r.error === "readiness_failed" && named === (expect || [key]).join(","), named || JSON.stringify(r).slice(0, 160));
+        ok(key + ": the org stays disarmed",
+          f.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(f.org).send_armed === 0);
+        f.gdb.close();
+      }
+      // Unverifiable DNS is not a pass.
+      reset(); dnsMode = "unreachable";
+      const u = passing();
+      const ur = await readiness.arm(u.gdb, u.org, true, "stress");
+      ok("email_authentication: unreachable DNS is unverified and still blocks",
+        ur.ok === false && (ur.checks || []).map((c) => c.key + "=" + c.status).join() === "email_authentication=unverified",
+        JSON.stringify(ur.checks || ur).slice(0, 160));
+      u.gdb.close();
+      // Every blocking key the gate produced on a passing fixture, plus the
+      // conditional ones, has a case above.
+      const covered = new Set(cases.map((c) => c[0]));
+      const blockingKeys = full.checks.filter((c) => c.blocking).map((c) => c.key).concat(["mailbox_timezone", "sender_send_as"]);
+      ok("every blocking check has a case", blockingKeys.every((k) => covered.has(k)),
+        blockingKeys.filter((k) => !covered.has(k)).join(","));
+    } finally {
+      dnsMod.resolveTxt = realResolveTxt;
+      gmailMod.verifiedSendAs = realSendAs;
+      process.env.DRD_PUBLIC_URL = realPublicUrl;
+      if (prevGmailDraft) sending.transports["gmail-draft"] = prevGmailDraft;
+      else delete sending.transports["gmail-draft"];
+    }
+  }
+
   // ===================================== 15. concurrency on the same cap
   section("Concurrency — parallel sends cannot exceed a cap");
   {

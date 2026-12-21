@@ -132,7 +132,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 12 | The Personal pages screen doesn't show `reviewer_notes` yet | `c78f13e` |
 | 13 | Daily cap is off on DST changeover days | BE-16 |
 | 14 | Fixed +2 h retry caps throughput at about 12/day per mailbox at default settings | IND-11 |
-| 15 | Test backlog QA-3 to QA-18 (one test per readiness check, bounce thresholds, Gmail 429/invalid_grant, purge across all tables) | `docs/audit/qa.md` |
+| 15 | Test backlog QA-4 to QA-18 (bounce thresholds, Gmail 429/invalid_grant, purge across all tables, ...). **QA-3 done**: one test per blocking readiness check (`stress.js` 14b) | `docs/audit/qa.md` |
 | 16 | Remaining Companies/People/Search/Research screens are sample-only (now labelled) | UI-2 |
 | 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
 | 18 | ~~Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead~~ **Done** in one process: the loser returns `in_flight` with no alert, and advancing a lead clears `exit_reason`. A cross-process overlap still raises the alert (it is genuinely ambiguous); alerts are never auto-resolved | FIX-2 |
