@@ -138,7 +138,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
 | 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
 | 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
-| 21 | A reply-poll job that ends DONE is never revived by `ensurePolling` | IND-14 |
+| 21 | ~~A reply-poll job that ends DONE is never revived by `ensurePolling`~~ **Done**: it is queued again as a recurring job (a job stuck RUNNING, IND-3, is still open) | IND-14 |
 | 22 | ~~`npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at~~ **Done**: the seed refuses any database that is not demo or empty, and wipes and fills in one transaction | review of fixes |
 
 ## External requirements and pilot prerequisites
