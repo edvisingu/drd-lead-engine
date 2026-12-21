@@ -69,6 +69,10 @@ on your machine, and cannot send email. `npm run simulate` shows one campaign
 run end to end, also without sending anything. Testers: follow
 [`docs/TESTER-GUIDE.md`](docs/TESTER-GUIDE.md).
 
+To put a free, password-protected test copy online for others (sample data,
+cannot send, resets when idle), use Render with `render.yaml`:
+[`deploy/RENDER.md`](deploy/RENDER.md).
+
 ## Run it
 
 Requires Node 22.5+ for the built-in `node:sqlite`. No dependencies.
