@@ -123,7 +123,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
 | 4 | ~~`campaigns.sent` counts drafts~~ **Done**: counts come from the sends table | ARCH-2 |
 | 5 | ~~Reply polling: one page, no Promotions~~ **Done**: up to 10 pages, all categories | BE-15 |
-| 6 | Research and email generation crash (500) on imported companies (`co.sub` null) | AI-3 |
+| 6 | ~~Research and email generation crash (500) on imported companies (`co.sub` null)~~ **Done**: lists hydrate as lists, and copy leaves a missing field out instead of printing `null`/`undefined` | AI-3 |
 | 7 | Research lists sources it never consulted; demo "signals" stated as fact | AI-1, AI-2 |
 | 8 | ~~Logout doesn't invalidate the session~~ **Done**: revocable sessions | SEC-3 |
 | 9 | ~~Proxy-wide login lockout~~ **Done**: `DRD_TRUSTED_PROXY_HEADER` | SEC-7 |

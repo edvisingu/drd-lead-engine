@@ -6,6 +6,13 @@
 window.DRD_ENGINE = (function () {
   "use strict";
   const D = window.DRD_DATA;
+  // Imported companies carry only name, domain, industry, country and city.
+  // Copy built from them leaves a missing field out rather than printing
+  // "null" or "undefined" (roadmap item 6, AI-3).
+  const lc = (s) => (s == null ? "" : String(s).toLowerCase());
+  const has = (v) => v != null && v !== "";
+  const firstPain = (co) => (co.pains && co.pains[0]) || "AI readiness";
+  const words = (...parts) => parts.filter(has).join(" ");
 
   // ===================================================== NL QUERY PARSING
   const COUNTRY_ALIASES = {
@@ -176,7 +183,8 @@ window.DRD_ENGINE = (function () {
     if (co.funding) bits.push(`${co.funding.round} ${co.funding.amount} (${co.funding.date})`);
     const staff = D.peopleByCompany[co.id] || [];
     if (staff.length) bits.push(`${staff.length} reachable decision-maker${staff.length === 1 ? "" : "s"}`);
-    return bits.length ? bits.join(" · ") : `${co.size}-person ${co.industry.toLowerCase()} organization in ${co.city}`;
+    return bits.length ? bits.join(" · ")
+      : words(has(co.size) ? co.size + "-person" : "", lc(co.industry), "organization", has(co.city) ? "in " + co.city : "");
   }
 
   // ===================================================== DEEP RESEARCH (spec §D)
@@ -186,11 +194,11 @@ window.DRD_ENGINE = (function () {
     const pains = co.pains || [];
     return {
       companyId: co.id, generatedAt: Date.now(),
-      overview: `${co.name} is a ${co.size}-person ${co.sub.toLowerCase()} organization in the ${co.industry.toLowerCase()} sector, headquartered in ${co.city}, ${co.country}. ${co.desc} Founded ${co.founded}; estimated revenue ${co.revenue}.`,
+      overview: overview(co),
       buyingSignals: co.signals.length ? co.signals.map((s) => ({ signal: s, weight: /Hiring|funded|executive/i.test(s) ? "Strong" : "Moderate" }))
         : [{ signal: "No public trigger detected in the last 90 days", weight: "Weak" }],
       painPoints: pains.slice(0, 3),
-      productFit: `Their ${co.industry.toLowerCase()} profile maps to the ${co.size > 200 ? "institution-wide readiness audit" : "focused training cohort"} offer. ${co.tech.length ? "Existing stack (" + co.tech.join(", ") + ") means integration friction is low." : ""}`,
+      productFit: `Their ${words(lc(co.industry), "profile")} maps to the ${co.size > 200 ? "institution-wide readiness audit" : "focused training cohort"} offer. ${co.tech.length ? "Existing stack (" + co.tech.join(", ") + ") means integration friction is low." : ""}`,
       whyNow: co.funding && +co.funding.date >= 2025 ? `Fresh ${co.funding.round} capital (${co.funding.amount}, ${co.funding.date}) usually unlocks discretionary program budget within two quarters.`
         : co.signals.some((s) => /Hiring/.test(s)) ? "Active hiring signals a growth mandate with budget attached; new leaders buy in their first 90 days."
         : co.signals.some((s) => /AI policy/.test(s)) ? "They have published an AI position publicly, which means the mandate exists and implementation is the open gap."
@@ -206,6 +214,16 @@ window.DRD_ENGINE = (function () {
       sources: [`${co.domain} (site analysis)`, "Public job postings", "Funding & press records", "Technology fingerprint"],
     };
   }
+  function overview(co) {
+    const where = [co.city, co.country].filter(has).join(", ");
+    const kind = words(has(co.size) ? co.size + "-person" : "", lc(co.sub), "organization");
+    const out = [words(co.name, "is", /^[aeiou]/.test(kind) ? "an" : "a", kind) +
+      (has(co.industry) ? ` in the ${lc(co.industry)} sector` : "") + (where ? `, headquartered in ${where}` : "") + "."];
+    if (has(co.desc)) out.push(co.desc);
+    const facts = [has(co.founded) ? "Founded " + co.founded : "", has(co.revenue) ? "estimated revenue " + co.revenue : ""].filter(has);
+    if (facts.length) out.push(facts.join("; ") + ".");
+    return out.join(" ");
+  }
   function pickCompetitors(co) {
     return D.companies.filter((x) => x.id !== co.id && x.industry === co.industry && Math.abs(x.size - co.size) < co.size * 0.9)
       .slice(0, 3).map((x) => x.name);
@@ -217,7 +235,7 @@ window.DRD_ENGINE = (function () {
     if (co.funding) a.push(`Recent ${co.funding.round} means budget cycles are open.`);
     if (co.tech.length) a.push(`They run ${co.tech[0]} — reference an integration-friendly rollout.`);
     if (dm && dm.seniority === "C-Suite") a.push("Executive contact: lead with business outcome, not curriculum detail.");
-    if (!a.length) a.push(`Anchor on the sector-wide pressure: ${(co.pains || ["AI readiness"])[0]}.`);
+    if (!a.length) a.push(`Anchor on the sector-wide pressure: ${firstPain(co)}.`);
     return a;
   }
 
@@ -287,12 +305,12 @@ window.DRD_ENGINE = (function () {
     const first = person.name.split(" ")[0];
     const research = deepResearch(co, person);
     const trigger = co.signals[0];
-    const pain = (co.pains || ["AI readiness"])[0];
+    const pain = firstPain(co);
     const goal = opts.goal || "book a short call";
 
     const opener = trigger
       ? `Saw ${co.name} ${trigger.toLowerCase()} — that usually means the AI question moves from "should we" to "how, and who owns it."`
-      : `I work with ${co.industry.toLowerCase()} teams around your size on ${pain}.`;
+      : `I work with ${words(lc(co.industry), "teams")} around your size on ${pain}.`;
 
     const middle = co.industry === "Higher Education"
       ? `Most institutions I work with have a policy statement but no faculty adoption path behind it. The gap shows up as inconsistent assessment rules and staff who quietly avoid the tools.`
@@ -316,7 +334,7 @@ window.DRD_ENGINE = (function () {
   function followUp(co, person, step) {
     const first = person.name.split(" ")[0];
     const bodies = [
-      `Hi ${first},\n\nBumping this once in case it slipped. The short version: I help ${co.industry.toLowerCase()} teams turn an AI mandate into something staff actually use.\n\nWorth 15 minutes?\n\n— ${D.operator.signOff}`,
+      `Hi ${first},\n\nBumping this once in case it slipped. The short version: I help ${words(lc(co.industry), "teams")} turn an AI mandate into something staff actually use.\n\nWorth 15 minutes?\n\n— ${D.operator.signOff}`,
       `Hi ${first},\n\nLast note from me. If the timing is wrong I'll close the loop.\n\nIf it's useful later, the readiness audit is the usual starting point — it produces a board-ready picture in about three weeks.\n\n— ${D.operator.signOff}`,
     ];
     return { subject: `Re: ${co.name}`, body: bodies[Math.min(step - 1, bodies.length - 1)] };

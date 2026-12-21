@@ -152,6 +152,40 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   ok("email generation draws on the account's remembered research", !!em.body.research_id,
     String(em.body.research_id));
 
+  // Roadmap item 6 (AI-3): the importer writes only name, domain, industry,
+  // country and city. Research and email generation threw on co.sub being
+  // null (500), and a partial row printed "null"/"undefined" into copy.
+  section("Imported companies (partial rows)");
+  {
+    const raw = require("../data/db.js").open(DB);
+    raw.prepare("INSERT INTO companies (id,name,domain,industry,country,city,origin) VALUES (?,?,?,?,?,?,'import')")
+      .run("co_imp_part", "Riverside FC", "riverside.invalid", "Sports", "CA", "Toronto");
+    raw.prepare("INSERT INTO companies (id,name,domain,origin) VALUES (?,?,?,'import')")
+      .run("co_imp_bare", "Bare Org", "bare.invalid");
+    raw.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')")
+      .run("ct_imp_part", "co_imp_part", "Sam Rivers", "sam@riverside.invalid");
+    raw.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')")
+      .run("ct_imp_bare", "co_imp_bare", "Pat Bare", "pat@bare.invalid");
+    raw.close();
+    const textOf = (o) => JSON.stringify(Object.values(o || {}).filter((v) => typeof v === "string" ||
+      (Array.isArray(v) && v.every((x) => typeof x === "string"))));
+    for (const [co, ct] of [["co_imp_part", "ct_imp_part"], ["co_imp_bare", "ct_imp_bare"]]) {
+      const ir = await api("POST", "/v1/research", { company_id: co });
+      eq(co + ": research 201", ir.status, 201);
+      const rtext = ir.body && ir.body.data ? textOf(ir.body.data) : "";
+      ok(co + ": research prints no null/undefined/NaN", ir.status === 201 && !/\b(null|undefined|NaN)\b/.test(rtext), rtext.slice(0, 300));
+      const ie = await api("POST", "/v1/emails/generate", { contact_id: ct });
+      eq(co + ": email generate 200", ie.status, 200);
+      const etext = ie.body && ie.body.data ? ie.body.data.subject + "\n" + ie.body.data.body : "";
+      ok(co + ": email prints no null/undefined/NaN", ie.status === 200 && !/\b(null|undefined|NaN)\b/.test(etext), etext.slice(0, 300));
+      eq(co + ": lookalikes 200", (await api("GET", "/v1/companies/" + co + "/lookalikes")).status, 200);
+      const idet = await api("GET", "/v1/companies/" + co);
+      eq(co + ": detail 200", idet.status, 200);
+      ok(co + ": tech and signals come back as lists", idet.status === 200 &&
+        Array.isArray(idet.body.data.tech) && Array.isArray(idet.body.data.signals), JSON.stringify(idet.body).slice(0, 200));
+    }
+  }
+
   // ----------------------------------------------------------- campaigns
   section("Campaigns");
   const nc = await api("POST", "/v1/campaigns", { name: "Test Campaign", goal: "Book a call", budget: 5 });

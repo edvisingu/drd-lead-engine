@@ -205,13 +205,17 @@ function create(opts) {
   const J = (o) => JSON.stringify(o);
   const parseJSON = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
 
+  // Imported rows have only name, domain, industry, country and city, and
+  // JSON.parse(null) is null, not the default. The lists must be lists or
+  // research and email generation throw on them (roadmap item 6, AI-3).
   function hydrateCompany(r) {
     if (!r) return null;
+    const list = (s) => { const v = parseJSON(s, []); return Array.isArray(v) ? v : []; };
     return { id: r.id, name: r.name, domain: r.domain, industry: r.industry, sub: r.sub,
       country: r.country, region: r.region, city: r.city, size: r.size, revenue: r.revenue,
-      founded: r.founded, traffic: r.traffic, tech: parseJSON(r.tech_json, []),
-      signals: parseJSON(r.signals_json, []), funding: parseJSON(r.funding_json, null),
-      desc: r.description, pains: parseJSON(r.pains_json, []) };
+      founded: r.founded, traffic: r.traffic, tech: list(r.tech_json),
+      signals: list(r.signals_json), funding: parseJSON(r.funding_json, null),
+      desc: r.description, pains: list(r.pains_json) };
   }
   const hydrateContact = (r) => r && ({ id: r.id, companyId: r.company_id, name: r.name, title: r.title,
     seniority: r.seniority, department: r.department, email: r.email, emailStatus: r.email_status,
