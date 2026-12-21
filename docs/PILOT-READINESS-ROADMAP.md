@@ -151,6 +151,6 @@ These are not code.
 3. Sender identity (legal name, mailing address, contact) set on the org.
 4. A real list of about 30 with consent provenance, imported with zero rejections.
 5. **Clearance from external legal counsel and the CPA**, recorded in the system. Arming refuses without it.
-6. Exactly **one** server instance; a backup of the SQLite file before arming.
+6. Exactly **one** server instance; a backup of the SQLite file before arming. Restore is `npm run restore -- <file>` (stress-test finding 3; practised on a throwaway copy on 2026-12-21; practise it once on the pilot host too).
 7. The owner's decisions on A1 to A8.
 8. Run in **draft mode only**, and read every draft and every personal page before sending.

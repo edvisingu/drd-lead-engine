@@ -3,6 +3,7 @@
  *
  *   npm run backup                          snapshot DRD_DB_PATH into DRD_BACKUP_DIR
  *   node server/data/backup.js --verify <file>   check a backup before restoring it
+ *   npm run restore -- <file> [--force]          put a backup back over DRD_DB_PATH
  *
  * VACUUM INTO writes a consistent copy while the server keeps running (WAL
  * mode), so there is no need to stop the service. Every snapshot is then
@@ -11,8 +12,9 @@
  * are compared with the source. Files are created 0600: they hold personal
  * data. Only files this tool created (drd-YYYYMMDD-HHMMSS.db) are pruned.
  *
- * Restore (service stopped): verify the file, copy it over DRD_DB_PATH, delete
- * the old -wal and -shm files, start the service. See deploy/DEPLOY.md.
+ * Restore (service stopped): restore() below verifies the file, takes a
+ * safety snapshot of the database it replaces, swaps the copy in and removes
+ * the old -wal and -shm files. See deploy/DEPLOY.md.
  */
 "use strict";
 const fs = require("fs");
@@ -100,12 +102,70 @@ function run(opts) {
   return { ok: true, file, integrity: v.integrity, counts: v.counts, pruned: removed };
 }
 
-module.exports = { run, verify, prune };
+/* Put a backup back over the database (stress test finding 3: restore was a
+ * hand-run procedure nobody had practised). Run with the service stopped.
+ * opts: dbFile, outDir (for the safety snapshot), force, now.
+ *
+ *  1. the backup must pass verify();
+ *  2. a file is never restored over itself;
+ *  3. a non-empty -wal beside the target means a server may still be running,
+ *     or writes are not yet checkpointed: refused unless force;
+ *  4. the backup is copied to a temporary file next to the target and checked
+ *     there, before anything is replaced;
+ *  5. a safety snapshot of the current database is taken (never pruned);
+ *  6. the copy is renamed over the target, and the old -wal/-shm removed, so
+ *     SQLite cannot replay stale WAL frames into the restored file;
+ *  7. the result is verified again. */
+function restore(file, opts) {
+  const o = opts || {};
+  const src = file ? path.resolve(file) : "";
+  const dbFile = path.resolve(o.dbFile || process.env.DRD_DB_PATH || path.join(__dirname, "..", "drd.db"));
+  const outDir = path.resolve(o.outDir || process.env.DRD_BACKUP_DIR || path.join(path.dirname(dbFile), "backups"));
+  const checked = verify(src);
+  if (!checked.ok) return Object.assign({}, checked, { ok: false });
+  const real = (f) => { try { return fs.realpathSync(f); } catch (e) { return f; } };
+  if (real(src) === real(dbFile)) return { ok: false, error: "same_file", file: src };
+  const wal = dbFile + "-wal";
+  if (!o.force && fs.existsSync(wal) && fs.statSync(wal).size > 0) {
+    return { ok: false, error: "wal_not_empty", wal,
+      message: "Stop the service first. The database has writes not yet in the main file; --force restores anyway (they are kept in the safety snapshot)." };
+  }
+
+  const tmp = dbFile + ".restoring-" + process.pid;
+  try {
+    fs.copyFileSync(src, tmp);
+    try { fs.chmodSync(tmp, 0o600); } catch (e) {}
+    const t = verify(tmp);
+    if (!t.ok) { fs.rmSync(tmp, { force: true }); return Object.assign({}, t, { ok: false, error: "copy_failed_verification" }); }
+
+    let safety = null;
+    if (fs.existsSync(dbFile)) {
+      const snap = run({ dbFile, outDir, keep: Number.MAX_SAFE_INTEGER,
+        name: "pre-restore-" + stamp(o.now || new Date()) + ".db" });
+      if (!snap.ok) { fs.rmSync(tmp, { force: true }); return Object.assign({}, snap, { ok: false, error: "safety_snapshot_failed", snapshotError: snap.error }); }
+      safety = snap.file;
+    }
+    fs.renameSync(tmp, dbFile);
+    fs.rmSync(wal, { force: true });
+    fs.rmSync(dbFile + "-shm", { force: true });
+    const after = verify(dbFile);
+    if (!after.ok) return Object.assign({}, after, { ok: false, error: "restored_file_failed_verification", safetySnapshot: safety });
+    return { ok: true, restored: src, dbFile, safetySnapshot: safety, integrity: after.integrity, counts: after.counts };
+  } catch (e) {
+    try { fs.rmSync(tmp, { force: true }); } catch (e2) {}
+    return { ok: false, error: "restore_failed", detail: e.message };
+  }
+}
+
+module.exports = { run, verify, prune, restore };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
   const i = args.indexOf("--verify");
-  const res = i >= 0 ? verify(args[i + 1]) : run({});
+  const r = args.indexOf("--restore");
+  const res = i >= 0 ? verify(args[i + 1])
+    : r >= 0 ? restore(args[r + 1], { force: args.includes("--force") })
+    : run({});
   console.log(JSON.stringify(res, null, 2));
   process.exit(res.ok ? 0 : 1);
 }

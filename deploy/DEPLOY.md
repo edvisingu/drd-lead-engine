@@ -235,10 +235,27 @@ losing the volume.
 **Restore** (service stopped):
 
 ```bash
-node server/data/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
-cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
-rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
+npm run restore -- /path/to/drd-YYYYMMDD-HHMMSS.db
+# on a host: sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db \
+#   node /opt/drd-lead-engine/server/data/backup.js --restore /path/to/drd-YYYYMMDD-HHMMSS.db
 ```
 
+It verifies the backup (integrity check), refuses to restore a file over
+itself, and refuses while `$DRD_DB_PATH-wal` holds data (a sign the service is
+still running; `--force` overrides). It then copies the backup next to the
+database and checks the copy, writes a safety snapshot of the database it is
+replacing (`pre-restore-*.db` in the backup folder, never pruned), renames the
+copy into place, deletes the old `-wal` and `-shm` files and verifies the
+result. It prints the restored row counts.
+
 Then start the service, and check `/v1/readiness` and the suppression count
-before re-arming. Practise this once on a copy before the pilot.
+before re-arming. Practise this once on a copy before the pilot:
+
+```bash
+export DRD_DB_PATH="$PWD/tmp/restore-drill/drd.db"
+DRD_DEMO=1 node server/data/seed.js "$DRD_DB_PATH"
+npm run backup
+# delete some rows, then:
+npm run restore -- tmp/restore-drill/backups/drd-*.db   # counts come back
+npm run readiness
+```

@@ -84,6 +84,7 @@ npm run readiness    # print the go-live gate (explains a database that is not s
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
+npm run restore -- <file>  # put a backup back over DRD_DB_PATH, service stopped (safety snapshot first)
 npm run demo         # sample-data demo with a printed password (tmp/demo.db)
 npm run audit:fuzz   # hostile input to every route; audit:load and audit:race too (docs/audit/stress-and-edge-cases.md)
 npm run docs:bundle  # rebuild docs/ALL-DOCS.md, every Markdown file in one
