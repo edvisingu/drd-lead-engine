@@ -135,7 +135,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 15 | Test backlog QA-3 to QA-18 (one test per readiness check, bounce thresholds, Gmail 429/invalid_grant, purge across all tables) | `docs/audit/qa.md` |
 | 16 | Remaining Companies/People/Search/Research screens are sample-only (now labelled) | UI-2 |
 | 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
-| 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
+| 18 | ~~Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead~~ **Done** in one process: the loser returns `in_flight` with no alert, and advancing a lead clears `exit_reason`. A cross-process overlap still raises the alert (it is genuinely ambiguous); alerts are never auto-resolved | FIX-2 |
 | 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
 | 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
 | 21 | ~~A reply-poll job that ends DONE is never revived by `ensurePolling`~~ **Done**: it is queued again as a recurring job (a job stuck RUNNING, IND-3, is still open) | IND-14 |

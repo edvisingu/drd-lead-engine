@@ -241,7 +241,9 @@ function awayUntil(db, orgId, campaignId, contactId, at) {
  * next step, or mark it Done. Used by the normal path and to repair progress
  * when a crash landed between the send and this bookkeeping. */
 function advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, at) {
-  db.prepare("UPDATE campaign_leads SET status='Active', step=?, last_sent_at=? WHERE id=?")
+  // exit_reason cleared: the step went out, so a reason left by an overlapping
+  // run is stale on an Active lead (roadmap item 18). Its alert stays open.
+  db.prepare("UPDATE campaign_leads SET status='Active', exit_reason=NULL, step=?, last_sent_at=? WHERE id=?")
     .run(step, at, lead.id);
   const next = seq[step];
   let scheduled = null;
@@ -257,6 +259,14 @@ function advanceLead(db, orgId, runner, campaignId, contactId, lead, seq, step, 
   }
   return scheduled;
 }
+
+/* Steps whose sending.send() is running in this process, as
+ * "campaign:contact:step". A second run that finds that step's QUEUED row
+ * while it is listed here is an overlap (a manual drain beside the runner),
+ * not a crash, so it stands down without an alert (roadmap item 18, FIX-2).
+ * A QUEUED row not listed here (a crash, another process) is still ambiguous
+ * and still goes to a person. */
+const inFlight = new Set();
 
 /* Execute one step for one lead. Called by the job runner.
  *
@@ -319,7 +329,11 @@ async function runStep(db, orgId, payload, now) {
     "SELECT id, state, attempted_at FROM sends WHERE campaign_id=? AND contact_id=? AND step=?" +
       " AND state != 'SKIPPED' ORDER BY queued_at DESC LIMIT 1"
   ).get(campaignId, contactId, step);
+  const flightKey = campaignId + ":" + contactId + ":" + step;
   if (prior) {
+    if (prior.state === "QUEUED" && inFlight.has(flightKey)) {
+      return { decision: "in_flight", priorSendId: prior.id };
+    }
     if (prior.state === "QUEUED" || prior.state === "FAILED") {
       // Ambiguous: a crash mid-send, or an error that may have come after the
       // provider accepted the message. Never retry blindly; a person decides.
@@ -407,11 +421,19 @@ async function runStep(db, orgId, payload, now) {
 
   // Hand to the single gate. Consent, suppression, caps, identification and
   // the footer all happen in there.
-  const result = await sending.send(db, orgId, {
-    contactId, campaignId, step,
-    subject: subject.text, body: body.text,
-    brandId: campaign.brand_id,
-  }, { now: at });
+  // Listed before the call, with no await since the prior check above, so an
+  // overlapping run in this process always sees either the key or nothing.
+  inFlight.add(flightKey);
+  let result;
+  try {
+    result = await sending.send(db, orgId, {
+      contactId, campaignId, step,
+      subject: subject.text, body: body.text,
+      brandId: campaign.brand_id,
+    }, { now: at });
+  } finally {
+    inFlight.delete(flightKey);
+  }
 
   if (result.state === "SKIPPED" && result.skip_reason === "duplicate_step") {
     // The database refused a second send of this step: another run already

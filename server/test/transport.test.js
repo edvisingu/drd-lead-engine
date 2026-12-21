@@ -324,6 +324,16 @@ section("A step is never sent twice, whatever re-runs it");
   ]);
   ok("two overlapping runs send once", wire - w0 === 1 && stepSends(b).length === 1,
     "wire=" + (wire - w0) + " " + JSON.stringify([r1.decision, r2.decision]));
+  // Roadmap item 18 (FIX-2): the loser used to raise a critical
+  // send_needs_review and leave exit_reason='prior_attempt_queued' on a lead
+  // the winner had moved on, although the mail went out exactly once.
+  ok("the loser sees the send in flight in this process", [r1.decision, r2.decision].sort().join() === "in_flight,sent",
+    JSON.stringify([r1, r2]));
+  ok("no critical send_needs_review is raised for it",
+    !sending.openAlerts(db, org).some((a) => a.kind === "send_needs_review" && a.subject === cid + ":" + b + ":1"),
+    JSON.stringify(sending.openAlerts(db, org)));
+  ok("the lead is Active with no stale exit_reason", leadOf(cid, b).status === "Active" && leadOf(cid, b).exit_reason == null,
+    JSON.stringify(leadOf(cid, b)));
 
   // 3. A crash after the send committed but before the lead was advanced.
   const c = mkContact(org, "crash@club.example");
