@@ -191,6 +191,25 @@ srv.listen(0, "127.0.0.1", async () => {
     ok("the app's own origin still works", same.status === 201, same.status);
     const noOrigin = await post({ "content-type": "application/json" }, JSON.stringify({ value: "csrf4@x.example" }));
     ok("a same-site request with no Origin header still works", noOrigin.status === 201, noOrigin.status);
+
+    // Roadmap item 19 (FIX-8): Host was compared to the Origin's host as raw
+    // text, so `Host: LOCALHOST:port`, or a default port spelled out on one
+    // side only, refused the app's own requests. fetch cannot set Host.
+    const port = new URL(base).port;
+    const rawPost = (host, origin, value) => new Promise((resolve) => {
+      const body = JSON.stringify({ value });
+      const rq = require("http").request({ host: "127.0.0.1", port, path: "/v1/suppressions", method: "POST",
+        headers: { host, origin, cookie, "content-type": "application/json", "content-length": Buffer.byteLength(body) } },
+        (res) => { res.resume(); resolve(res.statusCode); });
+      rq.on("error", () => resolve(0));
+      rq.end(body);
+    });
+    ok("Host is compared case-insensitively", await rawPost("LOCALHOST:" + port, "http://localhost:" + port, "csrf5@x.example") === 201);
+    ok("a default port on the Host side only still matches", await rawPost("localhost:80", "http://localhost", "csrf6@x.example") === 201);
+    ok("a default port on the Origin side only still matches", await rawPost("localhost", "http://localhost:80", "csrf7@x.example") === 201);
+    ok("a different port is still refused", await rawPost("localhost:" + port, "http://localhost:1", "csrf8@x.example") === 403);
+    ok("a different host is still refused", await rawPost("localhost:" + port, "http://evil.localhost:" + port, "csrf9@x.example") === 403);
+    ok("a Host with userinfo is refused", await rawPost("x@evil.example", "http://evil.example", "csrf10@x.example") === 403);
   }
 
   section("Logging out ends the session on the server (SEC-3)");

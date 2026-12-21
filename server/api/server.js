@@ -449,7 +449,13 @@ function create(opts) {
       const origin = req.headers.origin;
       if (origin) {
         let same = false;
-        try { same = new URL(origin).host === req.headers.host; } catch (e) { same = false; }
+        // Both sides through the URL parser with the Origin's scheme, so case
+        // and a spelled-out default port compare equal (roadmap item 19,
+        // FIX-8). A Host carrying userinfo, a path or spaces never matches.
+        try {
+          const o = new URL(origin), host = String(req.headers.host || "");
+          same = !!host && !/[@/\\?#\s]/.test(host) && o.host === new URL(o.protocol + "//" + host).host;
+        } catch (e) { same = false; }
         if (!same) return send(403, { error: "cross_site_request", message: "Requests from another site are refused." });
       }
       const hasBody = Number(req.headers["content-length"] || 0) > 0 || !!req.headers["transfer-encoding"];
