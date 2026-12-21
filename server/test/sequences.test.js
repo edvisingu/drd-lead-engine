@@ -333,6 +333,53 @@ section("A paused campaign stops sending");
   const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("a paused campaign does not send", res.decision === "campaign_not_active", JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
+  // Roadmap item 2 (ARCH-1): the step used to end there, its job DONE, so the
+  // follow-up was lost for good once the campaign was resumed.
+  ok("the step is deferred, not dropped", res.deferredUntil > Date.now() + 50 * 60000 &&
+    res.deferredUntil <= Date.now() + 3600000, JSON.stringify(res));
+  ok("a queued job will run it again then", !!db.prepare(
+    "SELECT 1 FROM jobs WHERE kind='sequence.step' AND state='QUEUED' AND run_at=? AND payload_json LIKE ?")
+    .get(res.deferredUntil || -1, "%" + ct + "%"));
+  const res2 = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
+  ok("a second run in the same hour queues no second job", db.prepare(
+    "SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
+    .get("%" + ct + "%").n === 1, JSON.stringify(res2));
+}
+
+section("Enrolling before Active, and pausing mid-sequence, strand nobody (ARCH-1)");
+{
+  const tick = async (cid) => {
+    db.prepare("UPDATE jobs SET run_at=? WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
+      .run(Date.now() - 1, '%"campaignId":"' + cid + '"%');
+    await runner.drain(db, { batchSize: 10 });
+  };
+  const sendsOf = (cid, step) => db.prepare("SELECT state FROM sends WHERE campaign_id=? AND step=?").all(cid, step);
+
+  const cid = mkCampaign(SEQ2, { status: "Draft" });
+  const ct = mkContact("staged@stagedclub.example", "Staged Director");
+  ok("a Draft campaign can be staged", seqs.enrol(db, ORG, cid, [ct]).enrolled === 1);
+  await runner.drain(db, { batchSize: 10 });
+  ok("staged step 1 does not send while Draft", sendsOf(cid, 1).length === 0);
+  ok("the lead is still Queued", db.prepare("SELECT status FROM campaign_leads WHERE campaign_id=?").get(cid).status === "Queued");
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("once Active, step 1 goes out", sendsOf(cid, 1).map((s) => s.state).join() === "SENT", JSON.stringify(sendsOf(cid, 1)));
+
+  db.prepare("UPDATE campaigns SET status='Paused' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("step 2 does not send while Paused", sendsOf(cid, 2).length === 0);
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("after resuming, step 2 goes out once", sendsOf(cid, 2).map((s) => s.state).join() === "SENT", JSON.stringify(sendsOf(cid, 2)));
+  ok("and the lead finishes", db.prepare("SELECT status FROM campaign_leads WHERE campaign_id=?").get(cid).status === "Done");
+
+  const done = mkCampaign(SEQ2, { status: "Completed" });
+  const ct2 = mkContact("over@overclub.example", "Over Director");
+  db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
+    .run(id("cl"), done, ct2, Date.now());
+  const r = await seqs.runStep(db, ORG, { campaignId: done, contactId: ct2, step: 1 });
+  ok("a Completed campaign still drops the step", r.decision === "campaign_not_active" && !r.deferredUntil &&
+    !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct2 + "%"), JSON.stringify(r));
 }
 
 section("An out-of-office reply defers the next step instead of sending into the void");

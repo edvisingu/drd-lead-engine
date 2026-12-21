@@ -273,6 +273,21 @@ async function runStep(db, orgId, payload, now) {
   const campaign = db.prepare("SELECT * FROM campaigns WHERE id=?").get(campaignId);
   if (!campaign) return { decision: "campaign_gone", campaignId };
   if (campaign.status !== "Active") {
+    // Draft (staged before start) and Paused campaigns keep their steps: the
+    // job comes back in an hour and runs then if the campaign is Active. It
+    // used to finish DONE here, so enrolling before Active or pausing mid-
+    // sequence lost the step for good (roadmap item 2, ARCH-1). This only
+    // delays: the step still goes through every check below and the gate.
+    // Any other status (Completed, Archived) ends the step as before.
+    if (campaign.status === "Draft" || campaign.status === "Paused") {
+      const bucket = Math.floor(at / HOUR);
+      const deferredUntil = at + HOUR;
+      runner.enqueue(db, orgId, "sequence.step", payload, {
+        runAt: deferredUntil,
+        idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + step + ":p" + bucket,
+      });
+      return { decision: "campaign_not_active", status: campaign.status, deferredUntil };
+    }
     return { decision: "campaign_not_active", status: campaign.status };
   }
 

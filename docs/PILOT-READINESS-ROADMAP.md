@@ -119,7 +119,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | Pri | Item | Source |
 |---|---|---|
 | 1 | Approval items A4 to A8 (A1 to A3 done) | above |
-| 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
+| 2 | Campaign lifecycle traps. ~~Enrolling before Active ends step jobs as DONE; pausing strands follow-ups~~ **Done**: a step for a Draft or Paused campaign is deferred an hour, not dropped. **Open (owner decision):** disarmed still marks leads Blocked; recovery is the audited resume route (17) | ARCH-1, BE-7 |
 | 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
 | 4 | ~~`campaigns.sent` counts drafts~~ **Done**: counts come from the sends table | ARCH-2 |
 | 5 | ~~Reply polling: one page, no Promotions~~ **Done**: up to 10 pages, all categories | BE-15 |
