@@ -2,6 +2,7 @@
 .git
 .github
 .coderabbit.yaml
+render.yaml
 node_modules
 scripts
 

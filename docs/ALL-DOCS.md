@@ -2,7 +2,7 @@
 
 Every Markdown file in the repository in one place, 50 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `245649c`. Each section heading shows the original file's path.
+Built from commit `6000483`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -155,6 +155,10 @@ uses sample data in `tmp/demo.db`, ignores any Google, Gmail or AI credentials
 on your machine, and cannot send email. `npm run simulate` shows one campaign
 run end to end, also without sending anything. Testers: follow
 [`docs/TESTER-GUIDE.md`](#doc-docs-tester-guide).
+
+To put a free, password-protected test copy online for others (sample data,
+cannot send, resets when idle), use Render with `render.yaml`:
+[`deploy/RENDER.md`](deploy/RENDER.md).
 
 ### Run it
 
@@ -2872,6 +2876,9 @@ stealing).
 ## `deploy/DEPLOY.md`
 
 ## Deploying to leads.drdlearn.com
+
+> Want a free **test** site with sample data for testers instead? See
+> [RENDER.md](RENDER.md). This page is for the real engine.
 
 ### Fastest path: one command
 

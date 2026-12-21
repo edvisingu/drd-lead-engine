@@ -1,5 +1,8 @@
 # Deploying to leads.drdlearn.com
 
+> Want a free **test** site with sample data for testers instead? See
+> [RENDER.md](RENDER.md). This page is for the real engine.
+
 ## Fastest path: one command
 
 On the server, as root:
