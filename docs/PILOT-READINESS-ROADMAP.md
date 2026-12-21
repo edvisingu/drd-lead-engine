@@ -139,7 +139,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
 | 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
 | 21 | A reply-poll job that ends DONE is never revived by `ensurePolling` | IND-14 |
-| 22 | `npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at. Never run it against the pilot DB | review of fixes |
+| 22 | ~~`npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at~~ **Done**: the seed refuses any database that is not demo or empty, and wipes and fills in one transaction | review of fixes |
 
 ## External requirements and pilot prerequisites
 

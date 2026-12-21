@@ -180,8 +180,10 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 `/var/lib/drd-lead-engine/drd.db*`, start it again. It does **not** re-seed: a
 fresh database starts empty, with one disarmed organization and no contacts.
 Demo data is only ever created by `npm run seed` (which sets `DRD_DEMO=1`).
-Never run the seed against the pilot database: it also clears the suppression
-list. Take a backup first (`npm run backup`, below).
+Never run the seed against the pilot database. It refuses any database that
+is not a demo or empty one (real contacts, consents, suppressions, sends or
+mailboxes), so a wipe of the suppression list fails safe, but take a backup
+first anyway (`npm run backup`, below).
 
 ---
 

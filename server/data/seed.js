@@ -46,6 +46,33 @@ function mulberry32(a) {
 
 function hashToken(t) { return crypto.createHash("sha256").update(t).digest("hex"); }
 
+/* Why `db` may not be wiped, or null if it may. Roadmap item 22: `npm run
+ * seed` sets DRD_DEMO=1 itself, so the env guard never protected a real
+ * database. Only a demo database (every org flagged demo_data, nothing but
+ * origin='demo' rows, no consents) or an empty one may be reseeded. `force`
+ * does not bypass this. */
+function wipeRefusal(db) {
+  const n = (sql) => db.prepare(sql).get().n;
+  const orgs = n("SELECT COUNT(*) n FROM organizations");
+  const nonDemoOrgs = n("SELECT COUNT(*) n FROM organizations WHERE demo_data IS NOT 1");
+  const realRows = n("SELECT COUNT(*) n FROM companies WHERE origin <> 'demo'") +
+    n("SELECT COUNT(*) n FROM contacts WHERE origin <> 'demo'");
+  const consents = n("SELECT COUNT(*) n FROM consents");
+  if (orgs > 0 && nonDemoOrgs === 0 && realRows === 0 && consents === 0) return null; // demo DB
+  const left = {
+    contacts: n("SELECT COUNT(*) n FROM contacts"),
+    companies: n("SELECT COUNT(*) n FROM companies"),
+    consents,
+    suppressions: n("SELECT COUNT(*) n FROM suppressions"),
+    sends: n("SELECT COUNT(*) n FROM sends WHERE state <> 'SKIPPED'"),
+    mailboxes: n("SELECT COUNT(*) n FROM mailboxes"),
+  };
+  const found = Object.keys(left).filter((k) => left[k] > 0);
+  if (!found.length) return null; // empty DB (a bare org from first boot is fine)
+  return "seed.js refuses to wipe this database: it is not a demo database and holds " +
+    found.map((k) => left[k] + " " + k).join(", ") + ". Point it at a new file instead.";
+}
+
 function seed(dbFile, opts) {
   opts = opts || {};
   // Opt-in guard. `force` exists for the test suite, which needs a known
@@ -58,6 +85,25 @@ function seed(dbFile, opts) {
     );
   }
   const db = open(dbFile);
+  const refusal = wipeRefusal(db);
+  if (refusal) { db.close(); throw new Error(refusal); }
+  // The wipe and the inserts commit together or not at all: a failure half
+  // way must not leave a database with its suppression list deleted.
+  db.exec("BEGIN IMMEDIATE");
+  let out;
+  try {
+    out = fillDemo(db, opts);
+    db.exec("COMMIT");
+  } catch (e) {
+    try { db.exec("ROLLBACK"); } catch (_) {}
+    db.close();
+    throw e;
+  }
+  db.close();
+  return out;
+}
+
+function fillDemo(db, opts) {
   const rnd = mulberry32(4242);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
@@ -209,7 +255,6 @@ function seed(dbFile, opts) {
   ["companies","contacts","campaigns","campaign_leads","conversations","messages","meetings","suppressions","icps","usage_events"]
     .forEach((t) => (counts[t] = db.prepare("SELECT COUNT(*) n FROM " + t).get().n));
 
-  db.close();
   return { token, counts };
 }
 
