@@ -22,7 +22,7 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
 2. Get the code
 
    ```bash
-   git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+   git clone --branch main https://github.com/edvisingu/drd-lead-engine.git
    cd drd-lead-engine
    ```
 
