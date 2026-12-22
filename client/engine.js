@@ -204,15 +204,26 @@ window.DRD_ENGINE = (function () {
         : co.signals.some((s) => /AI policy/.test(s)) ? "They have published an AI position publicly, which means the mandate exists and implementation is the open gap."
         : "No urgent trigger. Treat as a nurture-tier account rather than a priority send.",
       competitors: pickCompetitors(co),
-      initiatives: co.signals.length ? co.signals.map((s) => `Public signal: ${s}`) : ["No public initiatives detected"],
+      // A signal is a bare string with no source or date, so it is reported
+      // as recorded, not as a public fact (roadmap item 7, AI-2).
+      initiatives: co.signals.length ? co.signals.map((s) => `Recorded signal (not verified): ${s}`) : ["No initiatives recorded"],
       technologies: co.tech,
       decisionMaker: dm ? { name: dm.name, title: dm.title, seniority: dm.seniority, email: dm.email, status: dm.emailStatus } : null,
       angles: buildAngles(co, dm),
-      recommendation: co.signals.length >= 2 ? "Send now. Lead with the strongest trigger in the first line."
-        : co.signals.length === 1 ? "Send this week. Anchor on the single trigger and keep the ask small."
+      recommendation: co.signals.length >= 2 ? "Strong candidate. Verify a recorded trigger at its source before you mention it in a message."
+        : co.signals.length === 1 ? "Worth a send this week. Verify the recorded trigger at its source before you mention it, and keep the ask small."
         : "Hold for nurture. Not enough context for a credible personalized opener.",
-      sources: [`${co.domain} (site analysis)`, "Public job postings", "Funding & press records", "Technology fingerprint"],
+      sources: researchSources(co),
     };
+  }
+  /* What the report was actually built from. Nothing here fetches a website,
+   * job board or press record, so the list must not claim one was read
+   * (roadmap item 7, AI-1). Per-claim provenance needs a schema change. */
+  function researchSources(co) {
+    const from = !co.origin || co.origin === "demo" ? "Sample data (generated for the demo, not a real organization)"
+      : co.origin === "import" ? "Your imported list"
+      : "The company and contact fields you hold";
+    return [from, "No website, job board or press record was consulted"];
   }
   function overview(co) {
     const where = [co.city, co.country].filter(has).join(", ");
@@ -304,13 +315,14 @@ window.DRD_ENGINE = (function () {
     const tone = TONES[opts.tone || "consultative"];
     const first = person.name.split(" ")[0];
     const research = deepResearch(co, person);
-    const trigger = co.signals[0];
     const pain = firstPain(co);
     const goal = opts.goal || "book a short call";
 
-    const opener = trigger
-      ? `Saw ${co.name} ${trigger.toLowerCase()} — that usually means the AI question moves from "should we" to "how, and who owns it."`
-      : `I work with ${words(lc(co.industry), "teams")} around your size on ${pain}.`;
+    // No signal goes into the opener or the subject. A trigger may only be
+    // cited with a source link and an observed date under 90 days old, and
+    // signals are stored as bare strings, so none qualifies (roadmap item 7,
+    // AI-2). To bring triggers back, store {text, source_url, observed_at}.
+    const opener = `I work with ${words(lc(co.industry), "teams")} around your size on ${pain}.`;
 
     const middle = co.industry === "Higher Education"
       ? `Most institutions I work with have a policy statement but no faculty adoption path behind it. The gap shows up as inconsistent assessment rules and staff who quietly avoid the tools.`
@@ -320,15 +332,13 @@ window.DRD_ENGINE = (function () {
 
     const proof = `I run readiness audits and faculty/staff training cohorts that produce something defensible to a board, not a slide deck.`;
 
-    const subject = trigger
-      ? `${co.name} + ${trigger.toLowerCase()}`
-      : `${pain} at ${co.name}`;
+    const subject = `${pain} at ${co.name}`;
 
     const body = [tone.greet(first), "", opener, "", middle, "", proof, "", tone.close, tone.sign].join("\n");
 
     return { subject, body, tone: opts.tone || "consultative", goal,
       personalization: research.angles.slice(0, 2),
-      strength: trigger ? "High — anchored on a live trigger" : "Medium — sector-level personalization only" };
+      strength: "Medium — sector-level personalization only" };
   }
 
   function followUp(co, person, step) {

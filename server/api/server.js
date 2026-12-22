@@ -215,7 +215,7 @@ function create(opts) {
       country: r.country, region: r.region, city: r.city, size: r.size, revenue: r.revenue,
       founded: r.founded, traffic: r.traffic, tech: list(r.tech_json),
       signals: list(r.signals_json), funding: parseJSON(r.funding_json, null),
-      desc: r.description, pains: list(r.pains_json) };
+      desc: r.description, pains: list(r.pains_json), origin: r.origin };
   }
   const hydrateContact = (r) => r && ({ id: r.id, companyId: r.company_id, name: r.name, title: r.title,
     seniority: r.seniority, department: r.department, email: r.email, emailStatus: r.email_status,

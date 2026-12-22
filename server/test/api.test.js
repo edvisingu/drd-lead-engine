@@ -186,6 +186,56 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     }
   }
 
+  // Roadmap item 7 (AI-1, AI-2): every report listed "site analysis", job
+  // postings, press records and a technology fingerprint, none of which was
+  // ever read, and the opener stated a synthetic signal as fact ("Saw X ...").
+  section("Research names only what it read (roadmap 7)");
+  {
+    // The "No website, job board or press record was consulted" line is the
+    // honest one; every other line must not name a source that was not read.
+    const NEVER_READ = /^(?!No website).*(site analysis|job posting|press record|technology fingerprint|funding &)/i;
+    const imp = await api("POST", "/v1/research", { company_id: "co_imp_part", refresh: true });
+    const isrc = (imp.body && imp.body.data && imp.body.data.sources) || [];
+    ok("imported: sources claim nothing that was not read", isrc.length > 0 && !isrc.some((x) => NEVER_READ.test(x)), JSON.stringify(isrc));
+    ok("imported: sources say the data is your imported list", isrc.some((x) => /imported list/i.test(x)), JSON.stringify(isrc));
+    ok("imported: sources say no website, job board or press record was consulted",
+      isrc.some((x) => /no website, job board or press record was consulted/i.test(x)), JSON.stringify(isrc));
+
+    // A seeded (demo) company that carries signals.
+    const raw = require("../data/db.js").open(DB);
+    const sig = raw.prepare("SELECT c.id AS co, c.signals_json, ct.id AS ct FROM companies c JOIN contacts ct ON ct.company_id=c.id " +
+      "WHERE c.origin='demo' AND c.signals_json LIKE '[\"%' LIMIT 1").get();
+    raw.close();
+    ok("a seeded company with signals exists", !!sig, "");
+    const signals = JSON.parse(sig.signals_json);
+    const dr = await api("POST", "/v1/research", { company_id: sig.co, refresh: true });
+    const dsrc = (dr.body && dr.body.data && dr.body.data.sources) || [];
+    ok("demo: sources claim nothing that was not read", dsrc.length > 0 && !dsrc.some((x) => NEVER_READ.test(x)), JSON.stringify(dsrc));
+    ok("demo: sources say this is sample data", dsrc.some((x) => /sample data/i.test(x)), JSON.stringify(dsrc));
+    const inits = (dr.body && dr.body.data && dr.body.data.initiatives) || [];
+    ok("demo: signals are reported as recorded and not verified, not as public fact",
+      inits.length === signals.length && inits.every((x) => /^Recorded signal \(not verified\): /.test(x)), JSON.stringify(inits));
+    ok("demo: the recommendation asks for a trigger to be verified first",
+      /verify/i.test((dr.body && dr.body.data && dr.body.data.recommendation) || ""), dr.body && dr.body.data && dr.body.data.recommendation);
+
+    const de = await api("POST", "/v1/emails/generate", { contact_id: sig.ct });
+    eq("demo: email generate 200", de.status, 200);
+    const d = (de.body && de.body.data) || {};
+    ok("demo: the opener does not say 'Saw ...'", !/\bSaw\b/.test(d.body || ""), (d.body || "").slice(0, 200));
+    ok("demo: no signal text appears in the subject or body",
+      !signals.some((x) => (d.subject + "\n" + d.body).toLowerCase().includes(String(x).toLowerCase())), d.subject);
+    ok("demo: strength does not claim a live trigger", /sector-level/.test(d.strength || "") && !/trigger/i.test(d.strength || ""), d.strength);
+  }
+
+  // The browser engine works only on the bundled sample data (no origin).
+  {
+    const { ENGINE, DATA } = require("../data/shared.js");
+    const co = DATA.companies.find((c) => c.signals && c.signals.length);
+    const r = ENGINE.deepResearch(co);
+    ok("browser engine: sources label the bundled data as sample", r.sources.some((x) => /sample data/i.test(x)) &&
+      !r.sources.some((x) => /^(?!No website).*(site analysis|job posting|press record|fingerprint)/i.test(x)), JSON.stringify(r.sources));
+  }
+
   // ----------------------------------------------------------- campaigns
   section("Campaigns");
   const nc = await api("POST", "/v1/campaigns", { name: "Test Campaign", goal: "Book a call", budget: 5 });
