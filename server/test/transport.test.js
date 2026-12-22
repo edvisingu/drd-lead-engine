@@ -582,6 +582,74 @@ section("Readiness checks the setup that actually sends");
     (r2.checks.find((c) => c.key === "transport_available") || {}).status === "pass");
 }
 
+section("Gmail failure matrix: every failure is FAILED, the lead waits for a person (QA-6)");
+{
+  // QA-6 asks for 429/5xx/timeout to retry later without blocking the lead.
+  // That is deliberately NOT what happens: an automatic retry would make
+  // sending easier, and a 5xx or timeout may mean Gmail accepted the message,
+  // so a retry risks a second delivery. Every failure is FAILED, the lead is
+  // Blocked (send_failed) and resumed by a person (roadmap 17). This pins that
+  // safe behaviour; the retry question is left to the owner (NOTES.md).
+  //
+  // Each case: { token: [status, body] , api: [status, body] | "timeout" }.
+  const CASES = [
+    { name: "invalid_grant on token refresh", token: [400, '{"error":"invalid_grant","error_description":"Token has been expired or revoked."}'],
+      expect: /token exchange failed \[400\].*invalid_grant.*re-run the authorisation/ },
+    { name: "429 rate limit", api: [429, '{"error":{"code":429,"message":"User-rate limit exceeded"}}'],
+      expect: /gmail_429: User-rate limit exceeded.*back off/ },
+    { name: "500 server error", api: [500, '{"error":{"code":500,"message":"Backend Error"}}'], expect: /gmail_500: Backend Error/ },
+    { name: "socket timeout", api: "timeout", expect: /gmail request timed out/ },
+    { name: "non-JSON body (a 502 HTML page)", api: [502, "<html><body>Bad Gateway</body></html>"], expect: /gmail_502: <html>/ },
+  ];
+  const saved = https.request;
+  let current = null;
+  https.request = (opts, onRes) => {
+    const req = new EventEmitter();
+    req.write = () => {};
+    req.destroy = (e) => { if (e) req.emit("error", e); };
+    req.end = () => setTimeout(() => {
+      const isToken = opts.host === "oauth2.googleapis.com";
+      const spec = isToken ? (current.token || [200, '{"access_token":"at-qa6","expires_in":3600}'])
+        : (current.api || [200, '{"id":"m-qa6","threadId":"t-qa6"}']);
+      if (spec === "timeout") { req.emit("timeout"); return; }
+      const res = new EventEmitter(); res.statusCode = spec[0]; onRes(res);
+      res.emit("data", Buffer.from(spec[1])); res.emit("end");
+    }, 2);
+    return req;
+  };
+  try {
+    for (const [i, c] of CASES.entries()) {
+      current = c;
+      const org = mkOrg();
+      // A unique refresh token per case, so the cached access token from an
+      // earlier case never skips the token exchange.
+      sending.registerTransport("gmail-send", gmail.createTransport({
+        mode: "send", clientId: "cid", clientSecret: "csec", refreshToken: "rt-qa6-" + i }));
+      const mb = mkMailbox(org, "gmail-send", { daily_cap: 5 });
+      const cid = mkCampaign(org);
+      const ct = mkContact(org, "qa6-" + i + "@club.example");
+      seqs.enrol(db, org, cid, [ct]);
+      const unhandledBefore = unhandled.length;
+      let threw = null, res = null;
+      try { res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 }); } catch (e) { threw = e; }
+      await sleep(10);
+      const row = res && res.sendId ? sendRow(res.sendId) : null;
+      const lead = leadOf(cid, ct);
+      ok(c.name + ": runStep settles without throwing", !threw && res && res.decision === "failed", threw ? threw.message : JSON.stringify(res));
+      ok(c.name + ": no unhandled rejection", unhandled.length === unhandledBefore, JSON.stringify(unhandled.slice(unhandledBefore)));
+      ok(c.name + ": the row is FAILED and keeps the reason and hint", row && row.state === "FAILED" && c.expect.test(row.error || ""),
+        row && row.state + " " + row.error);
+      ok(c.name + ": the lead is Blocked (send_failed), not advanced, no step 2 queued",
+        lead.status === "Blocked" && lead.exit_reason === "send_failed" && !lead.step && step2Jobs(cid, ct) === 0,
+        lead.status + "/" + lead.exit_reason + "/" + lead.step);
+      ok(c.name + ": a send_failed alert was raised", alertsOf(org, "send_failed") === 1);
+      ok(c.name + ": nothing counted against the daily cap", sending.countSentToday(db, mb) === 0, "used=" + sending.countSentToday(db, mb));
+    }
+  } finally {
+    https.request = saved;
+  }
+}
+
 } finally {
   https.request = realRequest;
 }
