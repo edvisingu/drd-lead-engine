@@ -239,17 +239,35 @@ function linkFor(db, orgId, contactId, brandId, at) {
   return publicBase() + "/p/" + a.token;
 }
 
+/* For the authenticated review list only; the public page never calls this.
+ *
+ * A draft's reviewer_notes were returned once by POST and then lost, because
+ * the screen reloads the list (roadmap item 12). They are recomputed here from
+ * the research the draft was built from, so they need no column in db.js
+ * (frozen). Approved and revoked pages carry none: the review is over. */
 function list(db, orgId, filter) {
   ensure(db);
   const f = filter || {};
   const where = ["a.org_id=?"], args = [orgId];
   if (f.status && STATUSES.includes(f.status)) { where.push("a.status=?"); args.push(f.status); }
   if (f.contactId) { where.push("a.contact_id=?"); args.push(f.contactId); }
+  const report = db.prepare("SELECT report_json FROM research_reports WHERE id=?");
   return db.prepare(
     "SELECT a.*, c.name contact_name, c.email contact_email FROM personal_assets a" +
       " LEFT JOIN contacts c ON c.id=a.contact_id WHERE " + where.join(" AND ") +
       " ORDER BY a.updated_at DESC LIMIT 200"
-  ).all(...args).map(publicShape);
+  ).all(...args).map((a) => {
+    const out = publicShape(a);
+    if (a.status === "draft" && a.research_id) {
+      const rr = report.get(a.research_id);
+      if (rr) {
+        let r = null;
+        try { r = JSON.parse(rr.report_json || "{}"); } catch (e) {}
+        if (r) out.reviewer_notes = reviewerNotes(r);
+      }
+    }
+    return out;
+  });
 }
 
 function publicShape(a) {
@@ -295,15 +313,20 @@ function draftFromResearch(company, contact, research, brand) {
   return {
     headline: "A short note for " + (company ? company.name : first) + (brand && brand.name ? " from " + brand.name : ""),
     brief: lines.join("\n"),
-    reviewer_notes: {
-      whyNow: r.whyNow || null,
-      angles: (r.angles || []).slice(0, 5),
-      productFit: r.productFit || null,
-      warning: "Internal research for the reviewer. Verify every claim; none of this is shown to the prospect.",
-    },
+    reviewer_notes: reviewerNotes(r),
     ai_assisted: research ? research.source === "claude" : false,
     generator: "draftFromResearch" + (research ? ":" + research.source : ""),
     research_id: research ? research.id : null,
+  };
+}
+
+/* The seller-facing part of a research report, for the reviewer only. */
+function reviewerNotes(r) {
+  return {
+    whyNow: r.whyNow || null,
+    angles: (Array.isArray(r.angles) ? r.angles : []).slice(0, 5),
+    productFit: r.productFit || null,
+    warning: "Internal research for the reviewer. Verify every claim; none of this is shown to the prospect.",
   };
 }
 

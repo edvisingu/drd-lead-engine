@@ -129,7 +129,7 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | 9 | ~~Proxy-wide login lockout~~ **Done**: `DRD_TRUSTED_PROXY_HEADER` | SEC-7 |
 | 10 | ~~No CSP~~ **Done** | SEC-11 |
 | 11 | Tenant isolation: most tables have no org_id. Fine for one tenant; **never add a second org or a third-party key** | SEC-1 |
-| 12 | The Personal pages screen doesn't show `reviewer_notes` yet | `c78f13e` |
+| 12 | ~~The Personal pages screen doesn't show `reviewer_notes` yet~~ **Done**: `GET /v1/assets` recomputes them for drafts from the research the draft was built from (no new column), and the draft card shows them as "Research notes, for you only". Approved pages and the public `/p/` page never carry them | `c78f13e` |
 | 13 | Daily cap is off on DST changeover days | BE-16 |
 | 14 | Fixed +2 h retry caps throughput at about 12/day per mailbox at default settings | IND-11 |
 | 15 | Test backlog QA-4 to QA-18 (bounce thresholds, Gmail 429/invalid_grant, purge across all tables, ...). **QA-3 done**: one test per blocking readiness check (`stress.js` 14b) | `docs/audit/qa.md` |

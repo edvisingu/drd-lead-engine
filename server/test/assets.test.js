@@ -232,6 +232,57 @@ section("The public page, over real HTTP");
   srv.close();
 }
 
+section("The reviewer sees the research notes; the prospect never does (roadmap 12)");
+{
+  // reviewer_notes came back once from POST /v1/assets and were then lost:
+  // the Personal pages screen reloads GET /v1/assets, which never had them.
+  const NOTE = "Zebra-note: treat as a nurture-tier account";
+  const ANGLE = "Quokka-angle: reference an integration-friendly rollout";
+  const memory = require("../intel/research-memory.js");
+  const ct = mkContact("notes@notesclub.example", "Nora Notes", { company: "Notes Club" });
+  const coId = db.prepare("SELECT company_id FROM contacts WHERE id=?").get(ct).company_id;
+  memory.remember(db, coId, ct, { whyNow: NOTE, angles: [ANGLE], productFit: "Fit-note", _provider: "deterministic" });
+  const research = memory.latest(db, coId, { contactId: ct });
+  const draft = assets.draftFromResearch({ name: "Notes Club" }, { name: "Nora Notes" }, research, { name: "DRD Sports" });
+  const c = assets.create(db, ORG, { contact_id: ct, brand_id: BRAND, headline: draft.headline, brief: draft.brief,
+    research_id: draft.research_id, generator: draft.generator });
+  ok("a draft from research is created", c.ok === true, JSON.stringify(c));
+
+  const listed = assets.list(db, ORG, { contactId: ct })[0] || {};
+  ok("the listed draft carries reviewer_notes", !!listed.reviewer_notes, JSON.stringify(listed).slice(0, 200));
+  ok("they are the same notes POST returned", JSON.stringify(listed.reviewer_notes) === JSON.stringify(draft.reviewer_notes),
+    JSON.stringify(listed.reviewer_notes));
+
+  const hand = assets.create(db, ORG, Object.assign({ contact_id: mkContact("hand@handclub.example", "Hal Hand") }, GOOD));
+  const handRow = assets.list(db, ORG).find((a) => a.id === hand.id) || {};
+  ok("a hand-written draft (no research) has no reviewer_notes", hand.ok && !("reviewer_notes" in handRow), JSON.stringify(handRow).slice(0, 120));
+
+  const broken = assets.create(db, ORG, Object.assign({ contact_id: mkContact("gone@goneclub.example", "Gil Gone") }, GOOD,
+    { research_id: "rr_missing" }));
+  const brokenRow = assets.list(db, ORG).find((a) => a.id === broken.id) || {};
+  ok("a draft whose research is gone lists without notes, not an error", broken.ok && !("reviewer_notes" in brokenRow));
+
+  // Write the brief, approve it: the review is over and the notes go.
+  const aid = c.id || (c.asset && c.asset.id);
+  const up = assets.update(db, ORG, aid, { brief: "Hi Nora,\n\nA short note written by a person." });
+  ok("the brief is written by a person", up.ok === true, JSON.stringify(up));
+  const ap = assets.approve(db, ORG, aid, "Andre");
+  ok("and approved", ap.ok === true, JSON.stringify(ap));
+  const approvedRow = assets.list(db, ORG, { contactId: ct })[0] || {};
+  ok("an approved page lists without reviewer_notes", approvedRow.status === "approved" && !("reviewer_notes" in approvedRow),
+    JSON.stringify(approvedRow).slice(0, 160));
+
+  const srv = require("../api/server.js").create({ dbFile: DBFILE, quiet: true });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const token = db.prepare("SELECT token FROM personal_assets WHERE id=?").get(aid).token;
+  const r = await fetch("http://127.0.0.1:" + srv.address().port + "/p/" + token);
+  const html = await r.text();
+  ok("the public page is shown", r.status === 200, r.status);
+  ok("the public page holds none of the note text",
+    !/Zebra-note|Quokka-angle|Fit-note|nurture-tier|integration-friendly|Verify every claim/.test(html));
+  srv.close();
+}
+
   console.log("\n" + "=".repeat(62));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
