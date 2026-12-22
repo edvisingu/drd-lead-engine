@@ -297,6 +297,75 @@ function mkMailbox(db, orgId, over) {
       "state=" + r.state + " reason=" + r.skip_reason);
   }
 
+  // ============================ 7b. health thresholds at their exact lines
+  // QA-4: enforceHealth at the boundaries. Rows are written straight into
+  // sends so each case has an exact rate: 19 vs 20 sends (the sample floor),
+  // bounce 1.99/2.00/3.99/4.00 %, complaint 0.1/0.3 %, and a window that
+  // drops sends older than 7 days.
+  section("Health thresholds hold at their exact lines (QA-4)");
+  {
+    const DAY = 86400000;
+    const NOW = Date.now();
+    const co = mkCompany(db, "import");
+    const ct = mkContact(db, co, "import", "health@healthco.example");
+    const ins = db.prepare("INSERT INTO sends (id,org_id,contact_id,mailbox_id,state,queued_at,attempted_at) VALUES (?,?,?,?,?,?,?)");
+    // One fresh org and mailbox per case; rows as { state: count }, at `at`.
+    const run = (label, rows, at) => {
+      const orgId = freshOrg(db, { armed: true });
+      const address = "qa4-" + label.replace(/[^\w]+/g, "-") + "@sender.example";
+      const mb = mkMailbox(db, orgId, { address });
+      db.exec("BEGIN");
+      for (const [state, n] of Object.entries(rows)) {
+        for (let i = 0; i < n; i++) ins.run(id("sn"), orgId, ct, mb, state, at || NOW, at || NOW);
+      }
+      db.exec("COMMIT");
+      const res = sending.enforceHealth(db, orgId, mb, NOW);
+      const kinds = db.prepare("SELECT kind FROM alerts WHERE org_id=? AND subject=?").all(orgId, address).map((a) => a.kind).sort();
+      const status = db.prepare("SELECT status FROM mailboxes WHERE id=?").get(mb).status;
+      return { res, kinds, status, detail: label + ": " + JSON.stringify({ kinds, status, rates: res.rates }) };
+    };
+    const none = (o) => o.kinds.length === 0 && o.status === "Active" && o.res.paused === false;
+
+    // The sample floor: 20 sends.
+    let o = run("floor-19", { SENT: 18, BOUNCED: 1 });
+    ok("19 sends with one bounce (5.3%): below the floor, no alert and no pause", none(o) && o.res.rates.actionable === false, o.detail);
+    o = run("floor-19-all-bounced", { BOUNCED: 19 });
+    ok("19 sends all bounced: still below the floor, nothing fires", none(o), o.detail);
+    o = run("floor-20", { SENT: 19, BOUNCED: 1 });
+    ok("20 sends with one bounce (5%): actionable, and the mailbox pauses",
+      o.res.rates.actionable === true && o.status === "Paused" && o.kinds.join() === "mailbox_paused", o.detail);
+
+    // Bounce warn line 2%, pause line 4%.
+    o = run("bounce-1.99", { SENT: 9801, BOUNCED: 199 });
+    ok("bounce 1.99%: no alert", Math.abs(o.res.rates.bouncePct - 1.99) < 1e-9 && none(o), o.detail);
+    o = run("bounce-2.00", { SENT: 49, BOUNCED: 1 });
+    ok("bounce 2.00%: a warning, no pause", o.kinds.join() === "bounce_rate_warn" && o.status === "Active", o.detail);
+    o = run("bounce-3.99", { SENT: 9601, BOUNCED: 399 });
+    ok("bounce 3.99%: still a warning, no pause", Math.abs(o.res.rates.bouncePct - 3.99) < 1e-9 &&
+      o.kinds.join() === "bounce_rate_warn" && o.status === "Active", o.detail);
+    o = run("bounce-4.00", { SENT: 48, BOUNCED: 2 });
+    ok("bounce 4.00%: paused, with a critical alert", o.status === "Paused" && o.res.reason === "Bounce" &&
+      o.kinds.join() === "mailbox_paused", o.detail);
+
+    // Complaint warn line 0.1%, pause line 0.3%.
+    o = run("complaint-below-0.1", { SENT: 1000, COMPLAINED: 1 });
+    ok("complaint 0.0999% (1 in 1001): no alert", o.res.rates.complaintPct < 0.1 && none(o), o.detail);
+    o = run("complaint-0.1", { SENT: 999, COMPLAINED: 1 });
+    ok("complaint 0.1%: a warning, no pause", o.kinds.join() === "complaint_rate_warn" && o.status === "Active", o.detail);
+    o = run("complaint-below-0.3", { SENT: 998, COMPLAINED: 3 });
+    ok("complaint 0.2997% (3 in 1001): a warning, no pause", o.res.rates.complaintPct < 0.3 &&
+      o.kinds.join() === "complaint_rate_warn" && o.status === "Active", o.detail);
+    o = run("complaint-0.3", { SENT: 997, COMPLAINED: 3 });
+    ok("complaint 0.3%: paused, with a critical alert", o.status === "Paused" && o.res.reason === "Complaint" &&
+      o.kinds.join() === "mailbox_paused", o.detail);
+
+    // The 7-day window rolls: old sends drop out of both numerator and floor.
+    o = run("window-old", { SENT: 40, BOUNCED: 10 }, NOW - 7 * DAY - 1000);
+    ok("sends just over 7 days old drop out: 25% bounce, nothing fires", none(o) && o.res.rates.sent === 0, o.detail);
+    o = run("window-edge", { SENT: 40, BOUNCED: 10 }, NOW - 7 * DAY + 1000);
+    ok("the same sends just inside 7 days still pause the mailbox", o.status === "Paused" && o.res.rates.sent === 50, o.detail);
+  }
+
   // ================================= 8. unsubscribe is immediate, org-wide
   section("Unsubscribe — immediate, and covers every brand");
   {
