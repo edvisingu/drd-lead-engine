@@ -283,6 +283,68 @@ section("The reviewer sees the research notes; the prospect never does (roadmap 
   srv.close();
 }
 
+section("Public page edge cases over HTTP (QA-13)");
+{
+  const srv = require("../api/server.js").create({ dbFile: DBFILE, quiet: true });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = "http://127.0.0.1:" + srv.address().port;
+  const req = async (p, method) => { const r = await fetch(base + p, { method: method || "GET" });
+    return { status: r.status, text: await r.text(), h: r.headers }; };
+  const BRIEF = "Hi Quinn,\n\nThe Walrus-brief only this page should show.";
+  const mkLive = (email, name, over) => {
+    const ct = mkContact(email, name, over);
+    const d = assets.create(db, ORG, Object.assign({ contact_id: ct }, GOOD, { brief: BRIEF }));
+    assets.approve(db, ORG, d.id, "Andre");
+    return { ct, id: d.id, token: db.prepare("SELECT token FROM personal_assets WHERE id=?").get(d.id).token };
+  };
+  const loads = (aid) => db.prepare("SELECT loads FROM personal_assets WHERE id=?").get(aid).loads;
+
+  // Expired: the TTL has passed (the clock moved on, simulated by moving expires_at back).
+  const ex = mkLive("quinn@expiredclub.example", "Quinn Ex");
+  ok("before expiry the page is shown", (await req("/p/" + ex.token)).status === 200);
+  db.prepare("UPDATE personal_assets SET expires_at=? WHERE id=?").run(Date.now() - 1000, ex.id);
+  let r = await req("/p/" + ex.token);
+  ok("an expired page is 410", r.status === 410, r.status);
+  ok("an expired page shows no brief", !/Walrus-brief/.test(r.text));
+  ok("an expired page is not counted as a load", loads(ex.id) === 1, loads(ex.id));
+
+  // Consent lapsed, with no unsubscribe and no suppression.
+  const cl = mkLive("quinn@lapsedclub.example", "Quinn Lapsed");
+  ok("with live consent the page is shown", (await req("/p/" + cl.token)).status === 200);
+  db.prepare("UPDATE consents SET expires_at=? WHERE contact_id=?").run(Date.now() - 1000, cl.ct);
+  r = await req("/p/" + cl.token);
+  ok("once consent expires the page is 410, with no unsubscribe needed", r.status === 410, r.status);
+  ok("and shows no brief", !/Walrus-brief/.test(r.text));
+  ok("and {{asset_link}} stops resolving", assets.linkFor(db, ORG, cl.ct, BRAND) === undefined);
+
+  // Malformed and overlong tokens: never a 500, never anyone's brief.
+  const bad = ["/p/" + "a".repeat(5000), "/p/" + ex.token.slice(0, -1), "/p/%00", "/p/..%2F..%2Fetc%2Fpasswd",
+    "/p/" + cl.token + "%20", "/p/" + encodeURIComponent("' OR 1=1 --"), "/p/"];
+  for (const p of bad) {
+    r = await req(p);
+    ok("bad token " + JSON.stringify(p.slice(0, 40)) + " is 404 with no brief", r.status === 404 && !/Walrus-brief/.test(r.text),
+      r.status + " " + r.text.slice(0, 80));
+  }
+
+  // HEAD: no route answers it, so it is a 404 with no body, and no load counted.
+  const hd = mkLive("quinn@headclub.example", "Quinn Head");
+  r = await req("/p/" + hd.token, "HEAD");
+  ok("HEAD on a live page is not served (404), with no body", r.status === 404 && r.text === "", r.status + " " + r.text.slice(0, 60));
+  ok("HEAD does not count a load", loads(hd.id) === 0, loads(hd.id));
+
+  // A brand's own legal name overrides the org's in the page footer.
+  const lg = mkLive("quinn@legalclub.example", "Quinn Legal");
+  db.prepare("INSERT INTO brand_identities (org_id,brand_id,legal_name,updated_at) VALUES (?,?,?,?)")
+    .run(ORG, BRAND, "DRD Sports Legal Ltd.", Date.now());
+  r = await req("/p/" + lg.token);
+  ok("with a brand legal name, the page is shown", r.status === 200, r.status);
+  const foot = (r.text.split("<footer>")[1] || "");
+  ok("the footer names the brand's legal entity", foot.includes("DRD Sports Legal Ltd."), foot.slice(0, 200));
+  ok("the footer still gives the mailing address", foot.includes("1 St, Toronto ON"), foot.slice(0, 200));
+  db.prepare("DELETE FROM brand_identities WHERE org_id=? AND brand_id=?").run(ORG, BRAND);
+  srv.close();
+}
+
   console.log("\n" + "=".repeat(62));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
