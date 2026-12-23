@@ -338,13 +338,48 @@ section("A paused campaign stops sending");
   // follow-up was lost for good once the campaign was resumed.
   ok("the step is deferred, not dropped", res.deferredUntil > Date.now() + 50 * 60000 &&
     res.deferredUntil <= Date.now() + 3600000, JSON.stringify(res));
-  ok("a queued job will run it again then", !!db.prepare(
-    "SELECT 1 FROM jobs WHERE kind='sequence.step' AND state='QUEUED' AND run_at=? AND payload_json LIKE ?")
-    .get(res.deferredUntil || -1, "%" + ct + "%"));
-  const res2 = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
-  ok("a second run in the same hour queues no second job", db.prepare(
-    "SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
-    .get("%" + ct + "%").n === 1, JSON.stringify(res2));
+  // The runner puts the same job row back for then (rescheduleAt), so runStep
+  // itself enqueues nothing: an extra row each hour grew the jobs table for as
+  // long as the campaign stayed paused.
+  ok("it asks the runner to bring its job back then", res.rescheduleAt === res.deferredUntil, JSON.stringify(res));
+  ok("runStep enqueued no job of its own",
+    !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct + "%"));
+  const key = "seq:" + cid + ":" + ct + ":1";
+  const job = runner.enqueue(db, ORG, "sequence.step", { campaignId: cid, contactId: ct, step: 1 }, { idempotencyKey: key });
+  await runner.drain(db, { batchSize: 10 });
+  const row = db.prepare("SELECT state, run_at FROM jobs WHERE id=?").get(job.id);
+  ok("through the runner, a queued job will run it again in about an hour", row.state === "QUEUED" &&
+    row.run_at > Date.now() + 50 * 60000 && row.run_at <= Date.now() + 3600000, JSON.stringify(row));
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, job.id);
+  await runner.drain(db, { batchSize: 10 });
+  ok("a second run queues no second job", db.prepare(
+    "SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct + "%").n === 1);
+  db.prepare("UPDATE campaigns SET status='Completed' WHERE id=?").run(cid); // let its job finish
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, job.id);
+  await runner.drain(db, { batchSize: 10 });
+}
+
+section("A campaign paused for days keeps one job per step, and sends once on resume");
+{
+  const tick = async (cid) => {
+    db.prepare("UPDATE jobs SET run_at=? WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
+      .run(Date.now() - 1, '%"campaignId":"' + cid + '"%');
+    await runner.drain(db, { batchSize: 10 });
+  };
+  const cid = mkCampaign(SEQ2, { status: "Paused" });
+  const ct = mkContact("longpause@longpauseclub.example", "Long Pause Director");
+  ok("a lead can be staged on a paused campaign", seqs.enrol(db, ORG, cid, [ct]).enrolled === 1);
+  const jobsOf = () => db.prepare("SELECT state, COUNT(*) n FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ? GROUP BY state")
+    .all('%"contactId":"' + ct + '"%');
+  for (let i = 0; i < 48; i++) await tick(cid); // two days of hourly wake-ups
+  const rows = jobsOf();
+  ok("48 hourly ticks while paused leave exactly one sequence.step row for the lead",
+    rows.length === 1 && rows[0].state === "QUEUED" && rows[0].n === 1, JSON.stringify(rows));
+  ok("nothing was sent while paused", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  const sent = db.prepare("SELECT state FROM sends WHERE campaign_id=? AND step=1").all(cid);
+  ok("after resuming, step 1 goes out exactly once", sent.map((s) => s.state).join() === "SENT", JSON.stringify(sent));
 }
 
 section("Enrolling before Active, and pausing mid-sequence, strand nobody (ARCH-1)");

@@ -49,7 +49,8 @@ const DEFAULTS = {
 const handlers = new Map();
 
 /* Register a handler. Signature: async (payload, ctx) => result
- * Throwing schedules a retry; returning marks the job done. */
+ * Throwing schedules a retry; returning marks the job done, unless a one-off
+ * job returns { rescheduleAt }, which re-queues the same row for that time. */
 function register(kind, fn) {
   if (typeof fn !== "function") throw new Error("handler for " + kind + " must be a function");
   handlers.set(kind, fn);
@@ -171,6 +172,19 @@ async function runOne(db, job, opts) {
       return { id: job.id, state: "QUEUED", repeated: true, result };
     }
 
+    // A one-off job whose handler says "not yet" (result.rescheduleAt, an
+    // epoch-ms time) goes back to QUEUED on the same row: same idempotency
+    // key, attempts reset, nothing new enqueued. A paused campaign used to
+    // enqueue a fresh row every hour instead, so its jobs grew without limit
+    // while the original rows piled up as DONE.
+    if (result && typeof result.rescheduleAt === "number" && Number.isFinite(result.rescheduleAt)) {
+      db.prepare(
+        "UPDATE jobs SET state='QUEUED', run_at=?, lease_until=NULL, worker=NULL," +
+          " attempts=0, error=NULL, result_json=?, updated_at=? WHERE id=?"
+      ).run(result.rescheduleAt, JSON.stringify(result), now(), job.id);
+      return { id: job.id, state: "QUEUED", rescheduled: true, result };
+    }
+
     db.prepare("UPDATE jobs SET state='DONE', lease_until=NULL, result_json=?, error=NULL, updated_at=? WHERE id=?")
       .run(JSON.stringify(result === undefined ? null : result), now(), job.id);
     return { id: job.id, state: "DONE", result };
@@ -228,7 +242,8 @@ async function drain(db, opts) {
     claimed: jobs.length,
     done: results.filter((r) => r.state === "DONE").length,
     repeated: results.filter((r) => r.repeated).length,
-    retried: results.filter((r) => r.state === "QUEUED" && !r.repeated).length,
+    rescheduled: results.filter((r) => r.rescheduled).length,
+    retried: results.filter((r) => r.state === "QUEUED" && !r.repeated && !r.rescheduled).length,
     dead: results.filter((r) => r.state === "DEAD").length,
     results,
   };

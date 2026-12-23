@@ -172,6 +172,37 @@ section("Crash safety — an expired lease is reclaimed");
   ok("work was not lost", db.prepare("SELECT state FROM jobs WHERE id=?").get(e.id).state === "DONE");
 }
 
+section("A handler can ask for its job to come back later, on the same row");
+{
+  let runs = 0;
+  const later = Date.now() + 3600000;
+  runner.register("not_yet", async () => { runs++; return { decision: "not_yet", rescheduleAt: later }; });
+  const e = runner.enqueue(db, ORG, "not_yet", { n: 7 }, { idempotencyKey: "not_yet:7" });
+  const before = db.prepare("SELECT COUNT(*) n FROM jobs").get().n;
+  const r = await runner.drain(db);
+  ok("the handler ran once", runs === 1, "runs=" + runs);
+  ok("the summary counts it as rescheduled, not done or retried", r.rescheduled === 1 && r.done === 0 && r.retried === 0,
+    JSON.stringify(r).slice(0, 160));
+  const row = db.prepare("SELECT state, run_at, attempts, error, idempotency_key, lease_until, worker FROM jobs WHERE id=?").get(e.id);
+  ok("the same row is QUEUED again at the requested time", row.state === "QUEUED" && row.run_at === later, JSON.stringify(row));
+  ok("attempts are reset, so waiting never burns retries", row.attempts === 0, "attempts=" + row.attempts);
+  ok("no error, no lease, no worker", row.error === null && row.lease_until === null && row.worker === null, JSON.stringify(row));
+  ok("it keeps its idempotency key", row.idempotency_key === "not_yet:7");
+  ok("no new row was created", db.prepare("SELECT COUNT(*) n FROM jobs").get().n === before);
+  ok("a repeated enqueue is still a duplicate of that row",
+    runner.enqueue(db, ORG, "not_yet", { n: 7 }, { idempotencyKey: "not_yet:7" }).id === e.id);
+  const again = await runner.drain(db);
+  ok("it is not run again before that time", again.claimed === 0 && runs === 1, "claimed=" + again.claimed);
+  for (let i = 0; i < 5; i++) {
+    db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, e.id);
+    await runner.drain(db);
+  }
+  const after = db.prepare("SELECT state, attempts FROM jobs WHERE id=?").get(e.id);
+  ok("five more deferrals: still QUEUED, never DEAD, still one row", runs === 6 && after.state === "QUEUED" &&
+    after.attempts === 0 && db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='not_yet'").get().n === 1, JSON.stringify(after));
+  db.prepare("UPDATE jobs SET state='DONE' WHERE id=?").run(e.id); // out of the way of later sections
+}
+
 section("Two workers cannot claim the same job");
 {
   runner.register("contended", async () => "ok");

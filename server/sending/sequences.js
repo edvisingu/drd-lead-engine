@@ -289,14 +289,14 @@ async function runStep(db, orgId, payload, now) {
     // sequence lost the step for good (roadmap item 2, ARCH-1). This only
     // delays: the step still goes through every check below and the gate.
     // Any other status (Completed, Archived) ends the step as before.
+    //
+    // The runner re-queues this same job row (rescheduleAt) rather than this
+    // code enqueueing a new one each hour, which grew the jobs table without
+    // limit for as long as a campaign stayed paused. One row per step: none
+    // lost, none duplicated, and its original idempotency key is kept.
     if (campaign.status === "Draft" || campaign.status === "Paused") {
-      const bucket = Math.floor(at / HOUR);
       const deferredUntil = at + HOUR;
-      runner.enqueue(db, orgId, "sequence.step", payload, {
-        runAt: deferredUntil,
-        idempotencyKey: "seq:" + campaignId + ":" + contactId + ":" + step + ":p" + bucket,
-      });
-      return { decision: "campaign_not_active", status: campaign.status, deferredUntil };
+      return { decision: "campaign_not_active", status: campaign.status, deferredUntil, rescheduleAt: deferredUntil };
     }
     return { decision: "campaign_not_active", status: campaign.status };
   }
