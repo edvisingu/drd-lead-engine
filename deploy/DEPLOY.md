@@ -248,6 +248,16 @@ replacing (`pre-restore-*.db` in the backup folder, never pruned), renames the
 copy into place, deletes the old `-wal` and `-shm` files and verifies the
 result. It prints the restored row counts.
 
+**A running server blocks the restore, even with `--force`.** The server writes
+its pid to `$DRD_DB_PATH.server.pid` when it starts and removes it when it
+stops. While that pid is alive, restore refuses with `server_running`: a
+restore under a live server loses everything the server writes after the
+rename, unsubscribes included, and an empty `-wal` does not prove the server is
+stopped. Run `systemctl stop drd-lead-engine` (or stop the container) first. A
+lock left by a crash names a dead pid and is ignored. The check only sees
+servers on the same host: never restore from a second machine or container
+that shares the database volume.
+
 Before the copy goes live it is made safe:
 
 - A file without the app's tables is refused (`not_a_drd_database`), even

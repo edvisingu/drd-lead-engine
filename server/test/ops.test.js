@@ -174,6 +174,56 @@ section("A restored database is safe to start: disarmed, unsubscribes kept (revi
   ok("and the database is untouched", fs.statSync(sFile).mtimeMs === before);
 }
 
+section("A restore refuses to replace a database a server is running on");
+const lockChecks = async () => {
+  const { spawn, spawnSync } = require("child_process");
+  const lFile = path.join(dir, "served.db");
+  const lOut = path.join(dir, "served-backups");
+  const l = open(lFile);
+  l.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('org_root','L','Growth',0,0,0,?)").run(Date.now());
+  l.close(); // closed and checkpointed: the -wal check alone sees nothing wrong
+  const good = backup.run({ dbFile: lFile, outDir: lOut, now: new Date("2026-12-04T10:00:00Z") });
+  ok("a backup to restore from", good.ok === true, JSON.stringify(good));
+  const lock = backup.serverLockFile(lFile);
+  ok("the lock sits beside the database", lock === path.resolve(lFile) + ".server.pid", lock);
+
+  fs.writeFileSync(lock, String(process.pid) + "\n"); // this process is alive: stands in for a server
+  const before = fs.statSync(lFile).mtimeMs;
+  const busy = backup.restore(good.file, { dbFile: lFile, outDir: lOut });
+  ok("refused while a live server holds the lock", busy.ok === false && busy.error === "server_running" && busy.pid === process.pid, JSON.stringify(busy));
+  const forced = backup.restore(good.file, { dbFile: lFile, outDir: lOut, force: true });
+  ok("refused with --force too", forced.ok === false && forced.error === "server_running", JSON.stringify(forced));
+  ok("and the database is untouched", fs.statSync(lFile).mtimeMs === before);
+
+  const dead = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+  fs.writeFileSync(lock, dead.stdout.trim() + "\n"); // a crashed server: its pid no longer exists
+  const stale = backup.restore(good.file, { dbFile: lFile, outDir: lOut });
+  ok("a stale lock (dead pid) does not block a restore", stale.ok === true, JSON.stringify(stale));
+  fs.rmSync(lock, { force: true });
+
+  // The real server writes the lock at start and removes it on SIGTERM.
+  const sFile = path.join(dir, "spawned.db");
+  const env = Object.assign({}, process.env, { DRD_DB_PATH: sFile, PORT: "0", HOST: "127.0.0.1" });
+  const child = spawn(process.execPath, ["--no-warnings", path.join(__dirname, "..", "api", "server.js")], { env, stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  child.stdout.on("data", (b) => { out += b; });
+  child.stderr.on("data", (b) => { out += b; });
+  const exited = new Promise((res) => child.on("exit", (code, sig) => res({ code, sig })));
+  const sLock = backup.serverLockFile(sFile);
+  const waitFor = async (cond, ms) => { const end = Date.now() + ms; while (Date.now() < end) { if (cond()) return true; await new Promise((r) => setTimeout(r, 50)); } return cond(); };
+  const listening = await waitFor(() => /API on 127\.0\.0\.1:/.test(out), 10000);
+  ok("a spawned server on a throwaway database starts", listening, out.slice(0, 300));
+  const held = fs.existsSync(sLock) ? fs.readFileSync(sLock, "utf8").trim() : "";
+  ok("it writes the lock with its own pid", held === String(child.pid), "lock=" + held + " pid=" + child.pid);
+  ok("restore names it as running", backup.serverHolding(sFile) === child.pid);
+  child.kill("SIGTERM");
+  const how = await Promise.race([exited, new Promise((r) => setTimeout(() => r(null), 10000))]);
+  if (!how) child.kill("SIGKILL");
+  ok("it exits on SIGTERM", !!how && how.code === 0, JSON.stringify(how));
+  ok("and removes the lock on the way out", !fs.existsSync(sLock));
+};
+
+lockChecks().catch((e) => { fail++; failures.push("lock checks crashed"); console.log("  FAIL lock checks crashed: " + (e && e.stack)); }).then(() => {
 db.close();
 console.log("\n" + "=".repeat(56));
 if (fail === 0) console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
@@ -181,3 +231,4 @@ else { console.log("\x1b[1m\x1b[31m" + pass + " passed, " + fail + " FAILED\x1b[
 console.log("=".repeat(56));
 try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
 finish(fail === 0 ? 0 : 1);
+});

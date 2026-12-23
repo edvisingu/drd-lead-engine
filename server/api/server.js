@@ -592,6 +592,13 @@ if (require.main === module) {
     console.error("Database check failed:", e.message);
   }
 
+  // Mark this database as served, so a restore refuses to replace it under a
+  // running server (it would lose every write after the rename, unsubscribes
+  // included). Removed on exit; a lock left by a crash names a dead pid and is
+  // ignored by restore.
+  try { require("../data/backup.js").holdServerLock(require("../data/db.js").DEFAULT_DB); }
+  catch (e) { console.error("Could not write the server lock:", e.message); }
+
   // Register job handlers before the loop starts, so an enqueued job never
   // finds its kind unregistered and dies as a deployment error.
   {

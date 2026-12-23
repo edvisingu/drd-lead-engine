@@ -112,7 +112,9 @@ function run(opts) {
  *
  *  1. the backup must pass verify();
  *  2. a file is never restored over itself;
- *  3. a non-empty -wal beside the target means a server may still be running,
+ *  3. a live server holding <db>.server.pid is refused (server_running), even
+ *     with force; a lock whose pid is dead is ignored;
+ *     a non-empty -wal beside the target means a server may still be running,
  *     or writes are not yet checkpointed: refused unless force;
  *  4. the backup is copied to a temporary file next to the target and checked
  *     there, before anything is replaced;
@@ -131,6 +133,39 @@ function run(opts) {
  *  8. the result is verified again.
  * A file without the app's core tables is refused (not_a_drd_database), even
  * with --force. */
+/* The running server's lock: <db>.server.pid holds the pid of the process
+ * serving that database. A restore while a server runs loses whatever the
+ * server writes after the rename (unsubscribes included), and an empty -wal
+ * does not mean nothing is running, so the WAL check alone could not catch it.
+ * The lock proves a live server on THIS host only (pid namespace); a dead pid
+ * is a stale lock from a crash or SIGKILL and is ignored. */
+function serverLockFile(dbFile) { return path.resolve(dbFile) + ".server.pid"; }
+
+function pidAlive(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; }
+  catch (e) { return e.code === "EPERM"; } // exists, owned by another user
+}
+
+/* The pid of a live server holding dbFile's lock, or null. */
+function serverHolding(dbFile) {
+  let pid;
+  try { pid = parseInt(fs.readFileSync(serverLockFile(dbFile), "utf8").trim(), 10); }
+  catch (e) { return null; }
+  return pidAlive(pid) ? pid : null;
+}
+
+/* Called by server.js at start. Removes the lock on exit only if it is still ours. */
+function holdServerLock(dbFile) {
+  const lock = serverLockFile(dbFile);
+  fs.writeFileSync(lock, String(process.pid) + "\n", { mode: 0o600 });
+  process.on("exit", () => {
+    try { if (fs.readFileSync(lock, "utf8").trim() === String(process.pid)) fs.rmSync(lock, { force: true }); }
+    catch (e) { /* already gone */ }
+  });
+  return lock;
+}
+
 function restore(file, opts) {
   const o = opts || {};
   const src = file ? path.resolve(file) : "";
@@ -142,6 +177,13 @@ function restore(file, opts) {
   if (missing.length) return { ok: false, error: "not_a_drd_database", missingTables: missing, file: src };
   const real = (f) => { try { return fs.realpathSync(f); } catch (e) { return f; } };
   if (real(src) === real(dbFile)) return { ok: false, error: "same_file", file: src };
+  // A live server is refused even with --force: --force is for a WAL left
+  // behind by a crash, and overriding a running server loses its later writes.
+  const holder = serverHolding(dbFile);
+  if (holder) {
+    return { ok: false, error: "server_running", pid: holder, lock: serverLockFile(dbFile),
+      message: "A server (pid " + holder + ") is serving this database. Stop the service first; --force does not override this." };
+  }
   const wal = dbFile + "-wal";
   if (!o.force && fs.existsSync(wal) && fs.statSync(wal).size > 0) {
     return { ok: false, error: "wal_not_empty", wal,
@@ -268,7 +310,7 @@ function makeSafe(file, previous, label, now) {
   return out;
 }
 
-module.exports = { run, verify, prune, restore };
+module.exports = { run, verify, prune, restore, serverLockFile, serverHolding, holdServerLock };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
