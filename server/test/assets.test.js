@@ -262,6 +262,15 @@ section("The reviewer sees the research notes; the prospect never does (roadmap 
   const brokenRow = assets.list(db, ORG).find((a) => a.id === broken.id) || {};
   ok("a draft whose research is gone lists without notes, not an error", broken.ok && !("reviewer_notes" in brokenRow));
 
+  // Review of e49ef65: POST /v1/assets with a headline and brief passes the
+  // client's research_id through unchecked. The list must not then show
+  // another company's research on this contact's draft.
+  const other = assets.create(db, ORG, Object.assign({ contact_id: mkContact("b@otherclub.example", "Bea Other", { company: "Other Club" }) }, GOOD,
+    { research_id: draft.research_id }));
+  const otherRow = assets.list(db, ORG).find((a) => a.id === other.id) || {};
+  ok("a draft pointing at another company's research lists without those notes",
+    other.ok && !("reviewer_notes" in otherRow), JSON.stringify(otherRow.reviewer_notes || null));
+
   // Write the brief, approve it: the review is over and the notes go.
   const aid = c.id || (c.asset && c.asset.id);
   const up = assets.update(db, ORG, aid, { brief: "Hi Nora,\n\nA short note written by a person." });

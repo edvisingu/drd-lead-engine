@@ -251,7 +251,11 @@ function list(db, orgId, filter) {
   const where = ["a.org_id=?"], args = [orgId];
   if (f.status && STATUSES.includes(f.status)) { where.push("a.status=?"); args.push(f.status); }
   if (f.contactId) { where.push("a.contact_id=?"); args.push(f.contactId); }
-  const report = db.prepare("SELECT report_json FROM research_reports WHERE id=?");
+  // research_id can come from the client (POST with headline and brief), so
+  // a report is only shown on a draft for a contact at the report's company
+  // (review of e49ef65).
+  const report = db.prepare("SELECT r.report_json FROM research_reports r JOIN contacts c ON c.company_id = r.company_id" +
+    " WHERE r.id=? AND c.id=?");
   return db.prepare(
     "SELECT a.*, c.name contact_name, c.email contact_email FROM personal_assets a" +
       " LEFT JOIN contacts c ON c.id=a.contact_id WHERE " + where.join(" AND ") +
@@ -259,7 +263,7 @@ function list(db, orgId, filter) {
   ).all(...args).map((a) => {
     const out = publicShape(a);
     if (a.status === "draft" && a.research_id) {
-      const rr = report.get(a.research_id);
+      const rr = report.get(a.research_id, a.contact_id);
       if (rr) {
         let r = null;
         try { r = JSON.parse(rr.report_json || "{}"); } catch (e) {}
