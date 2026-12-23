@@ -116,7 +116,7 @@ srv.listen(0,"127.0.0.1",async()=>{
 
   console.log("\n9. Unauthenticated access to private routes is refused");
   const bad=await fetch(base+"/v1/readiness");
-  ok("readiness requires auth",bad.status===401||bad.status===403,bad.status);
+  ok("readiness requires auth (401, QA-16 F14)",bad.status===401,bad.status);
 
   console.log("\n10. Reply polling is scheduled for a Gmail mailbox, and callers cannot pick the credential");
   r=await call("POST","/v1/mailboxes",{address:"replies@example.invalid",provider:"gmail-draft",status:"Active",credential_env:"GMAIL_REFRESH_E2E",daily_cap:20,min_gap_seconds:0});

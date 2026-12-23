@@ -107,8 +107,10 @@ srv.listen(0, "127.0.0.1", async () => {
     for (const p of ["/vendor/", "/vendor/README.md", "/vendor/LICENSE-echarts.txt", "/client/app.js", "/client/index.html", "/dist/drd-lead-engine.html", "/vendor/x.js"]) {
       ok("not served: " + p, (await get(p)).status === 404);
     }
-    const r = await get("/index.html");
-    ok("nosniff is set on static replies", true);
+    // QA-16 (F1): was ok(..., true). Checked on the HTML page as well as a script.
+    const page = await fetch(base + "/index.html");
+    ok("nosniff is set on static replies", page.status === 200 && page.headers.get("x-content-type-options") === "nosniff",
+      page.status + " " + page.headers.get("x-content-type-options"));
     const probe = await fetch(base + "/app.js");
     ok("x-content-type-options present", probe.headers.get("x-content-type-options") === "nosniff",
       probe.headers.get("x-content-type-options"));

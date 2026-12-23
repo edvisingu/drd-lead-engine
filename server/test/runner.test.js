@@ -259,7 +259,11 @@ section("Queue health is observable");
   const st = runner.stats(db, ORG);
   ok("states are counted", typeof st.byState === "object" && Object.keys(st.byState).length > 0,
     JSON.stringify(st.byState));
-  ok("dead jobs are grouped by kind", Array.isArray(st.dead));
+  // QA-16 (F13): was Array.isArray(st.dead). Earlier sections left DEAD jobs.
+  const deadInDb = db.prepare("SELECT kind, COUNT(*) n FROM jobs WHERE org_id=? AND state='DEAD' GROUP BY kind ORDER BY kind").all(ORG)
+    .map((r) => r.kind + ":" + r.n).join(",");
+  const deadInStats = st.dead.slice().sort((a, b) => (a.kind < b.kind ? -1 : 1)).map((r) => r.kind + ":" + r.n).join(",");
+  ok("dead jobs are grouped by kind", deadInDb.length > 0 && deadInStats === deadInDb, deadInStats + " vs " + deadInDb);
   ok("registered handlers are listed", st.handlers.includes("echo"));
   // Make something overdue and confirm it is reported: this is how "nothing is
   // draining" becomes visible instead of being inferred from silence.

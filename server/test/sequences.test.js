@@ -436,9 +436,13 @@ section("Status reporting answers 'where is everybody'");
   ok("leads are counted by status", Object.keys(st.leadsByStatus).length > 0, JSON.stringify(st.leadsByStatus));
   ok("sends are counted by state", (st.sendsByState.SENT || 0) === 5, JSON.stringify(st.sendsByState));
   ok("pending steps are counted", st.stepsPending === 5, "pending=" + st.stepsPending);
-  ok("reply rate is null before any reply", st.replyRatePct === 0 || st.replyRatePct === null,
+  // QA-16 (F13): these accepted 0 or null, and any array.
+  ok("reply rate is 0 with five sent and no reply", st.replyRatePct === 0 && st.realReplies === 0,
     String(st.replyRatePct));
-  ok("skip reasons are listed", Array.isArray(st.skipReasons));
+  ok("no skip reasons when every send went out", Array.isArray(st.skipReasons) && st.skipReasons.length === 0,
+    JSON.stringify(st.skipReasons));
+  const idle = seqs.status(db, ORG, mkCampaign(SEQ2));
+  ok("reply rate is null when nothing was sent", idle.replyRatePct === null, String(idle.replyRatePct));
 }
 
 section("A stopped lead can be resumed by a person, safely (FIX-3, ARCH-1)");

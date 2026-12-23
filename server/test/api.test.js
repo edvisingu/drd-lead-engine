@@ -301,6 +301,8 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
 
   // compliance intent auto-suppresses
   const fresh2 = threads.find((c) => !c.hot && c.id !== fresh.id);
+  // QA-16 (F3): the block below used to vanish without a FAIL if the seed changed.
+  ok("found a second thread for the unsubscribe checks", !!fresh2, "");
   if (fresh2) {
     const un = await api("POST", "/v1/conversations/" + fresh2.id + "/inbound", { body: "Please remove me from your list and do not contact me again." });
     eq("unsubscribe classified", un.body.classification.intent, "Unsubscribe");
@@ -413,11 +415,17 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("reject missing url", (await api("POST", "/v1/webhooks", { events: ["lead.hot"] })).status, 400);
 
   // now that a hook subscribes to lead.replied, a new inbound must reach it
-  const fresh3 = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
+  // QA-16 (F3): this looked for status "Sent", which no seeded conversation
+  // has, so the check below never ran. Any open thread takes an inbound reply.
+  const fresh3 = (await api("GET", "/v1/conversations")).body.data
+    .find((c) => c.status !== "Closed" && c.id !== fresh.id && (!fresh2 || c.id !== fresh2.id));
+  ok("found an open thread for the webhook check", !!fresh3, "");
   if (fresh3) {
+    const repliedBefore = (await api("GET", "/v1/webhooks/deliveries")).body.data.filter((d) => d.event === "lead.replied").length;
     await api("POST", "/v1/conversations/" + fresh3.id + "/inbound", { body: "Thanks, I will take a look." });
     const whd2 = await api("GET", "/v1/webhooks/deliveries");
-    ok("newly subscribed hook receives its event", whd2.body.data.some((d) => d.event === "lead.replied"), "");
+    ok("newly subscribed hook receives its event",
+      whd2.body.data.filter((d) => d.event === "lead.replied").length === repliedBefore + 1, "before=" + repliedBefore);
   }
   eq("delete webhook 200", (await api("DELETE", "/v1/webhooks/" + wnew.body.id)).status, 200);
   eq("delete unknown webhook -> 404", (await api("DELETE", "/v1/webhooks/wh_nope")).status, 404);
@@ -498,7 +506,13 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
 
     const list = await api("GET", "/v1/org/brands");
     eq("lists one brand identity", list.body.data.length, 1);
-    eq("and reports the org fallback alongside it", typeof list.body.org_legal_name, "string");
+    // QA-16 (F15): typeof "string" passed for an empty string.
+    const rawOrg = require("../data/db.js").open(DB);
+    const orgLegal = rawOrg.prepare("SELECT legal_name FROM organizations WHERE id=(SELECT org_id FROM api_keys WHERE revoked=0 LIMIT 1)").get().legal_name;
+    rawOrg.close();
+    ok("and reports the org fallback alongside it", typeof list.body.org_legal_name === "string" &&
+      list.body.org_legal_name.trim().length > 0 && list.body.org_legal_name === orgLegal,
+      JSON.stringify([list.body.org_legal_name, orgLegal]));
 
     // The footer is where this has to show up, so assert there and not
     // only on the endpoint that wrote it.

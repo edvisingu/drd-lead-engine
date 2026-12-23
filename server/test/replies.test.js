@@ -219,12 +219,11 @@ section("A positive reply becomes a hot conversation");
   ok("the conversation is marked Replied", conv.status === "Replied", conv.status);
   ok("the inbound message is attached to it",
     db.prepare("SELECT COUNT(*) n FROM messages WHERE conversation_id=? AND direction='in'").get(r.conversationId).n === 1);
-  if (r.hot) {
-    ok("a hot reply raises an alert",
-      sending.openAlerts(db, ORG).some((a) => a.kind === "hot_reply"));
-  } else {
-    ok("a non-hot intent does not raise a hot alert", true);
-  }
+  // QA-16 (F2): the hot-alert check used to vanish if the classifier stopped
+  // marking a pricing question hot, and the other branch was ok(..., true).
+  ok("a pricing question is marked hot", r.hot === true, "hot=" + r.hot + " intent=" + r.intent);
+  ok("a hot reply raises an alert",
+    sending.openAlerts(db, ORG).some((a) => a.kind === "hot_reply"));
 }
 
 section("Matching — thread, then Message-ID, then address");
