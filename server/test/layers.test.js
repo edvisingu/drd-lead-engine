@@ -84,5 +84,33 @@ ok("nothing outside api/ requires the HTTP layer", !files.some((f) => {
   return !rel.startsWith("api/") && /require\(\s*["'][^"']*\/api\//.test(fs.readFileSync(f, "utf8"));
 }));
 
+// QA-17: every suite in verify:server starts from a scrubbed environment, so
+// a developer's real Google or Anthropic credentials are never used.
+console.log("\nTest suites start without the shell's credentials (QA-17)");
+{
+  const pkg = JSON.parse(fs.readFileSync(path.join(SERVER, "..", "package.json"), "utf8"));
+  const suites = [];
+  for (const name of pkg.scripts["verify:server"].split("&&").map((x) => x.trim().replace(/^npm (run )?/, ""))) {
+    const cmd = pkg.scripts[name] || "";
+    const m = cmd.match(/(server\/test\/\S+\.js)/);
+    if (m) suites.push(m[1]);
+  }
+  ok("verify:server lists its suites", suites.length >= 17, suites.length + " found");
+  const late = suites.filter((rel) => {
+    const code = fs.readFileSync(path.join(SERVER, "..", rel), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    const first = code.match(/require\(\s*["']([^"']+)["']\s*\)/);
+    return !first || first[1] !== "./support/clean-env.js";
+  });
+  ok("each one loads support/clean-env.js before any other module", !late.length, late.join(", "));
+  const { scrub } = require("./support/clean-env.js");
+  const env = { GOOGLE_CLIENT_ID: "x", GMAIL_REFRESH_TOKEN: "x", GMAIL_REFRESH_TOKEN_SALES: "x", ANTHROPIC_API_KEY: "x",
+    DRD_ADMIN_PASSWORD: "x", DRD_PUBLIC_URL: "https://keep.example", PATH: "/bin" };
+  scrub(env);
+  ok("the scrub removes credentials and auth settings, and keeps the rest",
+    Object.keys(env).sort().join() === "DRD_PUBLIC_URL,PATH", Object.keys(env).join());
+  ok("nothing it removes is left in this process", !["GOOGLE_CLIENT_ID", "GMAIL_REFRESH_TOKEN", "ANTHROPIC_API_KEY", "DRD_ADMIN_PASSWORD"]
+    .some((k) => k in process.env));
+}
+
 console.log("\n" + pass + " passed, " + fail + " failed");
 process.exitCode = fail ? 1 : 0;

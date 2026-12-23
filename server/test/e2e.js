@@ -12,7 +12,10 @@
 require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 const os=require("os"),fs=require("fs"),nodePath=require("path");
-const path=nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-")),"e2e.db");
+const tmpDir=fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-"));
+// QA-17: removed on every exit (pass, fail or crash), not only on success.
+process.on("exit",()=>{ try{fs.rmSync(tmpDir,{recursive:true,force:true});}catch(e){} });
+const path=nodePath.join(tmpDir,"e2e.db");
 process.env.DRD_DB_PATH=path;
 process.env.DRD_PUBLIC_URL="https://leads.example.invalid";
 process.env.DRD_ADMIN_PASSWORD="e2e-test-password";

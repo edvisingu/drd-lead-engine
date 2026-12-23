@@ -379,6 +379,7 @@ srv.listen(0, '127.0.0.1', async () => {
   // folder, so two runs never overwrite each other's screenshot (QA-17).
   const shot = require('path').join(require('path').dirname(p), 'drd-uiflow-' + process.pid + '.png');
   await pg.screenshot({ path: shot });
+  console.log("screenshot: " + shot);
   console.log("\n" + "=".repeat(52));
   console.log(f===0 && errs.length===0 ? `ALL ${n} UI FLOW CHECKS PASSED` : `${n} passed, ${f} failed, ${errs.length} js errors`);
   errs.slice(0,4).forEach(e=>console.log(e));

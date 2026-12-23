@@ -22,6 +22,8 @@ require("./support/clean-env.js"); // QA-17: no real credentials or auth setting
 const { finish } = require("./support/exit.js");
 const fs=require('fs'),os=require('os'),pathm=require('path');
 const dir=fs.mkdtempSync(pathm.join(os.tmpdir(),'drd-unsub-'));
+// QA-17: removed on every exit (pass, fail or crash), not only on success.
+process.on('exit',()=>{ try{fs.rmSync(dir,{recursive:true,force:true});}catch(e){} });
 const p=pathm.join(dir,'u.db');
 process.env.DRD_DB_PATH=p; process.env.DRD_PUBLIC_URL="https://leads.example.invalid";
 const {open,id}=require(require("path").join(__dirname, "..", "data", "db.js"));
