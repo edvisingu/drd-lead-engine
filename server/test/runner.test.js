@@ -288,6 +288,74 @@ section("A handler throwing does not stop the batch");
   ok("the failure was recorded as a retry, not a crash", r.retried >= 1, JSON.stringify(r).slice(0, 140));
 }
 
+section("Two connections in two threads never claim the same job (QA-14)");
+{
+  // The "two workers" section above shares one connection in one thread. Here
+  // each worker thread opens its own connection to the same file, the way two
+  // processes would, and both claim one job at a time as fast as they can.
+  const { Worker } = require("node:worker_threads");
+  const file = path.join(tmp, "race.db");
+  const rdb = open(file);
+  rdb.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('org_race','Race','Growth',0,0,0,?)").run(Date.now());
+  const N = 200;
+  const ids = [];
+  for (let i = 0; i < N; i++) ids.push(runner.enqueue(rdb, "org_race", "race.job", { i }).id);
+  rdb.close();
+
+  const gate = new Int32Array(new SharedArrayBuffer(8));
+  const code = `
+    const { workerData, parentPort } = require("node:worker_threads");
+    const { open } = require(workerData.dbModule);
+    const runner = require(workerData.runnerModule);
+    const gate = new Int32Array(workerData.gate);
+    // The connections are opened one after the other. Two open() calls at the
+    // same moment can fail with "database is locked": db.js runs
+    // PRAGMA journal_mode before PRAGMA busy_timeout. db.js is frozen; the
+    // proposed one-line diff is in NOTES.md. Only the claims race here.
+    while (Atomics.load(gate, 0) !== workerData.order) {}
+    const db = open(workerData.file);
+    Atomics.add(gate, 0, 1);
+    while (Atomics.load(gate, 0) < 2) {}          // both threads start claiming together
+    const claimed = [], errors = [];
+    let empty = 0;
+    while (empty < 3) {
+      try {
+        const got = runner.claim(db, workerData.name, 1);
+        if (got.length) { empty = 0; for (const j of got) claimed.push(j.id); }
+        else empty++;
+        // A 1 ms pause between claims. Without it, SQLite's busy handler
+        // sleeps while the other thread re-takes the lock in a tight loop,
+        // one thread claims all 200, and the race this tests never happens.
+        Atomics.wait(gate, 1, 0, 1);
+      } catch (e) { errors.push(String(e && (e.code || e.message))); if (errors.length > 50) break; }
+    }
+    db.close();
+    parentPort.postMessage({ claimed, errors });`;
+  const run = (name, order) => new Promise((resolve, reject) => {
+    const w = new Worker(code, { eval: true, workerData: { name, order, file, gate: gate.buffer,
+      dbModule: require.resolve("../data/db.js"), runnerModule: require.resolve("../sending/runner.js") } });
+    w.once("message", resolve);
+    w.once("error", reject);
+  });
+  const [a, b] = await Promise.all([run("thread_a", 0), run("thread_b", 1)]);
+  const all = a.claimed.concat(b.claimed);
+  const dupes = all.filter((x, i) => all.indexOf(x) !== i);
+  ok("no job id is claimed by both connections", dupes.length === 0, "dupes=" + dupes.slice(0, 5).join(","));
+  ok("every one of the " + N + " jobs is claimed", all.length === N && ids.every((x) => all.includes(x)), "claimed=" + all.length);
+  ok("both threads did claim work (the race was real)", a.claimed.length > 0 && b.claimed.length > 0,
+    "a=" + a.claimed.length + " b=" + b.claimed.length);
+  ok("no SQLITE_BUSY or other error in either thread", a.errors.length === 0 && b.errors.length === 0,
+    JSON.stringify(a.errors.concat(b.errors).slice(0, 3)));
+  const check = open(file);
+  const rows = check.prepare("SELECT worker, attempts, COUNT(*) n FROM jobs WHERE org_id='org_race' GROUP BY worker, attempts").all();
+  check.close();
+  ok("the database agrees: each job is RUNNING once, owned by the thread that claimed it",
+    rows.every((r) => r.attempts === 1) &&
+    rows.find((r) => r.worker === "thread_a").n === a.claimed.length && rows.find((r) => r.worker === "thread_b").n === b.claimed.length,
+    JSON.stringify(rows));
+  console.log("       (thread A claimed " + a.claimed.length + ", thread B " + b.claimed.length + ")");
+}
+
   console.log("\n" + "=".repeat(60));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
