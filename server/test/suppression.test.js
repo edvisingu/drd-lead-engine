@@ -144,6 +144,25 @@ console.log("\n3. the CSV import, the path the stress test reproduced it on");
   const realLeft = (() => { const d = open(freshFile); const n = d.prepare("SELECT COUNT(*) n FROM contacts WHERE id='ct_real'").get().n; d.close(); return n; })();
   ok("and nothing was wiped", realLeft === 1 && count(freshFile, "suppressions") === supMixed);
 
+  // Review of a980daf: a demo database whose suppression list holds a real
+  // address (someone tried the app on the demo DB and an outsider
+  // unsubscribed) is still "demo" by the contacts test, and re-seeding wiped
+  // that unsubscribe. Only suppressions the seed itself creates may go.
+  const supFile = path.join(dir, "demo-with-real-sup.db");
+  open(supFile).close();
+  let s1 = null;
+  try { seed(supFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { s1 = e; }
+  ok("a fresh demo database for the suppression probe", !s1, s1 && s1.message);
+  const sdb = open(supFile);
+  const demoOrg = sdb.prepare("SELECT id FROM organizations LIMIT 1").get().id;
+  sdb.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES ('sup_outsider',?,'Person','outsider@real.invalid','Unsubscribed','Global',?)").run(demoOrg, Date.now());
+  sdb.close();
+  let s2 = null;
+  try { seed(supFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { s2 = e; }
+  ok("seed refuses a demo database holding a suppression it did not create", !!s2 && /refus/i.test(s2.message), s2 ? s2.message : "it seeded");
+  const outsiderLeft = (() => { const d = open(supFile); const n = d.prepare("SELECT COUNT(*) n FROM suppressions WHERE value='outsider@real.invalid'").get().n; d.close(); return n; })();
+  ok("and that unsubscribe is still there", outsiderLeft === 1);
+
   console.log("\n" + pass + " passed, " + fail + " failed");
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });

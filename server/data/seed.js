@@ -44,12 +44,16 @@ function mulberry32(a) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// The one suppression the seed adds that is not a demo contact's address.
+const SEED_DOMAIN_SUPPRESSION = "competitorgroup.com";
+
 function hashToken(t) { return crypto.createHash("sha256").update(t).digest("hex"); }
 
 /* Why `db` may not be wiped, or null if it may. Roadmap item 22: `npm run
  * seed` sets DRD_DEMO=1 itself, so the env guard never protected a real
  * database. Only a demo database (every org flagged demo_data, nothing but
- * origin='demo' rows, no consents) or an empty one may be reseeded. `force`
+ * origin='demo' rows, no consents, and no suppression the seed did not
+ * create itself) or an empty one may be reseeded. `force`
  * does not bypass this. */
 function wipeRefusal(db) {
   const n = (sql) => db.prepare(sql).get().n;
@@ -58,7 +62,12 @@ function wipeRefusal(db) {
   const realRows = n("SELECT COUNT(*) n FROM companies WHERE origin <> 'demo'") +
     n("SELECT COUNT(*) n FROM contacts WHERE origin <> 'demo'");
   const consents = n("SELECT COUNT(*) n FROM consents");
-  if (orgs > 0 && nonDemoOrgs === 0 && realRows === 0 && consents === 0) return null; // demo DB
+  // The seed only suppresses its own demo contacts and one demo domain. Any
+  // other suppression is someone's real unsubscribe (review of a980daf).
+  const foreignSups = db.prepare("SELECT COUNT(*) n FROM suppressions WHERE lower(value) <> ? " +
+    "AND lower(value) NOT IN (SELECT lower(email) FROM contacts WHERE origin = 'demo' AND email IS NOT NULL)")
+    .get(SEED_DOMAIN_SUPPRESSION).n;
+  if (orgs > 0 && nonDemoOrgs === 0 && realRows === 0 && consents === 0 && foreignSups === 0) return null; // demo DB
   const left = {
     contacts: n("SELECT COUNT(*) n FROM contacts"),
     companies: n("SELECT COUNT(*) n FROM companies"),
@@ -237,7 +246,7 @@ function fillDemo(db, opts) {
   }
 
   db.prepare("INSERT OR IGNORE INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
-    .run(id("sup"), orgId, "Domain", "competitorgroup.com", "Competitor, do not contact", "Global", now - 40 * DAY);
+    .run(id("sup"), orgId, "Domain", SEED_DOMAIN_SUPPRESSION, "Competitor, do not contact", "Global", now - 40 * DAY);
 
   db.prepare("INSERT INTO webhooks (id,org_id,url,events_json,active,created_at) VALUES (?,?,?,?,1,?)")
     .run("wh_1", orgId, "https://edvisingu.app.n8n.cloud/webhook/drd-hot-lead",
