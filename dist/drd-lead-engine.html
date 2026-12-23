@@ -2175,6 +2175,13 @@ window.DRD_DATA = (function () {
 window.DRD_ENGINE = (function () {
   "use strict";
   const D = window.DRD_DATA;
+  // Imported companies carry only name, domain, industry, country and city.
+  // Copy built from them leaves a missing field out rather than printing
+  // "null" or "undefined" (roadmap item 6, AI-3).
+  const lc = (s) => (s == null ? "" : String(s).toLowerCase());
+  const has = (v) => v != null && v !== "";
+  const firstPain = (co) => (co.pains && co.pains[0]) || "AI readiness";
+  const words = (...parts) => parts.filter(has).join(" ");
 
   // ===================================================== NL QUERY PARSING
   const COUNTRY_ALIASES = {
@@ -2345,7 +2352,8 @@ window.DRD_ENGINE = (function () {
     if (co.funding) bits.push(`${co.funding.round} ${co.funding.amount} (${co.funding.date})`);
     const staff = D.peopleByCompany[co.id] || [];
     if (staff.length) bits.push(`${staff.length} reachable decision-maker${staff.length === 1 ? "" : "s"}`);
-    return bits.length ? bits.join(" · ") : `${co.size}-person ${co.industry.toLowerCase()} organization in ${co.city}`;
+    return bits.length ? bits.join(" · ")
+      : words(has(co.size) ? co.size + "-person" : "", lc(co.industry), "organization", has(co.city) ? "in " + co.city : "");
   }
 
   // ===================================================== DEEP RESEARCH (spec §D)
@@ -2355,25 +2363,46 @@ window.DRD_ENGINE = (function () {
     const pains = co.pains || [];
     return {
       companyId: co.id, generatedAt: Date.now(),
-      overview: `${co.name} is a ${co.size}-person ${co.sub.toLowerCase()} organization in the ${co.industry.toLowerCase()} sector, headquartered in ${co.city}, ${co.country}. ${co.desc} Founded ${co.founded}; estimated revenue ${co.revenue}.`,
+      overview: overview(co),
       buyingSignals: co.signals.length ? co.signals.map((s) => ({ signal: s, weight: /Hiring|funded|executive/i.test(s) ? "Strong" : "Moderate" }))
         : [{ signal: "No public trigger detected in the last 90 days", weight: "Weak" }],
       painPoints: pains.slice(0, 3),
-      productFit: `Their ${co.industry.toLowerCase()} profile maps to the ${co.size > 200 ? "institution-wide readiness audit" : "focused training cohort"} offer. ${co.tech.length ? "Existing stack (" + co.tech.join(", ") + ") means integration friction is low." : ""}`,
+      productFit: `Their ${words(lc(co.industry), "profile")} maps to the ${co.size > 200 ? "institution-wide readiness audit" : "focused training cohort"} offer. ${co.tech.length ? "Existing stack (" + co.tech.join(", ") + ") means integration friction is low." : ""}`,
       whyNow: co.funding && +co.funding.date >= 2025 ? `Fresh ${co.funding.round} capital (${co.funding.amount}, ${co.funding.date}) usually unlocks discretionary program budget within two quarters.`
         : co.signals.some((s) => /Hiring/.test(s)) ? "Active hiring signals a growth mandate with budget attached; new leaders buy in their first 90 days."
         : co.signals.some((s) => /AI policy/.test(s)) ? "They have published an AI position publicly, which means the mandate exists and implementation is the open gap."
         : "No urgent trigger. Treat as a nurture-tier account rather than a priority send.",
       competitors: pickCompetitors(co),
-      initiatives: co.signals.length ? co.signals.map((s) => `Public signal: ${s}`) : ["No public initiatives detected"],
+      // A signal is a bare string with no source or date, so it is reported
+      // as recorded, not as a public fact (roadmap item 7, AI-2).
+      initiatives: co.signals.length ? co.signals.map((s) => `Recorded signal (not verified): ${s}`) : ["No initiatives recorded"],
       technologies: co.tech,
       decisionMaker: dm ? { name: dm.name, title: dm.title, seniority: dm.seniority, email: dm.email, status: dm.emailStatus } : null,
       angles: buildAngles(co, dm),
-      recommendation: co.signals.length >= 2 ? "Send now. Lead with the strongest trigger in the first line."
-        : co.signals.length === 1 ? "Send this week. Anchor on the single trigger and keep the ask small."
+      recommendation: co.signals.length >= 2 ? "Strong candidate. Verify a recorded trigger at its source before you mention it in a message."
+        : co.signals.length === 1 ? "Worth a send this week. Verify the recorded trigger at its source before you mention it, and keep the ask small."
         : "Hold for nurture. Not enough context for a credible personalized opener.",
-      sources: [`${co.domain} (site analysis)`, "Public job postings", "Funding & press records", "Technology fingerprint"],
+      sources: researchSources(co),
     };
+  }
+  /* What the report was actually built from. Nothing here fetches a website,
+   * job board or press record, so the list must not claim one was read
+   * (roadmap item 7, AI-1). Per-claim provenance needs a schema change. */
+  function researchSources(co) {
+    const from = !co.origin || co.origin === "demo" ? "Sample data (generated for the demo, not a real organization)"
+      : co.origin === "import" ? "Your imported list"
+      : "The company and contact fields you hold";
+    return [from, "No website, job board or press record was consulted"];
+  }
+  function overview(co) {
+    const where = [co.city, co.country].filter(has).join(", ");
+    const kind = words(has(co.size) ? co.size + "-person" : "", lc(co.sub), "organization");
+    const out = [words(co.name, "is", /^[aeiou]/.test(kind) ? "an" : "a", kind) +
+      (has(co.industry) ? ` in the ${lc(co.industry)} sector` : "") + (where ? `, headquartered in ${where}` : "") + "."];
+    if (has(co.desc)) out.push(co.desc);
+    const facts = [has(co.founded) ? "Founded " + co.founded : "", has(co.revenue) ? "estimated revenue " + co.revenue : ""].filter(has);
+    if (facts.length) out.push(facts.join("; ") + ".");
+    return out.join(" ");
   }
   function pickCompetitors(co) {
     return D.companies.filter((x) => x.id !== co.id && x.industry === co.industry && Math.abs(x.size - co.size) < co.size * 0.9)
@@ -2386,7 +2415,7 @@ window.DRD_ENGINE = (function () {
     if (co.funding) a.push(`Recent ${co.funding.round} means budget cycles are open.`);
     if (co.tech.length) a.push(`They run ${co.tech[0]} — reference an integration-friendly rollout.`);
     if (dm && dm.seniority === "C-Suite") a.push("Executive contact: lead with business outcome, not curriculum detail.");
-    if (!a.length) a.push(`Anchor on the sector-wide pressure: ${(co.pains || ["AI readiness"])[0]}.`);
+    if (!a.length) a.push(`Anchor on the sector-wide pressure: ${firstPain(co)}.`);
     return a;
   }
 
@@ -2455,13 +2484,14 @@ window.DRD_ENGINE = (function () {
     const tone = TONES[opts.tone || "consultative"];
     const first = person.name.split(" ")[0];
     const research = deepResearch(co, person);
-    const trigger = co.signals[0];
-    const pain = (co.pains || ["AI readiness"])[0];
+    const pain = firstPain(co);
     const goal = opts.goal || "book a short call";
 
-    const opener = trigger
-      ? `Saw ${co.name} ${trigger.toLowerCase()} — that usually means the AI question moves from "should we" to "how, and who owns it."`
-      : `I work with ${co.industry.toLowerCase()} teams around your size on ${pain}.`;
+    // No signal goes into the opener or the subject. A trigger may only be
+    // cited with a source link and an observed date under 90 days old, and
+    // signals are stored as bare strings, so none qualifies (roadmap item 7,
+    // AI-2). To bring triggers back, store {text, source_url, observed_at}.
+    const opener = `I work with ${words(lc(co.industry), "teams")} around your size on ${pain}.`;
 
     const middle = co.industry === "Higher Education"
       ? `Most institutions I work with have a policy statement but no faculty adoption path behind it. The gap shows up as inconsistent assessment rules and staff who quietly avoid the tools.`
@@ -2471,21 +2501,19 @@ window.DRD_ENGINE = (function () {
 
     const proof = `I run readiness audits and faculty/staff training cohorts that produce something defensible to a board, not a slide deck.`;
 
-    const subject = trigger
-      ? `${co.name} + ${trigger.toLowerCase()}`
-      : `${pain} at ${co.name}`;
+    const subject = `${pain} at ${co.name}`;
 
     const body = [tone.greet(first), "", opener, "", middle, "", proof, "", tone.close, tone.sign].join("\n");
 
     return { subject, body, tone: opts.tone || "consultative", goal,
       personalization: research.angles.slice(0, 2),
-      strength: trigger ? "High — anchored on a live trigger" : "Medium — sector-level personalization only" };
+      strength: "Medium — sector-level personalization only" };
   }
 
   function followUp(co, person, step) {
     const first = person.name.split(" ")[0];
     const bodies = [
-      `Hi ${first},\n\nBumping this once in case it slipped. The short version: I help ${co.industry.toLowerCase()} teams turn an AI mandate into something staff actually use.\n\nWorth 15 minutes?\n\n— ${D.operator.signOff}`,
+      `Hi ${first},\n\nBumping this once in case it slipped. The short version: I help ${words(lc(co.industry), "teams")} turn an AI mandate into something staff actually use.\n\nWorth 15 minutes?\n\n— ${D.operator.signOff}`,
       `Hi ${first},\n\nLast note from me. If the timing is wrong I'll close the loop.\n\nIf it's useful later, the readiness audit is the usual starting point — it produces a board-ready picture in about three weeks.\n\n— ${D.operator.signOff}`,
     ];
     return { subject: `Re: ${co.name}`, body: bodies[Math.min(step - 1, bodies.length - 1)] };
@@ -4060,14 +4088,15 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
-  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
-   * Excel and Sheets, and these values come from imported lists, prospects'
+  /* One CSV cell. A value starting with = + - @ is a formula to Excel and
+   * Sheets; a leading tab, CR or LF can be stripped first, so those count too
+   * (OWASP CSV Injection). These values come from imported lists, prospects'
    * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
    * company name ran when the export was opened). Such a value is prefixed
    * with an apostrophe so it is shown as text; quoting rules still apply. */
   function csvCell(v) {
     let s = String(v == null ? "" : v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^[=+\-@\t\r\n]/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   async function exportCSV(filename, rows) {
@@ -5336,6 +5365,15 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
     const rows = p.data || [];
     const drafts = rows.filter((a) => a.status === "draft");
     const live = rows.filter((a) => a.status === "approved");
+    // The research behind a draft, for the reviewer only (roadmap item 12).
+    // GET /v1/assets carries it on drafts; the public page never does.
+    const notes = (n) => '<div class="sub" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;line-height:1.6">' +
+      '<div style="color:var(--gold);margin-bottom:6px">Research notes, for you only. Not shown on the page.</div>' +
+      (n.whyNow ? "<div><b>Why now:</b> " + esc(n.whyNow) + "</div>" : "") +
+      (n.productFit ? "<div><b>Product fit:</b> " + esc(n.productFit) + "</div>" : "") +
+      ((n.angles || []).length ? "<div><b>Angles:</b></div><ul style=\"margin:4px 0 4px 18px\">" +
+        n.angles.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") +
+      (n.warning ? '<div style="color:var(--faint)">' + esc(n.warning) + "</div>" : "") + "</div>";
     const card = (a) => '<div class="card" style="margin-bottom:14px"><div class="card-h">' +
       '<span class="pill ' + ({ draft: "warn", approved: "good", revoked: "muted" }[a.status]) + '">' + esc(a.status.toUpperCase()) + "</span>" +
       '<h3 style="margin-left:8px">' + esc(a.headline) + "</h3><span class=\"grow\"></span>" +
@@ -5353,6 +5391,7 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
               '" placeholder="https://booking link (optional)" style="width:100%;margin-top:8px">'
           : '<div style="white-space:pre-wrap;font-size:13px;color:var(--muted);line-height:1.6">' + esc(a.brief) + "</div>" +
             (a.video_url ? '<div class="sub" style="margin-top:8px">Video: ' + esc(a.video_url) + "</div>" : "")) +
+        (a.status === "draft" && a.reviewer_notes ? notes(a.reviewer_notes) : "") +
         '<div class="rowflex" style="margin-top:12px">' +
           (a.status === "draft"
             ? '<button class="btn ghost sm" data-pg-save="' + esc(a.id) + '">Save draft</button>' +

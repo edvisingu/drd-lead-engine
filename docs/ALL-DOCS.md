@@ -1,8 +1,8 @@
 # DRD Lead Engine: all documentation
 
-Every Markdown file in the repository in one place, 50 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
+Every Markdown file in the repository in one place, 52 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `6000483`. Each section heading shows the original file's path.
+Built from commit `f5e35ea`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -50,6 +50,7 @@ Built from commit `6000483`. Each section heading shows the original file's path
 - [Independent review of the fixes (b6f554a..97cde7b)](#doc-docs-audit-independent-review-of-fixes) · `docs/audit/independent-review-of-fixes.md`
 - [Independent review: pilot-readiness branch](#doc-docs-audit-independent-review) · `docs/audit/independent-review.md`
 - [QA audit: test suites, coverage, false passes, hermeticity](#doc-docs-audit-qa) · `docs/audit/qa.md`
+- [Review: sleepytoken/roadmap-fixes (1ff4475..7b057fd)](#doc-docs-audit-review-roadmap-fixes) · `docs/audit/review-roadmap-fixes.md`
 - [Security audit: DRD Lead Engine](#doc-docs-audit-security) · `docs/audit/security.md`
 - [Stress, edge-case and abuse testing](#doc-docs-audit-stress-and-edge-cases) · `docs/audit/stress-and-edge-cases.md`
 - [UI/UX and operator audit: DRD Lead Engine web client](#doc-docs-audit-ui-ux) · `docs/audit/ui-ux.md`
@@ -69,6 +70,7 @@ Built from commit `6000483`. Each section heading shows the original file's path
 - [Smartlead: Agency / Multi-Client Features, and Documented Weaknesses (as of October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-04-agency-features-and-limitations) · `archive/research_notes/Smartlead feature gap analysis/04_agency_features_and_limitations.md`
 - [Competitive Landscape, Lead Data, and Compliance Context Around Smartlead.ai (as of 13 October 2026)](#doc-archive-research-notes-smartlead-feature-gap-analysis-05-competitive-landscape-data-compliance) · `archive/research_notes/Smartlead feature gap analysis/05_competitive_landscape_data_compliance.md`
 - [Vendored browser libraries](#doc-client-vendor-readme) · `client/vendor/README.md`
+- [A free live test site on Render (with leadgen.drdverse.com)](#doc-deploy-render) · `deploy/RENDER.md`
 - [Architecture](#doc-docs-architecture) · `docs/ARCHITECTURE.md`
 - [Removing a brand](#doc-docs-brand-removal) · `docs/BRAND-REMOVAL.md`
 - [Lead Finder](#doc-docs-lead-finder) · `docs/LEAD-FINDER.md`
@@ -158,7 +160,7 @@ run end to end, also without sending anything. Testers: follow
 
 To put a free, password-protected test copy online for others (sample data,
 cannot send, resets when idle), use Render with `render.yaml`:
-[`deploy/RENDER.md`](deploy/RENDER.md).
+[`deploy/RENDER.md`](#doc-deploy-render).
 
 ### Run it
 
@@ -171,6 +173,7 @@ npm run readiness    # print the go-live gate (explains a database that is not s
 npm run purge-demo   # remove generated sample contacts
 npm run seed         # build a DEMO database (sets DRD_DEMO=1); never on a real DB
 npm run backup       # verified online snapshot of DRD_DB_PATH (see deploy/DEPLOY.md)
+npm run restore -- <file>  # put a backup back over DRD_DB_PATH, service stopped (safety snapshot first)
 npm run demo         # sample-data demo with a printed password (tmp/demo.db)
 npm run audit:fuzz   # hostile input to every route; audit:load and audit:race too (docs/audit/stress-and-edge-cases.md)
 npm run docs:bundle  # rebuild docs/ALL-DOCS.md, every Markdown file in one
@@ -778,7 +781,7 @@ A shareable version with pass/fail checkboxes is linked from the session handoff
 2. Get the code
 
    ```bash
-   git clone --branch student-build/phase1-safe-parallel https://github.com/edvisingu/drd-lead-engine.git
+   git clone --branch main https://github.com/edvisingu/drd-lead-engine.git
    cd drd-lead-engine
    ```
 
@@ -1424,27 +1427,27 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | Pri | Item | Source |
 |---|---|---|
 | 1 | Approval items A4 to A8 (A1 to A3 done) | above |
-| 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
+| 2 | Campaign lifecycle traps. ~~Enrolling before Active ends step jobs as DONE; pausing strands follow-ups~~ **Done**: a step for a Draft or Paused campaign is deferred an hour, not dropped. **Open (owner decision):** disarmed still marks leads Blocked; recovery is the audited resume route (17) | ARCH-1, BE-7 |
 | 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
 | 4 | ~~`campaigns.sent` counts drafts~~ **Done**: counts come from the sends table | ARCH-2 |
 | 5 | ~~Reply polling: one page, no Promotions~~ **Done**: up to 10 pages, all categories | BE-15 |
-| 6 | Research and email generation crash (500) on imported companies (`co.sub` null) | AI-3 |
-| 7 | Research lists sources it never consulted; demo "signals" stated as fact | AI-1, AI-2 |
+| 6 | ~~Research and email generation crash (500) on imported companies (`co.sub` null)~~ **Done**: lists hydrate as lists, and copy leaves a missing field out instead of printing `null`/`undefined` | AI-3 |
+| 7 | ~~Research lists sources it never consulted; demo "signals" stated as fact~~ **Done** (interim): `sources` names what the report was built from (sample data, your imported list, or fields you hold) and says no website, job board or press record was consulted; signals are "Recorded signal (not verified)", and the deterministic opener and subject never cite one. The Claude path (`server/intel/ai.js`) now follows the same rule: its email prompt forbids citing or implying any trigger, signal, event or funding, the email payload no longer carries signals, angles or why_now (it carries pain points and product fit), and its research prompt labels signals "Recorded signal (not verified)". Per-claim provenance and signals with `source_url`/`observed_at` still need a schema change | AI-1, AI-2 |
 | 8 | ~~Logout doesn't invalidate the session~~ **Done**: revocable sessions | SEC-3 |
 | 9 | ~~Proxy-wide login lockout~~ **Done**: `DRD_TRUSTED_PROXY_HEADER` | SEC-7 |
 | 10 | ~~No CSP~~ **Done** | SEC-11 |
 | 11 | Tenant isolation: most tables have no org_id. Fine for one tenant; **never add a second org or a third-party key** | SEC-1 |
-| 12 | The Personal pages screen doesn't show `reviewer_notes` yet | `c78f13e` |
+| 12 | ~~The Personal pages screen doesn't show `reviewer_notes` yet~~ **Done**: `GET /v1/assets` recomputes them for drafts from the research the draft was built from (no new column), and the draft card shows them as "Research notes, for you only". Approved pages and the public `/p/` page never carry them | `c78f13e` |
 | 13 | Daily cap is off on DST changeover days | BE-16 |
 | 14 | Fixed +2 h retry caps throughput at about 12/day per mailbox at default settings | IND-11 |
-| 15 | Test backlog QA-3 to QA-18 (one test per readiness check, bounce thresholds, Gmail 429/invalid_grant, purge across all tables) | `docs/audit/qa.md` |
+| 15 | Test backlog QA-4 to QA-18 (bounce thresholds, Gmail 429/invalid_grant, purge across all tables, ...). **QA-3 done**: one test per blocking readiness check (`stress.js` 14b). **QA-4 done**: health thresholds at their exact lines (`stress.js` 7b). **QA-6 done** as a pin of today's behaviour (every Gmail failure is FAILED and the lead Blocked; no automatic retry, owner's call), and it fixed the invalid_grant reconnect hint (`transport.test.js`). **QA-13 done**: public page edge cases over HTTP (`assets.test.js`). **QA-5 done**: restart mid-send (`transport.test.js`); status of the rest in `qa.md` | `docs/audit/qa.md` |
 | 16 | Remaining Companies/People/Search/Research screens are sample-only (now labelled) | UI-2 |
 | 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
-| 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
-| 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
+| 18 | ~~Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead~~ **Done** in one process: the loser returns `in_flight` with no alert, and advancing a lead clears `exit_reason`. A cross-process overlap still raises the alert (it is genuinely ambiguous); alerts are never auto-resolved | FIX-2 |
+| 19 | ~~CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode~~ **Done**: Host and Origin are compared through the URL parser (case, default port). DNS rebinding was already fixed (`isLoopbackHost`; `api.test.js` "a rebound Host cannot use the loopback fallback") | FIX-8 |
 | 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
-| 21 | A reply-poll job that ends DONE is never revived by `ensurePolling` | IND-14 |
-| 22 | `npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at. Never run it against the pilot DB | review of fixes |
+| 21 | ~~A reply-poll job that ends DONE is never revived by `ensurePolling`~~ **Done**: it is queued again as a recurring job (a job stuck RUNNING, IND-3, is still open) | IND-14 |
+| 22 | ~~`npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at~~ **Done**: the seed refuses any database that is not demo or empty, and wipes and fills in one transaction | review of fixes |
 
 ### External requirements and pilot prerequisites
 
@@ -1456,7 +1459,7 @@ These are not code.
 3. Sender identity (legal name, mailing address, contact) set on the org.
 4. A real list of about 30 with consent provenance, imported with zero rejections.
 5. **Clearance from external legal counsel and the CPA**, recorded in the system. Arming refuses without it.
-6. Exactly **one** server instance; a backup of the SQLite file before arming.
+6. Exactly **one** server instance; a backup of the SQLite file before arming. Restore is `npm run restore -- <file>` (stress-test finding 3; practised on a throwaway copy on 2026-12-21; practise it once on the pilot host too).
 7. The owner's decisions on A1 to A8.
 8. Run in **draft mode only**, and read every draft and every personal page before sending.
 
@@ -2878,7 +2881,7 @@ stealing).
 ## Deploying to leads.drdlearn.com
 
 > Want a free **test** site with sample data for testers instead? See
-> [RENDER.md](RENDER.md). This page is for the real engine.
+> [RENDER.md](#doc-deploy-render). This page is for the real engine.
 
 ### Fastest path: one command
 
@@ -3057,8 +3060,10 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 `/var/lib/drd-lead-engine/drd.db*`, start it again. It does **not** re-seed: a
 fresh database starts empty, with one disarmed organization and no contacts.
 Demo data is only ever created by `npm run seed` (which sets `DRD_DEMO=1`).
-Never run the seed against the pilot database: it also clears the suppression
-list. Take a backup first (`npm run backup`, below).
+Never run the seed against the pilot database. It refuses any database that
+is not a demo or empty one (real contacts, consents, suppressions, sends or
+mailboxes), so a wipe of the suppression list fails safe, but take a backup
+first anyway (`npm run backup`, below).
 
 ---
 
@@ -3110,13 +3115,54 @@ losing the volume.
 **Restore** (service stopped):
 
 ```bash
-node server/data/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
-cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
-rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
+npm run restore -- /path/to/drd-YYYYMMDD-HHMMSS.db
+# on a host: sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db \
+#   node /opt/drd-lead-engine/server/data/backup.js --restore /path/to/drd-YYYYMMDD-HHMMSS.db
 ```
 
+It verifies the backup (integrity check), refuses to restore a file over
+itself, and refuses while `$DRD_DB_PATH-wal` holds data (a sign the service is
+still running; `--force` overrides). It then copies the backup next to the
+database and checks the copy, writes a safety snapshot of the database it is
+replacing (`pre-restore-*.db` in the backup folder, never pruned), renames the
+copy into place, deletes the old `-wal` and `-shm` files and verifies the
+result. It prints the restored row counts.
+
+**A running server blocks the restore, even with `--force`.** The server writes
+its pid to `$DRD_DB_PATH.server.pid` when it starts and removes it when it
+stops. While that pid is alive, restore refuses with `server_running`: a
+restore under a live server loses everything the server writes after the
+rename, unsubscribes included, and an empty `-wal` does not prove the server is
+stopped. Run `systemctl stop drd-lead-engine` (or stop the container) first. A
+lock left by a crash names a dead pid and is ignored. The check only sees
+servers on the same host: never restore from a second machine or container
+that shares the database volume.
+
+Before the copy goes live it is made safe:
+
+- A file without the app's tables is refused (`not_a_drd_database`), even
+  with `--force`.
+- **Every organization is disarmed**, with a `disarm` audit row by `restore`
+  (listed under `disarmed`). `--force` does not skip this.
+- **Suppressions and consent revocations** in the database being replaced are
+  carried forward (`carriedForward`), so an unsubscribe recorded after the
+  backup is not undone. If you restored to undo a mistaken mass-suppression,
+  remove those rows by hand afterwards.
+- **Sends recorded after the backup** are not carried forward. They are listed
+  under `sendsNotInBackup`. Re-arming may send those steps again: check the
+  mailbox's Sent folder for them first.
+
 Then start the service, and check `/v1/readiness` and the suppression count
-before re-arming. Practise this once on a copy before the pilot.
+before re-arming. Practise this once on a copy before the pilot:
+
+```bash
+export DRD_DB_PATH="$PWD/tmp/restore-drill/drd.db"
+DRD_DEMO=1 node server/data/seed.js "$DRD_DB_PATH"
+npm run backup
+# delete some rows, then:
+npm run restore -- tmp/restore-drill/backups/drd-*.db   # counts come back
+npm run readiness
+```
 
 [Back to contents](#contents)
 
@@ -6323,8 +6369,257 @@ Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2
 | QA-17 | Low | Hermetic harness: each suite starts with a scrubbed env (or `verify` runs under `sandbox.sh`), cleans `mkdtemp` in `finally`, puts the decoy in a temp served root, never under `server/`, and uses a unique screenshot path | Suites are order- and env-independent and leave no files behind |
 | QA-18 | Low | DST tests for calendar slots and sequence windows (the March/November transitions in America/Toronto) | No slot or send lands outside local hours on transition days |
 
+#### Status of the backlog (2026-12-23)
+
+Done earlier: QA-3, QA-4, QA-6, QA-13 (see `docs/PILOT-READINESS-ROADMAP.md` item 15).
+
+- **QA-5 done.** `transport.test.js` "A restart in the middle of a send never sends the step twice". The transport never settles, the lease is expired, and a fresh `sequences.js` stands in for the new process: no second wire call, one sends row, the lead goes to NeedsReview with exactly one critical alert, and a third drain changes nothing. In the same process the reclaimed job returns `in_flight` with no alert. Treating a QUEUED prior as safe makes 6 checks fail.
+- **QA-7 done.** `calendar.test.js` "Offer and book against a stubbed Google, and the HTTP routes". `offer` never puts a slot in or next to a busy block, and an unreadable calendar throws. `book` refuses time taken since it was offered and releases the reservation; a freeBusy 500 throws and releases it. Over HTTP: 400 without a start, 409 for a suppressed contact (Google not asked), 201 once with one invite and one Confirmed row, 409 `meeting_exists` on a second call, 503 when Google fails; `GET /v1/calendar/slots` is 503 (permanent) without credentials. Dropping the busy re-check and the unreadable-calendar check makes 9 checks fail. **Not applicable:** "the webhook is written once". Booking fires no webhook at all (neither `calendar.book` nor its route calls `fireWebhook`); a check pins that, and whether booking should fire `meeting.booked` is the owner's call.
+- **QA-16 done for F1, F2, F3, F13, F14, F15.** Each one is now a hard assertion, and each was shown to fail once with a wrong expected value (`tmp/review-2026-12-23/qa16-mutate.sh`, 10 of 10 caught). **F3 had been hiding a skipped check:** `fresh3` looked for a conversation with status `Sent`, which the seed never produces, so "newly subscribed hook receives its event" had not run. It now picks any open thread and counts `lead.replied` deliveries before and after. F5 and F6 (UI suite) are not done: Playwright isn't installed here, so a change can't be watched to pass or fail (D15).
+- **QA-16 F5 and F6 done (2026-12-23, afternoon).** The UI suite ran for the first time (Playwright 1.63.0 installed into `node_modules/` with `PLAYWRIGHT_BROWSERS_PATH=0`; 59 of 59 passed before any change). F6 now requires the exact toast `Refused: readiness checks still failing`. F5 now requires a `DISARMED` pill on screen, no `ARMED` pill, and `send_armed = 0` in the database. With the expected values changed, all three checks failed (`tmp/build-2026-12-23b/ui-f5f6-mutated.txt`).
+- **QA-12 done.** `client.test.js` "CSV export runs the real csvCell and exportCSV". The two functions are cut out of `client/app/core.js` by brace matching and run in a vm with browser stand-ins (no jsdom, D14): quoting, doubled quotes, embedded CR/LF, the formula prefix for `= + - @`, tab, CR and LF, the downloads path, the `.txt` retry, "declined" (silent), other failures, and the Blob path (no capability, or `use()` rejecting). **Fixed:** a leading LF was not prefixed (1 check failed on the old `core.js`). `dist/drd-lead-engine.html` is not rebuilt (D17), so it still has the old regex until `npm run build`.
+- **QA-11 done.** `stress.js` "Import — CSV edge cases parse as RFC 4180 says": quoted commas, embedded newlines, doubled quotes, CRLF, lone CR, CRLF inside quotes, BOM, header whitespace and case, blank rows, short rows, no final newline; end to end: a suppressed address in the file is rejected with reason `suppressed`. **Fixed:** lone-CR files (old Mac exports) collapsed into one header row, so the whole file was refused for missing columns (1 check failed on the old `importer.js`). A stray CR inside an unquoted field now ends the row; both halves then fail validation and are rejected, never accepted wrongly. **Pinned, not changed:** formula cells are stored verbatim and neutralised on export (QA-12), not flagged at import; a Latin-1 file arrives as a string with U+FFFD in place of the lost character and is accepted. Flagging either at import is the owner's call.
+- **QA-14 done.** `runner.test.js` "Two connections in two threads never claim the same job". Two `worker_threads`, each with its own `open()` connection, claim 200 jobs one at a time. No id is claimed twice, all 200 are claimed, both threads get work (about 100 each), no error, and the `jobs` rows agree. Stable over 10 runs. A claim with a deferred `BEGIN` and no state re-check makes the error check fail. **Finding (frozen `db.js`, not changed):** two `open()` calls at the same moment on an existing WAL database fail with "database is locked" in 17 of 20 rounds, because `PRAGMA journal_mode = WAL` runs before `PRAGMA busy_timeout = 5000`. With `busy_timeout` first: 0 of 20. In practice that's a CLI (`npm run readiness`, `backup`) started while the server is writing. The test opens its two connections one after the other; the proposed one-line diff is in NOTES.md.
+- **QA-17 partly done.** `server/test/support/clean-env.js` removes Google, Gmail (including per-mailbox `GMAIL_REFRESH_TOKEN_*`), Anthropic and auth settings (`DRD_ADMIN_PASSWORD`, `DRD_PUBLIC`, ...) before anything else loads. All 17 `verify:server` suites and the UI suite load it first, and `layers.test.js` fails if a suite doesn't (checked by removing it from one suite). With fake `GMAIL_REFRESH_TOKEN`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` and `ANTHROPIC_API_KEY` exported, `verify:server` passes. `e2e.js` and `unsubscribe.test.js` now remove their `mkdtemp` folders on every exit, crash included. The UI screenshot goes beside that run's own database (`drd-uiflow-<pid>.png`) instead of a fixed shared path; the UI suite itself was not run (no Playwright here). **Not done:** moving the exposure decoy out of `server/` needs a configurable served root (a restructure, D16), and the other suites' success-only cleanup (H5) is unchanged.
+- **QA-15 done (auth + 400 + reads; no happy paths for drain, calendar, autopilot or arming).** `api.test.js` "Route table: the routes with no other HTTP test". All 31 routes from §2 (plus `POST /v1/readiness/arm`) refuse an anonymous caller with 401, and those calls change nothing (audit rows, autopilot, `send_armed`, queued jobs, an open alert). Nine routes refuse bad input with their 400 code, unknown ids are 404 (409 for revive), and 13 reads answer 200. Making `/v1/segments` public, or dropping the clearance validation, fails the table. `POST /v1/auth/logout` is public by design (anonymous 200). `PATCH /v1/autopilot` and `PATCH /v1/icps/:id` validate nothing (any body is read as a boolean), so they have no 400 case.
+
 ---
 Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/test/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).
+
+[Back to contents](#contents)
+
+<a id="doc-docs-audit-review-roadmap-fixes"></a>
+
+## `docs/audit/review-roadmap-fixes.md`
+
+## Review: `sleepytoken/roadmap-fixes` (`1ff4475..7b057fd`)
+
+Reviewed 2026-12-23 by an outside reviewer who assumed every commit was wrong
+until a check showed otherwise. The questions I worked through are in
+`GRILL.md` (Q12 to Q25).
+
+### Summary
+
+| Commit | Subject | Verdict |
+|---|---|---|
+| `a980daf` | Seed refuses to wipe a database that holds real data (roadmap 22) | **Merge with fix** `3b3fee0` |
+| `630882c` | Research and email generation work on imported companies (roadmap 6) | Merge |
+| `1515a62` | Draft and Paused campaigns defer their steps (roadmap 2) | Merge. **Sending changes**, see below |
+| `daa4af2` | ensurePolling revives a DONE reply-poll job (roadmap 21) | Merge |
+| `2dc4981` | Overlapping runs in one process no longer raise a false alert (roadmap 18) | Merge. **Sending changes**, see below |
+| `1bced81` | CSRF compares Host and Origin through the URL parser (roadmap 19) | Merge |
+| `779fb7a` | `npm run restore` | **Merge with fix** `5465fe9` |
+| `dd2c6f8` | QA-3, test only | Merge |
+| `9aaf56d` | Research names only what it read; openers never cite a signal (roadmap 7) | Merge |
+| `e49ef65` | Personal pages screen shows a draft's research notes (roadmap 12) | **Merge with fix** `e517c8c` |
+| `9fa13ab` | Docs use main | Merge |
+| `6d55dc7` | QA-4, test only | Merge |
+| `05147b8` | QA-6; the invalid_grant reconnect hint | Merge |
+| `7b057fd` | QA-13, test only | Merge |
+
+**Recommendation:** merge the branch with the three fix commits on top. None
+of the 14 commits makes sending easier, apart from the two intended changes
+described under "Sending direction". The frozen files are unchanged
+(`git diff 1ff4475..HEAD` on the four files is empty).
+
+### Method
+
+- **Revert check (D3).** For each commit that changed source, I checked out
+  that commit in a scratch worktree. Then I put the parent's version of its
+  source files back, kept the commit's own tests, and ran those test files.
+  A new check that still passes on the old source does not test the fix. The
+  script is `tmp/review-2026-12-23/revcheck.sh`, and its logs sit beside it.
+  The Google and Anthropic env vars were blanked for those runs.
+- **Test-only commits (D4)** were judged by reading them, plus the mutation
+  evidence earlier runs recorded. QA-3 can't be mutated without editing frozen
+  `readiness.js`, so it was judged by reading only.
+- **Findings (D6).** A finding counts only if a test reproduces it on HEAD
+  first. Each finding below has a test that failed on `7b057fd` and passes
+  with its fix.
+
+### Revert-check results
+
+Each commit's suites, as pass / fail, with its source files and then without them:
+
+| Commit | Suites | With fix | Old source | Checks that fail without the fix |
+|---|---|---|---|---|
+| `a980daf` | suppression | 37 / 0 | 33 / 4 | refuses a real DB, list untouched, refuses after a real contact, nothing wiped |
+| `630882c` | api | 186 / 0 | 172 / 14 | research, email, lookalikes and detail return 500 for both imported shapes |
+| `1515a62` | sequences | 107 / 0 | 101 / 6 | deferred not dropped, job re-queued, one job per hour, sends after resume |
+| `daa4af2` | replies | 115 / 0 | 111 / 4 | a DONE poll is re-queued and recurs; a queued poll without a repeat recurs |
+| `2dc4981` | transport | 85 / 0 | 82 / 3 | loser sees in_flight, no critical alert, no stale exit_reason |
+| `1bced81` | exposure | 94 / 0 | 92 / 2 | Host case, default port on one side |
+| `779fb7a` | ops | 26 / 0 | 14 / crash | `backup.restore` doesn't exist on the old source, so the suite exits 1 at the first restore check |
+| `9aaf56d` | api | 199 / 0 | 188 / 11 | sources, recommendation, opener, subject, strength (imported, demo, browser) |
+| `e49ef65` | assets | 56 / 0 | 54 / 2 | the listed draft carries notes, and they match POST's |
+| `05147b8` | transport | 115 / 0 | 114 / 1 | invalid_grant keeps its reason and hint |
+
+Every source commit has at least one check that fails without its fix. The
+checks that pass on the old source are guards: things that were already
+true, like "a hand-written draft has no notes" or "Host with userinfo never
+matches". I counted that as fine.
+
+### Per commit
+
+#### `a980daf` Seed refuses to wipe a real database. **Merge with fix**
+
+The commit's refusal and single transaction work as claimed (4 of its checks
+fail on the old `seed.js`).
+
+**Finding (reproduced, fixed):** the demo test looks at orgs, companies,
+contacts and consents, but never at suppressions. A demo DB where an outside
+address had been suppressed still counted as demo, and re-seeding wiped that
+unsubscribe. That's the table this commit exists to protect.
+
+**Fix:** every suppression must be one the seed itself creates: a demo
+contact's address, or the demo competitor domain. Test:
+`suppression.test.js` §5, "seed refuses a demo database holding a suppression
+it did not create" (failed on HEAD, now passes).
+
+#### `630882c` Imported companies. **Merge**
+
+`hydrateCompany` now forces the list fields to be arrays, and the engine copy
+drops missing fields. This lets you draft for real imported companies, which
+used to return a 500. Every send still goes through `sending.send`'s gate.
+
+#### `1515a62` Draft and Paused campaigns defer steps. **Merge**
+
+The logic is correct. A deferred step re-enters `runStep` and goes through
+every check and the gate again. The idempotency key per hour bucket stops two
+runs in the same hour from queuing twice (pinned by a test).
+
+**Not fixed, owner should know:** every hour, each paused lead leaves one DONE
+job row behind, and nothing prunes `jobs`. The campaign check runs before the
+lead check, so leads that have already exited keep deferring too. This isn't
+a safety problem. Fixing it means a runner "reschedule" result or a prune
+job. Both are runner changes, so they're left out (D12).
+
+#### `daa4af2` Reply polling revived. **Merge**
+
+A DONE poll is re-queued with a repeat, and RUNNING rows are left alone.
+Polling reads opt-outs, so this makes sending *harder*.
+
+#### `2dc4981` Overlapping runs. **Merge**
+
+Nothing is awaited between the `prior` query and `inFlight.add`, so in one
+process an overlapping run sees either the key or nothing. A crash or a
+second process still goes to NeedsReview.
+
+**Observation (not a defect):** if `sending.send` never settled, the key would
+stay in the set, and every later run in that process would return
+`in_flight` with no alert. The Gmail transport has a request deadline (pinned
+by transport.test.js, "recorded FAILED with a deadline error"), so a real send
+settles. QA-5 now pins both sides: after a restart the step goes to a person,
+and within the same process it stays `in_flight`.
+
+#### `1bced81` CSRF Host/Origin. **Merge**
+
+The only new matches are case differences and a spelled-out default port. A
+Host header with userinfo, a path, a backslash or whitespace never matches,
+and `Origin: null` still gets a 403. A browser attacker controls neither
+header.
+
+#### `779fb7a` `npm run restore`. **Merge with fix**
+
+The file handling is careful. It verifies the backup, refuses to restore a
+file over itself or while the `-wal` is non-empty, copies to a temp file and
+checks it, takes a safety snapshot, renames, then verifies again.
+
+**Findings (all reproduced on HEAD, fixed in one commit):**
+
+- **(a) Arming came back.** An armed backup was restored armed (invariant 3).
+- **(b) Later unsubscribes were lost.** Suppressions and consent revocations
+  recorded after the backup disappeared (CASL s.11(3)).
+- **(c) Any SQLite file was accepted.** A file without the app's tables
+  restored `ok: true` and replaced the live DB, so the next boot would start
+  with an empty suppression list.
+
+**Fix:** before the rename, the copy is disarmed (a `disarm` audit row by
+`restore` for each org). Suppressions and revocations are carried forward
+from the safety snapshot. SENT/DRAFTED sends that aren't in the backup are
+listed under `sendsNotInBackup`. A file without the core tables is refused
+with `not_a_drd_database`, even with `--force`. DEPLOY.md describes all of
+this.
+
+**Trade-off:** restoring to undo a mistaken mass-suppression now brings the
+suppressions back, and they have to be removed by hand.
+
+Test: `ops.test.js`, "A restored database is safe to start" (9 checks failed
+on HEAD). I also ran the DEPLOY drill by hand on `tmp/restore-drill/`.
+
+**Minor, not fixed:** two restores within the same second fail with
+`safety_snapshot_failed` (the snapshot name has one-second resolution). It
+fails safe.
+
+#### `dd2c6f8` QA-3 (test only). **Merge**
+
+The test starts from a fixture where every check passes, breaks exactly one
+check, and asserts that the refusal names only that key. Judged by reading
+only, because a mutation test would mean editing frozen `readiness.js`.
+
+#### `9aaf56d` Research provenance, no signal in openers. **Merge**
+
+Generated copy is now more cautious. Sources name what was actually used.
+The Claude prompt in `server/intel/ai.js` still asks for a trigger. That was
+carried over from the earlier run and is dead without the SDK. NOTES only.
+
+#### `e49ef65` Reviewer notes on the Personal pages list. **Merge with fix**
+
+The notes are escaped, appear on drafts only, and never reach the public
+page.
+
+**Finding (reproduced, fixed):** `POST /v1/assets` with a headline and brief
+supplied stores the client's `research_id` unchecked. The list then showed
+that report's notes, so a reviewer could see another company's research as
+if it were this prospect's.
+
+**Fix:** a report is attached only when its `company_id` is the asset
+contact's company. Test: `assets.test.js`, "a draft pointing at another
+company's research lists without those notes" (failed on HEAD).
+
+Companies and research reports have no `org_id`, so research is a shared
+catalogue. That's a design question for the owner, not something this branch
+changed.
+
+#### `9fa13ab` Docs. **Merge**
+
+Docs only.
+
+#### `6d55dc7` QA-4 (test only). **Merge**
+
+The previous run shifted each of 5 limits through a wrapper around the
+exported `LIMITS`, and each shift was caught. Reading the section agrees.
+
+#### `05147b8` QA-6 and the invalid_grant hint. **Merge**
+
+With Google's real reply shape, the old message was the description alone, so
+the hint never matched. Only the error text changes, and the tests pin "no
+retry". Its 1 hint check fails on the old `gmail.js`.
+
+#### `7b057fd` QA-13 (test only). **Merge**
+
+The previous run made `live()` ignore expiry, and 4 checks failed.
+
+### Sending direction
+
+- **`1515a62`:** resuming a paused campaign now sends its deferred steps
+  within an hour. Before, those leads were silently stranded. This is what
+  roadmap item 2 asked for, and every send still needs consent and arming,
+  and still goes through the gate and the caps. If you'd rather keep a paused
+  lead paused, revert this commit.
+- **`2dc4981`:** a lead hit by an overlapping run in the same process carries
+  on instead of being stopped at NeedsReview. That stop was a false positive.
+  The winning run decides the outcome, and blocks the lead itself if its send
+  fails.
+
+### Left for the owner (D12)
+
+- Paused-campaign job growth (above).
+- Restoring while the server is running: the old inode keeps taking writes
+  after the rename. The only guard is the non-empty `-wal` refusal. A lock
+  file would be a new mechanism.
+- The trigger request in the `ai.js` prompt.
+- Two restores in one second (above).
 
 [Back to contents](#contents)
 
@@ -12051,6 +12346,114 @@ fails on any console error, including a Content Security Policy violation).
 
 [Back to contents](#contents)
 
+<a id="doc-deploy-render"></a>
+
+## `deploy/RENDER.md`
+
+## A free live test site on Render (with leadgen.drdverse.com)
+
+This puts a **test copy** of the Lead Engine on the internet so anyone with the
+password can try it. It uses Render's free plan and `render.yaml` in the repo
+root. It costs nothing and needs no credit card.
+
+It is a test site, not the real engine:
+
+| | |
+|---|---|
+| Data | Generated sample data only (5 campaigns, 696 sample contacts, 35 replies). |
+| Sending | Impossible. Sample contacts can never be sent to, sending is disarmed, no mailbox is connected, and Go live keeps 7 blocking checks failing. |
+| Sign-in | One shared password that you choose. |
+| Sleep | After 15 minutes with no visits it sleeps. The next visit wakes it in about a minute (Render shows a loading page). |
+| Resets | Its disk is not kept. Each wake starts from fresh sample data, so testers' edits vanish after it sleeps. |
+
+Testers must not import real people's details into it. Use made-up rows.
+
+For the real engine, with real contacts and a database that persists, use
+[DEPLOY.md](#doc-deploy-deploy) instead.
+
+---
+
+### 1. Create the site (about 5 minutes)
+
+1. Sign in at <https://dashboard.render.com> with GitHub. Free, no card.
+2. Allow Render to read the `edvisingu/drd-lead-engine` repository when GitHub
+   asks.
+3. **New → Blueprint**. Pick `edvisingu/drd-lead-engine` and the branch to run
+   (`main`; `render.yaml` is on `main`).
+4. Render reads `render.yaml` and asks for two values:
+   - **DRD_ADMIN_PASSWORD**: the password testers will share (12+ characters).
+   - **DRD_PUBLIC_URL**: `https://leadgen.drdverse.com` if you will do step 2,
+     otherwise leave it blank for now.
+5. **Apply**. The first build takes 3 to 5 minutes. When it says **Live**, open
+   the `https://drd-lead-engine-demo.onrender.com` address it shows (Render may
+   add a suffix if the name is taken) and sign in.
+
+If you left DRD_PUBLIC_URL blank, set it now to that `onrender.com` address:
+service → **Environment** → edit → **Save**. It redeploys by itself.
+
+Every push to the chosen branch redeploys the site automatically.
+
+### 2. Use leadgen.drdverse.com (about 10 minutes, free)
+
+#### In Render
+
+Service → **Settings → Custom Domains → Add** → `leadgen.drdverse.com`.
+Render shows the target, `drd-lead-engine-demo.onrender.com` (use the exact
+name it shows).
+
+#### In DNS
+
+Where you add the record depends on who answers DNS for `drdverse.com`. In
+Porkbun → **Domain Management** → `drdverse.com` → **Authoritative
+Nameservers**:
+
+- **Porkbun's own nameservers** (`*.porkbun.com`): Porkbun → `drdverse.com` →
+  **DNS** → add a record:
+
+  | Type | Host | Answer | TTL |
+  |---|---|---|---|
+  | CNAME | `leadgen` | `drd-lead-engine-demo.onrender.com` | 600 |
+
+- **Cloudflare's nameservers** (common if the command centre runs through a
+  Cloudflare Tunnel): add the same CNAME in Cloudflare → `drdverse.com` →
+  **DNS**, and set it to **DNS only** (grey cloud), not Proxied, so Render can
+  issue the certificate.
+
+Back in Render, click **Verify**. Render issues the HTTPS certificate itself,
+usually within a few minutes, sometimes up to an hour while DNS spreads. Then
+set **DRD_PUBLIC_URL** to `https://leadgen.drdverse.com` and save.
+
+This does not touch any other record. Email (MX, TXT) and the command centre's
+records stay as they are.
+
+### 3. Share it
+
+Send testers:
+
+- the address: `https://leadgen.drdverse.com` (or the onrender.com one),
+- the password,
+- this note: *the first visit can take a minute to wake up; everything is
+  sample data and resets when the site sleeps; nothing can be emailed.*
+
+`docs/TESTER-GUIDE.md` has what to test.
+
+### Troubleshooting
+
+| What you see | Cause and fix |
+|---|---|
+| Build fails | Service → **Logs**. The image is the repo's `Dockerfile` (Node 22). |
+| Deploy stuck, logs say `REFUSING TO START: DRD_ADMIN_PASSWORD must be set` | Set DRD_ADMIN_PASSWORD under **Environment**. |
+| "That password is not right" | Check DRD_ADMIN_PASSWORD under **Environment**. After 10 wrong tries from one address, sign-in pauses for 15 minutes. |
+| Custom domain stays "Pending" | The CNAME is missing or wrong, or it is proxied through Cloudflare (switch it to DNS only). |
+| Edits disappeared | Expected: the free disk resets each time the site sleeps. |
+
+### Remove it
+
+Render → the service → **Settings → Delete Web Service**, then delete the
+`leadgen` CNAME. Nothing else depends on it.
+
+[Back to contents](#contents)
+
 <a id="doc-docs-architecture"></a>
 
 ## `docs/ARCHITECTURE.md`
@@ -12951,9 +13354,9 @@ It installs the app and service, installs `cloudflared`, walks through
 Cloudflare authorisation, creates the tunnel and DNS route, starts everything
 and prints the URL and password.
 
-Note `deploy/DEPLOY.md` still shows `-b student-build/phase1-safe-parallel` in
-that command. That branch is merged. Use `main`, and fix the doc while you are
-there.
+`deploy/DEPLOY.md` used to clone `-b student-build/phase1-safe-parallel`.
+That branch is merged; the command now clones `main` (fixed in `e8c5782`,
+and `deploy/RENDER.md` and `docs/TESTER-GUIDE.md` followed).
 
 **Where to run it:** Cloudflare Tunnel on a machine that stays on is free and
 needs no public IP or open ports. Do **not** use Render or Railway free tiers:
