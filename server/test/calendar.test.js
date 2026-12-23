@@ -255,6 +255,153 @@ section("Credentials fail permanently, not forever");
     db.close();
   }
 
+  section("Offer and book against a stubbed Google, and the HTTP routes (QA-7)");
+  {
+    const fs = require("fs"), os = require("os"), path = require("path");
+    const https = require("node:https");
+    const crypto = require("crypto");
+    const { open, id } = require("../data/db.js");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "drd-cal7-"));
+    const DBF = path.join(dir, "c7.db");
+    const db = open(DBF);
+    const ORG = "org_cal7";
+    db.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed) VALUES (?,?,'Growth',5000,0,1,?,1)")
+      .run(ORG, "Cal7", Date.now());
+    const TOK = "drd_live_cal7token";
+    db.prepare("INSERT INTO api_keys (id,org_id,name,token_hash,prefix,created_at,revoked) VALUES ('key_cal7',?,'Cal7',?,?,?,0)")
+      .run(ORG, crypto.createHash("sha256").update(TOK).digest("hex"), TOK.slice(0, 13), Date.now());
+    // A webhook that asks for meeting.booked, to see whether booking fires it.
+    db.prepare("INSERT INTO webhooks (id,org_id,url,events_json,active,created_at) VALUES ('wh_cal7',?,'https://hooks.example.invalid/x',?,1,?)")
+      .run(ORG, JSON.stringify(["meeting.booked"]), Date.now());
+    const co = id("co");
+    db.prepare("INSERT INTO companies (id,name,domain,industry,country,origin) VALUES (?,?,?,?,?,'import')")
+      .run(co, "Synthetic Seven FC", "seven.example", "Sports Club", "Canada");
+    const mk = (email) => {
+      const ct = id("ct");
+      db.prepare("INSERT INTO contacts (id,company_id,name,title,email,origin) VALUES (?,?,?,?,?,'import')").run(ct, co, "Person", "Director", email);
+      db.prepare("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,NULL,'express','https://seven.example/form','e.png','asked',1,?,'test',NULL,?)")
+        .run(id("cs"), ct, ORG, Date.now(), Date.now());
+      return ct;
+    };
+    const meetingsOf = (ct) => db.prepare("SELECT status FROM meetings WHERE contact_id=?").all(ct);
+
+    // Google stand-in: freeBusy answers from `g`, event inserts are counted.
+    const g = { busy: [], errors: null, fbStatus: 200, events: 0, freeBusyCalls: 0 };
+    const realRequest = https.request;
+    https.request = (opts, onRes) => {
+      const req = new (require("events").EventEmitter)();
+      req.write = () => {}; req.destroy = (e) => req.emit("error", e);
+      req.end = () => setTimeout(() => {
+        let status = 200, json;
+        if (opts.host === "oauth2.googleapis.com") json = { access_token: "at-cal7", expires_in: 3600 };
+        else if (/freeBusy/.test(opts.path)) {
+          g.freeBusyCalls++;
+          status = g.fbStatus;
+          json = status !== 200 ? { error: { message: "backend error" } }
+            : { calendars: { primary: g.errors ? { errors: [{ reason: g.errors }] }
+              : { busy: g.busy.map((b) => ({ start: new Date(b.start).toISOString(), end: new Date(b.end).toISOString() })) } } };
+        } else { g.events++; json = { id: "ev7_" + g.events, htmlLink: "https://calendar.example/ev7" }; }
+        const res = new (require("events").EventEmitter)(); res.statusCode = status; onRes(res);
+        res.emit("data", Buffer.from(JSON.stringify(json))); res.emit("end");
+      }, 2);
+      return req;
+    };
+    const ENV = ["GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET", "GOOGLE_CALENDAR_REFRESH", "GMAIL_REFRESH_TOKEN"];
+    const savedEnv = {};
+    for (const k of ENV) savedEnv[k] = process.env[k];
+    const setCreds = (on) => {
+      for (const k of ENV) delete process.env[k];
+      if (on) { process.env.GOOGLE_CLIENT_ID = "cid"; process.env.GOOGLE_CLIENT_SECRET = "csec"; process.env.GOOGLE_CALENDAR_REFRESH = "rt-cal7"; }
+    };
+    setCreds(true);
+
+    // offer: slots come from Google's busy blocks, never over them.
+    const from = Date.UTC(2027, 0, 11, 5, 0); // Monday 00:00 in Toronto
+    const free = await cal.offer(db, ORG, { from, days: 7 });
+    ok("offer returns slots on a free calendar", free.slots.length > 0 && free.busyBlocks === 0, JSON.stringify(free.slots));
+    const first = free.slots[0];
+    g.busy = [{ start: first.start - 5 * M, end: first.end + 5 * M }];
+    const around = await cal.offer(db, ORG, { from, days: 7 });
+    const buf = 15 * M;
+    ok("offer never puts a slot in or next to a busy block",
+      around.slots.length > 0 && around.slots.every((s) => s.end + buf <= g.busy[0].start || s.start - buf >= g.busy[0].end),
+      JSON.stringify({ busy: g.busy, slots: around.slots }));
+    ok("and reports the busy block it read", around.busyBlocks === 1);
+    g.busy = []; g.errors = "notFound";
+    let unreadable = null;
+    try { await cal.offer(db, ORG, { from, days: 7 }); } catch (e) { unreadable = e; }
+    ok("an unreadable calendar is an error, not a free calendar", !!unreadable && /cannot read calendar/.test(unreadable.message),
+      unreadable && unreadable.message);
+    g.errors = null;
+
+    // book: the slot is re-checked, and every failure releases the reservation.
+    const at = Date.now() + 3 * 24 * H;
+    const taken = mk("taken@seven.example");
+    g.busy = [{ start: at - 10 * M, end: at + 10 * M }];
+    const r1 = await cal.book(db, ORG, { contactId: taken, start: at });
+    ok("booking into time taken since it was offered is refused", r1.ok === false && r1.error === "slot_no_longer_free", JSON.stringify(r1));
+    ok("no invite went out for it", g.events === 0);
+    ok("and the reservation is released", meetingsOf(taken).length === 0, JSON.stringify(meetingsOf(taken)));
+    g.busy = []; g.fbStatus = 500;
+    let fbErr = null;
+    try { await cal.book(db, ORG, { contactId: taken, start: at }); } catch (e) { fbErr = e; }
+    ok("a freeBusy 500 throws rather than booking blind", !!fbErr && /freeBusy failed \[500\]/.test(fbErr.message), fbErr && fbErr.message);
+    ok("no invite, and the reservation is released", g.events === 0 && meetingsOf(taken).length === 0);
+    g.fbStatus = 200;
+
+    // Over HTTP.
+    const srv = require("../api/server.js").create({ dbFile: DBF, quiet: true });
+    await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+    const base = "http://127.0.0.1:" + srv.address().port;
+    const api = async (method, p, body) => {
+      const r = await fetch(base + p, { method, headers: { "content-type": "application/json", authorization: "Bearer " + TOK },
+        body: body ? JSON.stringify(body) : undefined });
+      let j = null; try { j = await r.json(); } catch (e) {}
+      return { status: r.status, body: j };
+    };
+    const missing = await api("POST", "/v1/calendar/book", { contact_id: taken });
+    ok("POST /v1/calendar/book without a start is 400", missing.status === 400, JSON.stringify(missing));
+    const gone = mk("gone@seven.example");
+    db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person','gone@seven.example','unsubscribed','Global',?)")
+      .run(id("sup"), ORG, Date.now());
+    const refused = await api("POST", "/v1/calendar/book", { contact_id: gone, start: at });
+    ok("a suppressed contact is 409 not_contactable, and Google is not asked",
+      refused.status === 409 && refused.body.error === "not_contactable" && refused.body.reason === "suppressed" && g.events === 0,
+      JSON.stringify(refused));
+    const good = mk("good@seven.example");
+    const booked = await api("POST", "/v1/calendar/book", { contact_id: good, start: at });
+    ok("an eligible contact in free time is 201", booked.status === 201 && booked.body.ok === true, JSON.stringify(booked));
+    ok("exactly one invite and one confirmed meeting row", g.events === 1 &&
+      JSON.stringify(meetingsOf(good)) === JSON.stringify([{ status: "Confirmed" }]), JSON.stringify(meetingsOf(good)));
+    const again = await api("POST", "/v1/calendar/book", { contact_id: good, start: at });
+    ok("booking the same contact again is 409 meeting_exists, with no second invite",
+      again.status === 409 && again.body.error === "meeting_exists" && g.events === 1 && meetingsOf(good).length === 1, JSON.stringify(again));
+    // QA-7 asked for "the webhook is written once". Booking fires no webhook
+    // at all today (neither calendar.book nor its route calls fireWebhook), so
+    // that part does not apply. Pinned here so a change is noticed; whether
+    // booking should fire meeting.booked is the owner's call.
+    ok("booking fires no webhook today (QA-7 gap, see qa.md)",
+      db.prepare("SELECT COUNT(*) n FROM webhook_deliveries WHERE webhook_id='wh_cal7'").get().n === 0);
+    const other = mk("other@seven.example");
+    g.fbStatus = 500;
+    const down = await api("POST", "/v1/calendar/book", { contact_id: other, start: at });
+    ok("Google failing is 503 calendar_unavailable", down.status === 503 && down.body.error === "calendar_unavailable", JSON.stringify(down));
+    ok("and leaves no meeting row", meetingsOf(other).length === 0);
+    g.fbStatus = 200;
+    setCreds(false);
+    const calls0 = g.freeBusyCalls;
+    const slots = await api("GET", "/v1/calendar/slots");
+    ok("GET /v1/calendar/slots without credentials is 503, marked permanent",
+      slots.status === 503 && slots.body.error === "calendar_unavailable" && slots.body.permanent === true && g.freeBusyCalls === calls0,
+      JSON.stringify(slots));
+    srv.close();
+
+    https.request = realRequest;
+    for (const k of ENV) { if (savedEnv[k] === undefined) delete process.env[k]; else process.env[k] = savedEnv[k]; }
+    db.close();
+    try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) {}
+  }
+
   console.log("\n" + "=".repeat(58));
   if (fail === 0) {
     console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");
