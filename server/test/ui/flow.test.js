@@ -178,14 +178,21 @@ srv.listen(0, '127.0.0.1', async () => {
   await pg.mouse.down(); await pg.waitForTimeout(1500); await pg.mouse.up();
   await pg.waitForTimeout(1200);
   const toast = await pg.evaluate(() => [...document.querySelectorAll('.toast')].map((t) => t.textContent).join(" | "));
-  ok("a refusal toast is shown", /Refused|readiness/i.test(toast), toast);
+  // QA-16 F6: the exact refusal text (golive.js), not any toast that mentions readiness.
+  ok("a refusal toast is shown", toast.includes("Refused: readiness checks still failing"), toast);
   const dismissed = await pg.evaluate(() => { const t = document.querySelector('.toast'); if (!t) return false; t.querySelector('.toast-x').click(); return true; });
   await pg.waitForTimeout(400);
   ok("a toast can be dismissed with its close button", dismissed && await pg.evaluate(() => ![...document.querySelectorAll('.toast')].some((t) => /press and hold/i.test(t.textContent))));
   const marks = await pg.evaluate(() => document.querySelectorAll('table.tbl .checkstate .smark').length);
   ok("each readiness check carries a status shape, not only a colour", marks >= 5, "marks=" + marks);
-  const armedPill = await pg.evaluate(() => [...document.querySelectorAll('.pill')].some(p => p.textContent === 'ARMED'));
-  ok("the system did NOT become armed", armedPill === false);
+  // QA-16 F5: "no ARMED pill" alone passed on a blank or crashed view. Require
+  // the DISARMED pill to be on screen, and the server to agree.
+  const pills = await pg.evaluate(() => [...document.querySelectorAll('.pill')].map(p => p.textContent.trim()));
+  ok("the system did NOT become armed", pills.includes('DISARMED') && !pills.includes('ARMED'), JSON.stringify(pills));
+  const dArm = open(p);
+  const armedRow = dArm.prepare("SELECT send_armed FROM organizations WHERE id='org_root'").get();
+  dArm.close();
+  ok("the server still has send_armed = 0", !!armedRow && armedRow.send_armed === 0, JSON.stringify(armedRow));
 
   console.log("\n6. The UI says what is live, what is sample, and what was not saved");
   const pill = await pg.evaluate(() => (document.querySelector('#modepill')||{}).textContent || "");
