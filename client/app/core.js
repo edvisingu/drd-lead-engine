@@ -162,14 +162,15 @@
   function brandOf(id) { return brandList().find((b) => b.id === id) || { name: id, icps: [] }; }
 
   // CSV export — uses the hosted downloads capability, falls back to a blob.
-  /* One CSV cell. A value starting with = + - @ tab or CR is a formula to
-   * Excel and Sheets, and these values come from imported lists, prospects'
+  /* One CSV cell. A value starting with = + - @ is a formula to Excel and
+   * Sheets; a leading tab, CR or LF can be stripped first, so those count too
+   * (OWASP CSV Injection). These values come from imported lists, prospects'
    * replies and research (security audit SEC-9: "=HYPERLINK(...)" in a
    * company name ran when the export was opened). Such a value is prefixed
    * with an apostrophe so it is shown as text; quoting rules still apply. */
   function csvCell(v) {
     let s = String(v == null ? "" : v);
-    if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+    if (/^[=+\-@\t\r\n]/.test(s)) s = "'" + s;
     return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
   }
   async function exportCSV(filename, rows) {
