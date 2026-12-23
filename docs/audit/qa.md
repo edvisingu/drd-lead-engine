@@ -140,5 +140,11 @@ Hard-coded dates (`Date.UTC(2026, 9, 12)` in calendar and sequences, `Date.UTC(2
 | QA-17 | Low | Hermetic harness: each suite starts with a scrubbed env (or `verify` runs under `sandbox.sh`), cleans `mkdtemp` in `finally`, puts the decoy in a temp served root, never under `server/`, and uses a unique screenshot path | Suites are order- and env-independent and leave no files behind |
 | QA-18 | Low | DST tests for calendar slots and sequence windows (the March/November transitions in America/Toronto) | No slot or send lands outside local hours on transition days |
 
+### Status of the backlog (2026-12-23)
+
+Done earlier: QA-3, QA-4, QA-6, QA-13 (see `docs/PILOT-READINESS-ROADMAP.md` item 15).
+
+- **QA-5 done.** `transport.test.js` "A restart in the middle of a send never sends the step twice". The transport never settles, the lease is expired, and a fresh `sequences.js` stands in for the new process: no second wire call, one sends row, the lead goes to NeedsReview with exactly one critical alert, and a third drain changes nothing. In the same process the reclaimed job returns `in_flight` with no alert. Treating a QUEUED prior as safe makes 6 checks fail.
+
 ---
 Raw logs from this audit are in the auditor's scratchpad (outside the repo). The run commands were `scripts/sandbox.sh npm run -s <suite>` (twice each), `scripts/sandbox.sh env -u DRD_ADMIN_PASSWORD node --no-warnings server/test/ui/flow.test.js` (twice), and `scripts/sandbox.sh npm run verify` (once).
