@@ -498,6 +498,68 @@ function mkMailbox(db, orgId, over) {
     }
   }
 
+  // =================================== 11b. CSV edge cases (QA-11)
+  section("Import — CSV edge cases parse as RFC 4180 says (QA-11)");
+  {
+    const P = importer.parseCsv;
+    const one = (text) => P(text).records;
+    let r = one('email,name\n"a@x.example","Smith, Jane"\n');
+    ok("a quoted comma stays in its field", r.length === 1 && r[0].name === "Smith, Jane", JSON.stringify(r));
+    r = one('email,name\na@x.example,"Line one\nline two"\nb@x.example,B\n');
+    ok("an embedded newline stays in its field, and the next row still parses",
+      r.length === 2 && r[0].name === "Line one\nline two" && r[1].email === "b@x.example", JSON.stringify(r));
+    r = one('email,name\na@x.example,"She said ""yes"""\n');
+    ok("doubled quotes are one quote", r[0].name === 'She said "yes"', JSON.stringify(r));
+    r = one("email,name\r\na@x.example,A\r\nb@x.example,B\r\n");
+    ok("CRLF line endings", r.length === 2 && r[1].name === "B", JSON.stringify(r));
+    r = one("email,name\ra@x.example,A\rb@x.example,B\r");
+    ok("lone CR line endings (old Mac exports) are rows too", r.length === 2 && r[0].email === "a@x.example" && r[1].name === "B", JSON.stringify(r));
+    r = one("email,name\r\na@x.example,\"A\r\nB\"\r\n");
+    ok("a CRLF inside quotes is kept", r.length === 1 && r[0].name === "A\r\nB", JSON.stringify(r));
+    const bom = P("﻿email,name\na@x.example,A\n");
+    ok("a UTF-8 BOM does not hide the first column", bom.header[0] === "email" && bom.records[0].email === "a@x.example", JSON.stringify(bom.header));
+    const hdr = P("  Email , Consent Basis ,NAME\na@x.example,express,A\n");
+    ok("header whitespace and case are normalised", hdr.header.join() === "email,consent_basis,name" && hdr.records[0].consent_basis === "express",
+      JSON.stringify(hdr.header));
+    r = one("email,name\na@x.example,A\n\n,\nb@x.example,B\n");
+    ok("blank and all-empty rows are skipped", r.length === 2, JSON.stringify(r));
+    r = one("email,name,title\na@x.example,A\n");
+    ok("a short row gets empty strings, not undefined", r[0].title === "", JSON.stringify(r));
+    r = one("email,name\na@x.example,A");
+    ok("a last row without a newline is kept", r.length === 1 && r[0].name === "A");
+
+    // End to end through importCsv.
+    const orgId = freshOrg(db);
+    const today = new Date().toISOString().slice(0, 10);
+    db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person','gone@edgeco.example','Unsubscribed','Global',?)")
+      .run("sup_" + orgId, orgId, Date.now());
+    const head = "Email,Name,Company,Consent_Basis,Consent_Captured_At,Consent_Source";
+    const csvText = "﻿" + [head,
+      '"quoted@edgeco.example","Smith, Jane",EdgeCo,express,' + today + ',"Signed up, at an event"',
+      'formula@edgeco.example,"=HYPERLINK(""http://x.example"")",EdgeCo,express,' + today + ",Signed up",
+      "Gone@EdgeCo.example,Gone Person,EdgeCo,express," + today + ",Signed up",
+      "crlf@edgeco.example,Crlf Person,EdgeCo,express," + today + ",Signed up",
+    ].join("\r\n") + "\r\n";
+    const res = await importer.importCsv(db, orgId, csvText, { skipMx: true });
+    ok("a BOM, mixed-case headers and CRLF import cleanly", res.ok === true && res.accepted === 3, JSON.stringify(res).slice(0, 200));
+    ok("a suppressed address in the file is rejected with a reason",
+      res.rejectedByReason.suppressed === 1 && res.rejectedRows.some((x) => x.reason === "suppressed" && /gone@edgeco/i.test(JSON.stringify(x))),
+      JSON.stringify(res.rejectedRows));
+    const stored = db.prepare("SELECT name FROM contacts WHERE email='formula@edgeco.example'").get();
+    // Formula cells are stored as given and neutralised on export (csvCell,
+    // client.test.js QA-12). Pinned so a change either way is noticed.
+    ok("a formula cell is stored verbatim (neutralised on export, not here)", stored && stored.name === '=HYPERLINK("http://x.example")', JSON.stringify(stored));
+    ok("a quoted comma reaches the contact row", (db.prepare("SELECT name FROM contacts WHERE email='quoted@edgeco.example'").get() || {}).name === "Smith, Jane");
+
+    // Not UTF-8: a Latin-1 file decoded as UTF-8 turns é into U+FFFD. The
+    // importer receives a string, so it cannot recover the byte; pinned.
+    const latin1 = Buffer.from(head + "\nlatin@edgeco.example,Jos\xe9 Latin,EdgeCo,express," + today + ",Signed up\n", "latin1").toString("utf8");
+    const res3 = await importer.importCsv(db, orgId, latin1, { skipMx: true });
+    const lat = db.prepare("SELECT name FROM contacts WHERE email='latin@edgeco.example'").get();
+    ok("a Latin-1 file is accepted with U+FFFD in place of the lost character (pinned)",
+      res3.ok === true && lat && lat.name === "Jos� Latin", JSON.stringify(lat));
+  }
+
   // ======================================= 12. large import stays correct
   section("Scale — a large import stays correct and bounded");
   {
