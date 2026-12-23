@@ -636,6 +636,101 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     eq("public traffic does not use up the operator's allowance", lb.operatorAfter, 200);
   }
 
+  section("Route table: the routes with no other HTTP test (QA-15)");
+  {
+    // qa.md §2 lists these as untested. Every one refuses an anonymous
+    // caller, each one that validates its input gives a 400, and the reads
+    // give a 200. There are no happy paths for drain, calendar, autopilot or
+    // arming: those change what is sent or need Google.
+    const raw = require("../data/db.js").open(DB);
+    const camp = raw.prepare("SELECT id FROM campaigns LIMIT 1").get().id;
+    const conv = raw.prepare("SELECT id, contact_id FROM conversations LIMIT 1").get();
+    const icp = raw.prepare("SELECT id FROM icps LIMIT 1").get().id;
+    const org = raw.prepare("SELECT org_id FROM api_keys WHERE revoked=0 LIMIT 1").get().org_id;
+    raw.prepare("INSERT OR IGNORE INTO alerts (id,org_id,kind,severity,subject,detail,state,count,first_at,last_at) VALUES ('al_qa15',?,'qa15_probe','warn','qa15','route table probe','OPEN',1,?,?)")
+      .run(org, Date.now(), Date.now());
+    const before = {
+      audit: raw.prepare("SELECT COUNT(*) n FROM audit_logs").get().n,
+      autopilot: raw.prepare("SELECT autopilot, send_armed FROM organizations WHERE id=?").get(org),
+      jobs: raw.prepare("SELECT COUNT(*) n FROM jobs WHERE state='QUEUED'").get().n,
+    };
+    raw.close();
+
+    const ROUTES = [
+      ["PATCH", "/v1/autopilot", { autopilot: false }],
+      ["GET", "/v1/icps"], ["PATCH", "/v1/icps/" + icp, { approved: false }],
+      ["GET", "/v1/segments"],
+      ["GET", "/v1/alerts"], ["POST", "/v1/alerts/al_qa15/ack", {}], ["POST", "/v1/alerts/al_qa15/resolve", { reason: "checked it" }],
+      ["GET", "/v1/sends/skip-report"],
+      ["GET", "/v1/imports"], ["GET", "/v1/imports/imp_nope"], ["POST", "/v1/import", { csv: "email\n" }], ["GET", "/v1/import/template"],
+      ["GET", "/v1/consent/bases"], ["GET", "/v1/consent/coverage"],
+      ["GET", "/v1/contacts/" + conv.contact_id + "/consent"], ["POST", "/v1/contacts/" + conv.contact_id + "/consent", { basis: "express" }],
+      ["GET", "/v1/pipeline"], ["PATCH", "/v1/conversations/" + conv.id + "/pipeline", { stage: "Won" }],
+      ["POST", "/v1/campaigns/" + camp + "/sequence", { sequence: [] }], ["POST", "/v1/campaigns/" + camp + "/preview", { contact_id: conv.contact_id }],
+      ["POST", "/v1/campaigns/" + camp + "/enrol", { contact_ids: [conv.contact_id] }], ["GET", "/v1/campaigns/" + camp + "/status"],
+      ["POST", "/v1/jobs/drain", {}], ["POST", "/v1/jobs/job_nope/revive", {}],
+      ["GET", "/v1/replies"], ["POST", "/v1/replies/poll", {}],
+      ["GET", "/v1/calendar/slots"], ["POST", "/v1/calendar/book", { contact_id: conv.contact_id, start: Date.now() + 86400000 }],
+      ["GET", "/v1/clearance"], ["POST", "/v1/clearance", { subject: "x", granted_by: "y" }],
+      ["POST", "/v1/readiness/arm", { armed: true, skip_dns: true }],
+    ];
+    const anonFailures = [];
+    for (const [m, p, b] of ROUTES) {
+      const r = await api(m, p, b, null);
+      if (r.status !== 401) anonFailures.push(m + " " + p + " -> " + r.status);
+    }
+    ok("every route in the table refuses an anonymous caller with 401 (" + ROUTES.length + " routes)", !anonFailures.length, anonFailures.join("; "));
+    const after = require("../data/db.js").open(DB);
+    const changed = {
+      audit: after.prepare("SELECT COUNT(*) n FROM audit_logs").get().n,
+      autopilot: after.prepare("SELECT autopilot, send_armed FROM organizations WHERE id=?").get(org),
+      jobs: after.prepare("SELECT COUNT(*) n FROM jobs WHERE state='QUEUED'").get().n,
+      alert: after.prepare("SELECT state FROM alerts WHERE id='al_qa15'").get().state,
+    };
+    after.close();
+    ok("and the anonymous calls changed nothing (audit, autopilot, arming, jobs, the alert)",
+      changed.audit === before.audit && JSON.stringify(changed.autopilot) === JSON.stringify(before.autopilot) &&
+      changed.autopilot.send_armed === 0 && changed.jobs === before.jobs && changed.alert === "OPEN",
+      JSON.stringify({ before, changed }));
+    eq("logout is public by design: an anonymous logout is 200", (await api("POST", "/v1/auth/logout", {}, null)).status, 200);
+
+    // Validation: each of these must refuse its bad input with a 400.
+    const BAD = [
+      ["POST", "/v1/clearance", {}, "missing_fields"],
+      ["POST", "/v1/contacts/" + conv.contact_id + "/consent", {}, "consent_invalid"],
+      ["POST", "/v1/alerts/al_qa15/resolve", { reason: "no" }, "reason_required"],
+      ["PATCH", "/v1/conversations/" + conv.id + "/pipeline", { stage: "Bogus" }, "bad_stage"],
+      ["POST", "/v1/campaigns/" + camp + "/sequence", { sequence: [] }, "invalid_sequence"],
+      ["POST", "/v1/campaigns/" + camp + "/preview", {}, "missing_contact_id"],
+      ["POST", "/v1/campaigns/" + camp + "/enrol", { contact_ids: [] }, "no_contact_ids"],
+      ["POST", "/v1/import", {}, "missing_csv"],
+      ["POST", "/v1/calendar/book", {}, null],
+    ];
+    for (const [m, p, b, code] of BAD) {
+      const r = await api(m, p, b);
+      ok(m + " " + p.replace(/\/(cmp|ct|pe|cnv|icp)_[\w-]*/g, "/:id") + " with bad input is 400" + (code ? " " + code : ""),
+        r.status === 400 && (!code || (r.body && r.body.error === code)), r.status + " " + JSON.stringify(r.body).slice(0, 120));
+    }
+    // Unknown ids are 404 (or 409 for a job that cannot be revived), never 500.
+    eq("PATCH /v1/icps/:unknown is 404", (await api("PATCH", "/v1/icps/icp_nope", { approved: true })).status, 404);
+    eq("POST /v1/alerts/:unknown/ack is 404", (await api("POST", "/v1/alerts/al_nope/ack", {})).status, 404);
+    eq("GET /v1/imports/:unknown is 404", (await api("GET", "/v1/imports/imp_nope")).status, 404);
+    eq("POST /v1/jobs/:unknown/revive is 409", (await api("POST", "/v1/jobs/job_nope/revive", {})).status, 409);
+
+    // Reads.
+    const READS = ["/v1/icps", "/v1/segments", "/v1/alerts", "/v1/sends/skip-report", "/v1/imports", "/v1/import/template",
+      "/v1/consent/bases", "/v1/consent/coverage", "/v1/contacts/" + conv.contact_id + "/consent", "/v1/pipeline",
+      "/v1/campaigns/" + camp + "/status", "/v1/replies", "/v1/clearance"];
+    const readFailures = [];
+    for (const p of READS) {
+      const r = await api("GET", p);
+      if (r.status !== 200 || !r.body || typeof r.body !== "object") readFailures.push(p + " -> " + r.status);
+    }
+    ok("every read route in the table answers 200 with a JSON body (" + READS.length + " routes)", !readFailures.length, readFailures.join("; "));
+    const alerts = (await api("GET", "/v1/alerts")).body.data || [];
+    ok("the alert list includes the open probe alert", alerts.some((a) => a.id === "al_qa15"), JSON.stringify(alerts.map((a) => a.id)));
+  }
+
   console.log(`\n\x1b[1m${pass} passed, ${fail} failed\x1b[0m`);
   if (failures.length) { console.log("\nFailures:"); failures.forEach((f) => console.log(" - " + f)); }
   try { fs.unlinkSync(DB); fs.unlinkSync(DB + "-wal"); fs.unlinkSync(DB + "-shm"); } catch (e) {}
