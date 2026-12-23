@@ -121,6 +121,58 @@ section("A restore puts a verified backup back, safely (stress test finding 3)")
   after.close();
 }
 
+section("A restored database is safe to start: disarmed, unsubscribes kept (review of 779fb7a)");
+{
+  // Invariant 3: sending stays off until a person arms it. An armed backup
+  // restored as-is would start sending again. And an unsubscribe or a consent
+  // revocation recorded after the backup must survive the restore (CASL s.11).
+  const sFile = path.join(dir, "safe-restore.db");
+  const sOut = path.join(dir, "safe-restore-backups");
+  const sdb = open(sFile);
+  const t0 = Date.now();
+  sdb.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed) VALUES ('org_root','T','Growth',0,0,0,?,1)").run(t0);
+  sdb.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed) VALUES ('org_two','U','Growth',0,0,0,?,1)").run(t0);
+  sdb.prepare("INSERT INTO companies (id,name,domain,origin) VALUES ('co','C','c.example','import')").run();
+  sdb.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('ct_a','co','A','a@c.example','import')").run();
+  sdb.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('ct_b','co','B','b@c.example','import')").run();
+  sdb.prepare("INSERT INTO consents (id,contact_id,org_id,basis,captured_at,captured_by,created_at) VALUES ('cs_b','ct_b','org_root','implied_publication',?,'t',?)").run(t0, t0);
+  const armedBackup = backup.run({ dbFile: sFile, outDir: sOut, now: new Date("2026-12-02T10:00:00Z") });
+  ok("an armed database is backed up", armedBackup.ok === true, JSON.stringify(armedBackup));
+  // After the backup: A unsubscribes, B's consent is revoked, and a step goes out.
+  sdb.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES ('sup_a','org_root','Person','a@c.example','Unsubscribed','Global',?)").run(t0 + 1);
+  sdb.prepare("UPDATE consents SET revoked_at=?, revoke_reason='asked to stop' WHERE id='cs_b'").run(t0 + 2);
+  sdb.prepare("INSERT INTO sends (id,org_id,contact_id,step,state,dry_run,queued_at) VALUES ('sn_late','org_root','ct_b',1,'SENT',0,?)").run(t0 + 3);
+  sdb.close();
+
+  const r = backup.restore(armedBackup.file, { dbFile: sFile, outDir: sOut });
+  ok("the restore reports success", r.ok === true, JSON.stringify(r));
+  const after = open(sFile);
+  const armed = after.prepare("SELECT id, send_armed FROM organizations ORDER BY id").all();
+  ok("every organization in the restored file is disarmed", armed.length === 2 && armed.every((o) => o.send_armed === 0), JSON.stringify(armed));
+  const audits = after.prepare("SELECT org_id, actor, detail FROM audit_logs WHERE action='disarm' ORDER BY org_id").all();
+  ok("each disarm has an audit row naming the restore", audits.length === 2 && audits.every((a) => a.actor === "restore" && /restore/i.test(a.detail || "")), JSON.stringify(audits));
+  ok("the result says it disarmed them", Array.isArray(r.disarmed) && r.disarmed.length === 2, JSON.stringify(r.disarmed));
+  const sup = after.prepare("SELECT value FROM suppressions WHERE org_id='org_root'").all().map((x) => x.value);
+  ok("the unsubscribe recorded after the backup is still there", sup.includes("a@c.example"), JSON.stringify(sup));
+  const cs = after.prepare("SELECT revoked_at, revoke_reason FROM consents WHERE id='cs_b'").get();
+  ok("the consent revoked after the backup is still revoked", cs && cs.revoked_at === t0 + 2, JSON.stringify(cs));
+  ok("carried-forward counts are reported", r.carriedForward && r.carriedForward.suppressions === 1 && r.carriedForward.consentRevocations === 1, JSON.stringify(r.carriedForward));
+  ok("the step sent after the backup is reported, not silently forgotten",
+    r.sendsNotInBackup && r.sendsNotInBackup.count === 1 && r.sendsNotInBackup.sends[0].id === "sn_late", JSON.stringify(r.sendsNotInBackup));
+  after.close();
+
+  // A real SQLite file that is not this app's database would boot as an
+  // empty DB with no suppressions at all.
+  const foreign = path.join(dir, "foreign.db");
+  const f = new (require("node:sqlite").DatabaseSync)(foreign);
+  f.exec("CREATE TABLE notes (id INTEGER PRIMARY KEY, body TEXT); INSERT INTO notes (body) VALUES ('hello');");
+  f.close();
+  const before = fs.statSync(sFile).mtimeMs;
+  const wrong = backup.restore(foreign, { dbFile: sFile, outDir: sOut, force: true, now: new Date("2026-12-03T10:00:00Z") });
+  ok("a SQLite file without the app's tables is refused, even with --force", wrong.ok === false && wrong.error === "not_a_drd_database", JSON.stringify(wrong));
+  ok("and the database is untouched", fs.statSync(sFile).mtimeMs === before);
+}
+
 db.close();
 console.log("\n" + "=".repeat(56));
 if (fail === 0) console.log("\x1b[1m\x1b[32m" + pass + " passed, 0 failed\x1b[0m");

@@ -248,6 +248,20 @@ replacing (`pre-restore-*.db` in the backup folder, never pruned), renames the
 copy into place, deletes the old `-wal` and `-shm` files and verifies the
 result. It prints the restored row counts.
 
+Before the copy goes live it is made safe:
+
+- A file without the app's tables is refused (`not_a_drd_database`), even
+  with `--force`.
+- **Every organization is disarmed**, with a `disarm` audit row by `restore`
+  (listed under `disarmed`). `--force` does not skip this.
+- **Suppressions and consent revocations** in the database being replaced are
+  carried forward (`carriedForward`), so an unsubscribe recorded after the
+  backup is not undone. If you restored to undo a mistaken mass-suppression,
+  remove those rows by hand afterwards.
+- **Sends recorded after the backup** are not carried forward. They are listed
+  under `sendsNotInBackup`. Re-arming may send those steps again: check the
+  mailbox's Sent folder for them first.
+
 Then start the service, and check `/v1/readiness` and the suppression count
 before re-arming. Practise this once on a copy before the pilot:
 
