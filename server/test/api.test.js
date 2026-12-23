@@ -1,5 +1,6 @@
 /* Integration tests: boots a real server against a real seeded database and
  * exercises the API over HTTP. No mocks. */
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 process.env.DRD_ADMIN_PASSWORD = "test-password-123";
 process.env.DRD_SESSION_SECRET = "test-session-secret";

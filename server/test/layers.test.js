@@ -9,6 +9,7 @@
  * that sends, reads replies or serves HTTP can change what they decide.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const fs = require("fs"), path = require("path");
 
 const SERVER = path.join(__dirname, "..");

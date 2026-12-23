@@ -15,6 +15,7 @@
  * check would reject them before suppression is ever reached (finding 4).
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const fs = require("fs"), os = require("os"), path = require("path");
 const { open, id } = require("../data/db.js");
 const consent = require("../compliance/consent.js");

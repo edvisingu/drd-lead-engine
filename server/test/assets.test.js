@@ -9,6 +9,7 @@
  * ever make a step LESS likely to send.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");

@@ -9,6 +9,7 @@
  * to the static file server, so the public unsubscribe link in every outgoing
  * message 404'd. Nothing below the HTTP layer could have found that.
  */
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 const os=require("os"),fs=require("fs"),nodePath=require("path");
 const path=nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-")),"e2e.db");

@@ -13,6 +13,7 @@
  * site is contacted.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const fs = require("fs"), os = require("os"), path = require("path"), http = require("http");
 const { execFile } = require("child_process");
 const F = require("../intel/finder.js");

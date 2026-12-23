@@ -9,6 +9,7 @@
  * both are checked, and the joined script must parse.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const fs = require("fs"), path = require("path"), vm = require("vm");
 const { joinApp, parts, CLIENT } = require("../lib/client-app.js");
 

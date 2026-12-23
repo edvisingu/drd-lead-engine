@@ -49,8 +49,7 @@ if (!BROWSER || !require("fs").existsSync(BROWSER))
  * not inherit a password, public mode or Google credentials from whoever runs
  * it. With DRD_ADMIN_PASSWORD set, the app showed the sign-in screen and the
  * first step timed out (QA-1). */
-for (const k of ["DRD_ADMIN_PASSWORD", "DRD_PUBLIC", "DRD_SESSION_SECRET", "GOOGLE_CLIENT_ID",
-  "GOOGLE_CLIENT_SECRET", "GMAIL_REFRESH_TOKEN", "ANTHROPIC_API_KEY"]) delete process.env[k];
+require("../support/clean-env.js"); // the same list every suite scrubs (QA-17); it is a superset of the old inline one
 const fs = require('fs');
 const p = require("path").join(require("fs").mkdtempSync(require("path").join(require("os").tmpdir(),"drd-ui-")),"uiflow.db");
 process.env.DRD_DB_PATH = p;
@@ -376,7 +375,10 @@ srv.listen(0, '127.0.0.1', async () => {
     ok("Ledger is the default look", (await pg.evaluate(() => document.documentElement.hasAttribute("data-theme"))) === false);
   }
 
-  await pg.screenshot({ path: require('path').join(require('os').tmpdir(),'drd-uiflow.png') });
+  // Beside this run's own database, not a fixed name in the shared temp
+  // folder, so two runs never overwrite each other's screenshot (QA-17).
+  const shot = require('path').join(require('path').dirname(p), 'drd-uiflow-' + process.pid + '.png');
+  await pg.screenshot({ path: shot });
   console.log("\n" + "=".repeat(52));
   console.log(f===0 && errs.length===0 ? `ALL ${n} UI FLOW CHECKS PASSED` : `${n} passed, ${f} failed, ${errs.length} js errors`);
   errs.slice(0,4).forEach(e=>console.log(e));

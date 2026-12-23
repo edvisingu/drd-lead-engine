@@ -12,6 +12,7 @@
  * against a real account once credentials exist.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const g = require("../sending/transports/gmail.js");
