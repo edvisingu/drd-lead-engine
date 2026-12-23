@@ -731,6 +731,37 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     ok("the alert list includes the open probe alert", alerts.some((a) => a.id === "al_qa15"), JSON.stringify(alerts.map((a) => a.id)));
   }
 
+  section("The Claude prompts never ask for an unverified trigger (roadmap item 7, AI-2)");
+  {
+    // A child process with a stand-in SDK and a fake key: the claude provider
+    // is chosen, nothing leaves the machine.
+    const probe = require("child_process").spawnSync(process.execPath,
+      ["--no-warnings", path.join(__dirname, "support", "ai-prompt-probe.js")],
+      { env: Object.assign({}, process.env, { ANTHROPIC_API_KEY: "fake-key-for-tests" }), encoding: "utf8", timeout: 20000 });
+    let got = null;
+    try { got = JSON.parse(probe.stdout.trim().split("\n").pop()); } catch (e) {}
+    ok("the probe ran on the claude provider without falling back", !!got && got.provider === "claude" &&
+      got.emailProvider === "claude" && got.researchProvider === "claude", (probe.stderr || "") + (probe.stdout || "").slice(0, 300));
+    const emailCall = got && got.calls.find((c) => c.tool === "record_email");
+    const researchCall = got && got.calls.find((c) => c.tool === "record_research");
+    const sys = emailCall ? emailCall.system : "";
+    const user = emailCall ? emailCall.user : "";
+    ok("the email prompt no longer says to anchor the opener on a trigger", !!emailCall && !/anchor the opener|trigger when one exists/i.test(sys), sys);
+    ok("the email prompt forbids citing or implying a trigger, signal, event or funding",
+      /do not cite, mention or imply/i.test(sys) && /trigger/.test(sys) && /signal/.test(sys) && /event/.test(sys) && /funding/.test(sys), sys);
+    let payload = {};
+    try { payload = JSON.parse(user); } catch (e) {}
+    ok("the email payload carries no signals, angles or why_now",
+      !!emailCall && !("signals" in (payload.company || {})) && !("angles" in payload) && !("why_now" in payload), Object.keys(payload).join());
+    ok("no recorded signal or funding detail reaches the email prompt in any field",
+      !!emailCall && !/Hiring sales leaders|Published AI policy|hiring revenue|AI policy|Series B|\$12M|capital/i.test(user), user.slice(0, 300));
+    ok("it carries pain points and product fit instead",
+      Array.isArray(payload.painPoints) && payload.painPoints.length > 0 && typeof payload.productFit === "string" && payload.productFit.length > 0,
+      JSON.stringify({ painPoints: payload.painPoints, productFit: payload.productFit }));
+    ok("the research prompt labels signals 'Recorded signal (not verified)'",
+      !!researchCall && /Recorded signal \(not verified\)/.test(researchCall.system), researchCall && researchCall.system);
+  }
+
   console.log(`\n\x1b[1m${pass} passed, ${fail} failed\x1b[0m`);
   if (failures.length) { console.log("\nFailures:"); failures.forEach((f) => console.log(" - " + f)); }
   try { fs.unlinkSync(DB); fs.unlinkSync(DB + "-wal"); fs.unlinkSync(DB + "-shm"); } catch (e) {}

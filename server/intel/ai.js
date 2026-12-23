@@ -102,14 +102,22 @@ async function generateEmail(company, contact, opts) {
     // Remembered research for this account wins over a fresh deterministic
     // pass, so the email builds on what earlier runs concluded.
     const research = opts.research || ENGINE.deepResearch(company, contact);
+    // Roadmap item 7 (AI-2): signals are bare strings with no source or date,
+    // so a message must never cite one. The prompt forbids it, and the payload
+    // leaves out signals, angles and why_now altogether, because the angles and
+    // why_now restate signals and funding as fact. The deterministic opener
+    // already follows this rule; this keeps the Claude path in line with it.
     const out = await callStructured(
       "You write short, specific B2B outbound emails for an AI-literacy consultancy selling to " +
-      "institutions and companies. No hype, no filler, no em dashes. Anchor the opener on a real " +
-      "trigger when one exists. Under 140 words. Sign off as " + DATA.operator.signOff + ".",
+      "institutions and companies. No hype, no filler, no em dashes. Do not cite, mention or imply " +
+      "any trigger, signal, recent event, hiring, initiative or funding: none has been verified. " +
+      "Open on the contact's role and a problem organizations like theirs commonly face. " +
+      "Under 140 words. Sign off as " + DATA.operator.signOff + ".",
       JSON.stringify({ company: { name: company.name, industry: company.industry, size: company.size,
-        city: company.city, description: company.desc, signals: company.signals, tech: company.tech },
+        city: company.city, description: company.desc, tech: company.tech },
         contact: { name: contact.name, title: contact.title, seniority: contact.seniority },
-        angles: research.angles, why_now: research.whyNow, goal: opts.goal, tone: opts.tone || "consultative" }),
+        painPoints: research.painPoints, productFit: research.productFit,
+        goal: opts.goal, tone: opts.tone || "consultative" }),
       EMAIL_TOOL
     );
     return { subject: out.subject, body: out.body, personalization: out.personalization,
@@ -129,6 +137,8 @@ async function deepResearch(company, contact, opts) {
     const out = await callStructured(
       "You are a B2B research analyst. Produce sharp, specific prospect intelligence. " +
       "Never invent facts not derivable from the supplied data; say when evidence is thin. " +
+      "company.signals were recorded with no source or date: label each one " +
+      "'Recorded signal (not verified)' and never state one as fact. " +
       "If prior_conclusions are supplied, build on them: keep what still holds, and say plainly " +
       "what has changed since their date.",
       JSON.stringify({ company, contact: contact || null, prior_conclusions: opts.previous || null }),
