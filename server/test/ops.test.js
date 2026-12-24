@@ -219,8 +219,15 @@ const lockChecks = async () => {
   child.kill("SIGTERM");
   const how = await Promise.race([exited, new Promise((r) => setTimeout(() => r(null), 10000))]);
   if (!how) child.kill("SIGKILL");
-  ok("it exits on SIGTERM", !!how && how.code === 0, JSON.stringify(how));
-  ok("and removes the lock on the way out", !fs.existsSync(sLock));
+  if (process.platform === "win32") {
+    // Windows has no SIGTERM: kill() ends the process at once, so no exit
+    // handler runs and the lock stays. What must hold is that it blocks nothing.
+    ok("it stops when killed", !!how, JSON.stringify(how));
+    ok("and the lock it leaves behind does not count as running", backup.serverHolding(sFile) === null);
+  } else {
+    ok("it exits on SIGTERM", !!how && how.code === 0, JSON.stringify(how));
+    ok("and removes the lock on the way out", !fs.existsSync(sLock));
+  }
 
   // A second server that fails to start (port taken) must not take over, and
   // then delete, the lock of the server already running (review of 1a4b495).
