@@ -2,7 +2,7 @@
 
 Every Markdown file in the repository in one place, 52 documents. **Generated, do not edit:** change the original file and run `npm run docs:bundle`.
 
-Built from commit `f5e35ea`. Each section heading shows the original file's path.
+Built from commit `f330bb8`. Each section heading shows the original file's path.
 
 ## Contents
 
@@ -3136,7 +3136,9 @@ rename, unsubscribes included, and an empty `-wal` does not prove the server is
 stopped. Run `systemctl stop drd-lead-engine` (or stop the container) first. A
 lock left by a crash names a dead pid and is ignored. The check only sees
 servers on the same host: never restore from a second machine or container
-that shares the database volume.
+that shares the database volume. Run one server per database: a second start
+leaves the first server's lock alone, but once the first server stops, nothing
+protects the second one from a restore.
 
 Before the copy goes live it is made safe:
 
@@ -6620,6 +6622,138 @@ The previous run made `live()` ignore expiry, and 4 checks failed.
   file would be a new mechanism.
 - The trigger request in the `ai.js` prompt.
 - Two restores in one second (above).
+
+---
+
+## Review: `cfef4cd..5ab5806` and branch interactions
+
+Reviewed 2026-12-24. This covers the commits after the first review that had
+no independent review, plus how the whole branch's changes (`1ff4475..HEAD`)
+interact: paused campaigns, job re-queueing, lead resume, restore and the
+server lock. The questions I worked through are in `GRILL.md` (Q7 to Q24).
+
+### Summary
+
+| Commit | Subject | Verdict |
+|---|---|---|
+| `a581a91` | UI suite: hard assertions for the refused arm (QA-16 F5, F6) | Merge |
+| `6ad129b` | Paused campaigns re-queue the same job row instead of a new one each hour | Merge |
+| `1a4b495` | Restore refuses while a server is running on the database, even with --force | **Merge with fix** `5ab5806` |
+| `f5e35ea` | Claude email prompt no longer asks for an unverified trigger (roadmap 7) | Merge |
+| `9ab6b2a` | Rebuild dist/ and docs/ALL-DOCS.md | Merge (rerunning the scripts reproduces it) |
+
+**Recommendation:** merge, with `5ab5806` on top. None of these commits makes
+sending easier, and the four frozen files are unchanged.
+
+### Per commit
+
+#### `a581a91` QA-16 F5/F6 (test only). **Merge**
+
+These are hard checks: the exact toast text, a DISARMED pill with no ARMED
+pill, and `send_armed = 0` read from the database. The previous run showed
+that they fail when the expected values change.
+
+#### `6ad129b` Reschedule in place. **Merge**
+
+`runOne` reschedules only one-off jobs, because the recurring branch runs
+first. Only `runStep` returns `rescheduleAt`, and its only caller is the
+runner handler. Simulate and the race script go through `runner.enqueue`, and
+`POST /v1/jobs` refuses `sequence.step`. Attempts reset to 0, so a long pause
+never makes a job DEAD. A deferred row always has a future `run_at`, so it is
+never counted as overdue. The UPDATE has no lease guard, the same as the
+existing DONE and retry updates, and QA-14 covers that race.
+
+#### `1a4b495` Server lock. **Merge with fix** `5ab5806`
+
+**Reproduced defect.** `holdServerLock` overwrote `<db>.server.pid` before
+`listen`, whatever was already there. Take a second `npm start` against the
+same database while the service runs. It fails with EADDRINUSE and exits,
+and its exit handler deletes the lock, which by then names the second
+process. The first server is still running, but `serverHolding()` now
+returns null, and `restore --force` replaces the database under it. That is
+exactly what this commit set out to prevent.
+
+**Fix.** `holdServerLock` leaves a lock that names another live pid alone. It
+logs, registers no removal, and returns. A guard was chosen over moving the
+write after `listen`, because the guard also covers a second server that
+binds a different port. The new `ops.test.js` section holds a port, writes a
+lock naming a live stand-in, and spawns the real server on that port. It then
+asserts that the server exits non-zero, that the lock still names the
+stand-in, and that a forced restore refuses with `server_running`. On the old
+`backup.js` it fails, and the forced restore succeeds under the live lock. On
+the new one it passes (51 / 0).
+
+**Left open on purpose (owner).** Take two servers on one database that both
+bind (different ports). When the first one stops, its lock goes, and the
+second is unprotected. DEPLOY.md now says to run one server per database.
+Closing the hole needs a lock with several holders, or a refusal to start a
+second server, and either one is a restructure.
+
+#### `f5e35ea` Claude email prompt. **Merge**
+
+The deterministic payload carries no trigger: `painPoints` comes from
+`co.pains`, and `productFit` from industry, size and tech. Two inputs remain
+that nothing checks. Both are owner notes, below.
+
+#### `9ab6b2a` Rebuild. **Merge**
+
+It is script output only. The final rebuild in this run used the same two
+scripts.
+
+### Branch interactions
+
+- **Paused deferral × lead resume.** No duplicate step. `resume()` refuses
+  while the campaign is not Active. Once it is Active, a lead that isn't
+  stopped gets `already_scheduled`, and a stopped lead reuses the QUEUED row
+  without enqueuing another job. The full-cycle drill confirmed this live:
+  resume added no job rows, and gated leads got `not_armed`.
+- **Paused deferral × restore.** Deferred rows come back QUEUED, and restore
+  disarms every organization, so the gate refuses them. A backup taken under
+  the old code may hold old DONE `:p<hour>` rows. They stay as history and
+  are not cleaned up, because that would be a migration.
+- **Restore × server lock.** This is the defect above, now fixed. The drill
+  confirmed live that both plain restore and `--force` refuse while the server
+  runs, and also after a second server fails to start.
+- **Other hour-bucket keys.** The transient retry key `:r<hour>`
+  (sequences.js) could only collide if two runs of one step both hit a
+  transient skip within the same clock hour, and the duplicate-step refusal
+  in sends would catch it. It predates this branch (`245649c`). Noted, not
+  fixed.
+
+### Full-cycle drill
+
+The drill ran from a `git archive` copy of `5ab5806` on a throwaway database.
+Its credentials were scrubbed, and sending was never armed. It seeded the
+database, queued three steps on the Paused campaign, and deferred them six
+times: each time one QUEUED row per step, attempts at 0. It then paused and
+started a campaign through the API, and started the Paused campaign. The
+steps reached the gate and were refused `not_armed`, which left the leads
+Blocked with one SKIPPED `sends` row each. Lead resume was refused. A backup
+was taken while the server ran. Restore was refused while it ran, including
+after a failed second start. Once the server stopped, restore succeeded,
+disarmed every org and carried forward a later unsubscribe. The restored
+database started and answered `/v1/health`. `MAX(send_armed)=0`, with no
+SENT or DRAFTED row, held at every phase. The drill is not committed as a
+test.
+
+### Left for the owner
+
+- Two servers on one database (above).
+- A stale lock naming pid 1 makes a restore in a one-off container (also
+  pid 1) refuse `server_running`. That is safe, because it blocks a restore
+  and sends nothing. Workaround: delete `<db>.server.pid` once you are sure
+  the service is stopped.
+- The lock path uses `path.resolve`, but restore compares files with
+  `realpath`. Two different spellings of `DRD_DB_PATH` (a symlink) would
+  hide the lock. No documented setup does this.
+- There is a window between restore's check and its rename. Closing it needs
+  `flock`. Stop the service first, as the docs say.
+- `f5e35ea` leftovers: remembered Claude research can carry Claude-written
+  `painPoints`, and an imported company `desc` is operator text passed to the
+  prompt.
+- The `:r<hour>` retry key (above).
+- `npm run verify:server` rewrites `server/.dev-token`, because `api.test.js`
+  calls `seed()`.
 
 [Back to contents](#contents)
 
