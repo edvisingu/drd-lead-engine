@@ -221,6 +221,36 @@ const lockChecks = async () => {
   if (!how) child.kill("SIGKILL");
   ok("it exits on SIGTERM", !!how && how.code === 0, JSON.stringify(how));
   ok("and removes the lock on the way out", !fs.existsSync(sLock));
+
+  // A second server that fails to start (port taken) must not take over, and
+  // then delete, the lock of the server already running (review of 1a4b495).
+  const net = require("net");
+  const holder = net.createServer();
+  await new Promise((r) => holder.listen(0, "127.0.0.1", r));
+  const busyPort = holder.address().port;
+  const tFile = path.join(dir, "twice.db");
+  const tl = open(tFile);
+  tl.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('org_root','T','Growth',0,0,0,?)").run(Date.now());
+  tl.close();
+  const tOut = path.join(dir, "twice-backups");
+  const tGood = backup.run({ dbFile: tFile, outDir: tOut, now: new Date("2026-12-05T10:00:00Z") });
+  const tLock = backup.serverLockFile(tFile);
+  fs.writeFileSync(tLock, String(process.pid) + "\n"); // this live process stands in for the running server
+  const tEnv = Object.assign({}, process.env, { DRD_DB_PATH: tFile, PORT: String(busyPort), HOST: "127.0.0.1" });
+  const second = spawn(process.execPath, ["--no-warnings", path.join(__dirname, "..", "api", "server.js")], { env: tEnv, stdio: ["ignore", "pipe", "pipe"] });
+  let out2 = "";
+  second.stdout.on("data", (b) => { out2 += b; });
+  second.stderr.on("data", (b) => { out2 += b; });
+  const ended = await Promise.race([new Promise((res) => second.on("exit", (code, sig) => res({ code, sig }))),
+    new Promise((r) => setTimeout(() => r(null), 10000))]);
+  if (!ended) second.kill("SIGKILL");
+  holder.close();
+  ok("a second server on a taken port exits with an error", !!ended && ended.code !== 0, JSON.stringify(ended) + " " + out2.slice(-300));
+  const still = fs.existsSync(tLock) ? fs.readFileSync(tLock, "utf8").trim() : "";
+  ok("the running server's lock is still there and still names it", still === String(process.pid), "lock=" + still);
+  const tForced = backup.restore(tGood.file, { dbFile: tFile, outDir: tOut, force: true });
+  ok("so restore --force still refuses server_running", tForced.ok === false && tForced.error === "server_running", JSON.stringify(tForced));
+  fs.rmSync(tLock, { force: true });
 };
 
 lockChecks().catch((e) => { fail++; failures.push("lock checks crashed"); console.log("  FAIL lock checks crashed: " + (e && e.stack)); }).then(() => {

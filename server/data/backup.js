@@ -155,9 +155,19 @@ function serverHolding(dbFile) {
   return pidAlive(pid) ? pid : null;
 }
 
-/* Called by server.js at start. Removes the lock on exit only if it is still ours. */
+/* Called by server.js at start. Removes the lock on exit only if it is still ours.
+ * A lock naming another live process is left alone (review of 1a4b495): a
+ * second start that fails (port taken) would otherwise take it over and then
+ * delete it on exit, letting restore --force run under the first server.
+ * Returns null when another process holds it. */
 function holdServerLock(dbFile) {
   const lock = serverLockFile(dbFile);
+  const other = serverHolding(dbFile);
+  if (other && other !== process.pid) {
+    console.error("Server lock " + lock + " is held by live pid " + other + "; leaving it in place. " +
+      "Two servers on one database are not supported.");
+    return null;
+  }
   fs.writeFileSync(lock, String(process.pid) + "\n", { mode: 0o600 });
   process.on("exit", () => {
     try { if (fs.readFileSync(lock, "utf8").trim() === String(process.pid)) fs.rmSync(lock, { force: true }); }

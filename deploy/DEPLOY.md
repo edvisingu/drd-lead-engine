@@ -256,7 +256,9 @@ rename, unsubscribes included, and an empty `-wal` does not prove the server is
 stopped. Run `systemctl stop drd-lead-engine` (or stop the container) first. A
 lock left by a crash names a dead pid and is ignored. The check only sees
 servers on the same host: never restore from a second machine or container
-that shares the database volume.
+that shares the database volume. Run one server per database: a second start
+leaves the first server's lock alone, but once the first server stops, nothing
+protects the second one from a restore.
 
 Before the copy goes live it is made safe:
 
