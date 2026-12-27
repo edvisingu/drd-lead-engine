@@ -51,7 +51,7 @@ jobs:
         run: |
           set -e
           for s in test stress e2e test:gmail test:runner test:replies test:sequences \
-                   test:calendar test:unsub test:exposure test:assets test:transport test:ops; do
+                   test:calendar test:unsub test:exposure test:assets test:transport test:ops test:ai; do
             echo "::group::$s"; npm run --silent "$s"; echo "::endgroup::"
           done
 
