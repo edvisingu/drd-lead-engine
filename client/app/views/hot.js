@@ -15,8 +15,8 @@
           const m = ws.meetings.find((x) => x.personId === c.personId);
           return '<tr data-hot="' + c.id + '">' +
             '<td><div class="prime">' + esc(p.name) + '</div><div class="sub">' + esc(p.title) + "</div></td>" +
-            '<td><div class="prime">' + esc(co.name) + '</div><div class="sub">' + esc(co.industry) + " · " + num(co.size) + " emp</div></td>" +
-            '<td><span class="pill good">' + esc(c.intent) + '</span><div class="sub">' + c.intentMeta.confidence + "% conf.</div></td>" +
+            '<td><div class="prime">' + esc(co.name) + '</div><div class="sub">' + esc(co.industry) + " · " + num(co.size) + " staff</div></td>" +
+            '<td><span class="pill good">' + esc(c.intent) + '</span><div class="sub">' + c.intentMeta.confidence + "% confidence</div></td>" +
             '<td style="max-width:280px">' + esc(lastText(c).slice(0, 110)) + "…</td>" +
             "<td>" + esc(c.intentMeta.action) + "</td>" +
             "<td>" + (m ? '<span class="pill good">' + esc(m.status) + "</span>" : '<span class="pill warn">Not booked</span>') + "</td>" +

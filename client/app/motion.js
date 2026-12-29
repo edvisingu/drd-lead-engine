@@ -6,9 +6,9 @@
   /* Motion thesis. Overview's arrival is the one authored moment: the counts
    * of what needs you roll in like a mechanical counter while a gold rule
    * wipes under each row. Everything else is continuity: a highlight that
-   * glides along the rail to the screen you chose, screens that rise into
-   * focus, drawers whose contents follow them in, a conversation that slides
-   * in when you change thread, charts that draw. Go live never moves: a
+   * glides along the rail to the screen you chose, one short fade and rise
+   * when a screen arrives, drawers whose contents follow them in, charts that
+   * draw. A block moves once, never its children again. Go live never moves: a
    * reading caught mid-animation there could be misread. With reduced motion
    * on, none of this runs; state changes simply happen. */
   const A = (o) => (window.anime && !REDUCED_MOTION ? window.anime(o) : null);
@@ -30,7 +30,7 @@
       complete: () => { el.textContent = text; el.removeAttribute("aria-label"); } });
   }
 
-  // A screen arriving: its blocks rise and come into focus, one after another.
+  // A screen arriving: its blocks fade and rise once, one after another.
   // Staggered in CSS (styles.css, MOTION) so content is never left hidden.
   function cascade(els, cls, prop) {
     els.forEach((el, i) => {
@@ -88,22 +88,11 @@
   // A word that changed in the top bar rolls in rather than swapping.
   function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }
 
-  // Lists arrive as lists: rows cascade, capped so the last starts by ~300 ms.
-  const LISTS = ["#page table.tbl tbody tr", "#page .plainlist li", "#page .feed .it", "#page .icp-card",
-    "#page .thread", "#page .examples button", "#page .criteria .crit", "#page .bd .r"];
-  function cascadeLists() {
-    LISTS.forEach((sel) => cascade($$(sel).slice(0, 14), "r-in", "--ri"));
-  }
   // The first rows of the main table, as a key: when they change (a search,
   // a filter), the new results cascade in; a re-render of the same rows does not.
   let rowsKey = "";
   function currentRowsKey() {
     return state.view + "|" + $$("#page table.tbl tbody tr, #page .thread").slice(0, 3).map((r) => r.textContent.slice(0, 40)).join("|");
-  }
-  // Serif headlines rise out of a mask: the editorial voice, given an entrance.
-  function riseHeadline() {
-    const h = $("#page .page-head h2");
-    if (h) { h.classList.remove("h-in"); void h.offsetWidth; h.classList.add("h-in"); }
   }
   // Empty-state icons draw their strokes in.
   function drawIcons() {
@@ -116,8 +105,6 @@
     if (REDUCED_MOTION) return;
     if (viewChanged) {
       enterPage();
-      riseHeadline();
-      cascadeLists();
       drawIcons();
       if (state.view === "overview") enterTodo();
     } else if (rowsChanged) {
@@ -126,17 +113,6 @@
       drawIcons();
     }
   }
-  // First load only: the rail builds itself, mark first, then its links.
-  function bootRail() {
-    if (REDUCED_MOTION) return;
-    const items = $$(".sidebar .brand, .sidebar .brandswitch, .sidebar .nav > *, .sidebar .side-foot").slice(0, 30);
-    items.forEach((el, i) => {
-      el.style.setProperty("--bi", i);
-      el.classList.add("b-in");
-      el.addEventListener("animationend", () => el.classList.remove("b-in"), { once: true });
-    });
-  }
-
   // Enter or Space on a focused row does what a click does. Checkboxes and
   // buttons inside a row keep their own behaviour because only the row itself
   // is matched.
@@ -162,7 +138,6 @@
         const max = document.documentElement.scrollHeight - window.innerHeight;
         const root = document.documentElement.style;
         root.setProperty("--sp", max > 0 ? Math.min(1, y / max).toFixed(4) : "0");
-        root.setProperty("--sy", Math.min(1, y / 240).toFixed(3));
       });
     }, { passive: true });
   })();

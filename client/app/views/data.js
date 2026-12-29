@@ -5,7 +5,7 @@
   // ----------------------------------------------- DATA & COMPLIANCE
   VIEWS.data = function () {
     return '<div class="page-head"><div><h2>Data &amp; compliance</h2>' +
-      "<p>Suppression is a first-class control. Nothing sends to a suppressed person or domain, in any campaign.</p></div>" +
+      "<p>Nothing sends to a suppressed person or domain, in any campaign.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="exp-sup">' + ico("down") + 'Export list</button></div></div>' +
       '<div class="stats">' +
         tile("Suppressed", num(ws.suppressions.length), "people + domains", true) +
@@ -27,15 +27,15 @@
             '<button class="btn" id="addsup">Add to list</button></div>' +
           '<div class="card pad"><div class="label" style="margin-bottom:12px">Sending safeguards</div>' +
             ["Unsubscribe detection and permanent suppression", "Duplicate prevention across campaigns", "Daily sending limits per mailbox", "Bounce monitoring and auto-pause", "Human handoff for ambiguous replies"]
-              .map((x) => '<div style="display:flex;gap:9px;font-size:12.5px;color:var(--muted);padding:5px 0"><span class="tick ok"></span>' + esc(x) + "</div>").join("") +
+              .map((x) => '<div style="display:flex;gap:8px;font-size:var(--t-fine);color:var(--muted);padding:4px 0"><span class="tick ok"></span>' + esc(x) + "</div>").join("") +
           "</div>" +
           '<div class="card"><div class="card-h"><h3>Audit log</h3></div><div class="card-b">' +
             (ws.audit.length ? ws.audit.slice(0, 12).map((a) =>
-              '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:12px">' +
+              '<div style="display:flex;gap:10px;padding:6px 0;border-bottom:1px solid var(--border-soft);font-size:var(--t-micro)">' +
               '<code class="k">' + esc(a.action) + "</code>" +
               '<span style="color:var(--muted);flex:1">' + esc(a.detail) + "</span>" +
               '<span style="color:var(--faint)">' + ago(a.at) + "</span></div>").join("")
-              : '<div style="color:var(--faint);font-size:12.5px">No actions recorded yet. Every AI and outbound action lands here.</div>') +
+              : '<div style="color:var(--faint);font-size:var(--t-fine)">No actions recorded yet. Every AI and outbound action lands here.</div>') +
           "</div></div>" +
         "</div>" +
       "</div>";

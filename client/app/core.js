@@ -25,6 +25,7 @@
   const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (m) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[m]));
   const money = (n) => "$" + Number(n || 0).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const num = (n) => Number(n || 0).toLocaleString();
+  const sentence = (s) => { const t = String(s == null ? "" : s).replace(/_/g, " "); return (t.charAt(0).toUpperCase() + t.slice(1)).replace(/\burl\b/, "URL"); };
   const initials = (n) => String(n).split(/\s+/).slice(0, 2).map((w) => w[0]).join("").toUpperCase();
   function ago(ts) {
     const d = Date.now() - ts, m = Math.round(d / 60000);
@@ -132,9 +133,9 @@
   };
   function ico(name, size) {
     const p = PATHS[name]; if (!p) return "";
-    const n = size || 17;
+    const n = size || 16;
     return '<svg class="ic" width="' + n + '" height="' + n + '" viewBox="0 0 24 24" fill="none" ' +
-      'stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" ' +
+      'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" ' +
       'aria-hidden="true" focusable="false">' + p + "</svg>";
   }
 

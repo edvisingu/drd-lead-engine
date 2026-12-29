@@ -32,7 +32,7 @@
             '<td><code class="k">' + esc(e[1]) + "</code></td>" +
             '<td style="color:var(--muted)">' + esc(e[2]) + "</td></tr>").join("") +
           "</tbody></table></div></div>" +
-        '<div class="card"><div class="card-h"><h3>Example — search and enroll</h3></div><div class="card-b">' +
+        '<div class="card"><div class="card-h"><h3>Example: search and enroll</h3></div><div class="card-b">' +
           '<pre class="code">curl -X GET https://api.drdlead.dev/v1/search/companies \\\n' +
           '  -H "Authorization: Bearer $DRD_API_KEY" \\\n' +
           '  -G --data-urlencode \'q=Ontario colleges over 200 employees\'\n\n' +
@@ -45,12 +45,12 @@
       '<div class="stack">' +
         '<div class="card"><div class="card-h"><h3>API keys</h3></div><div class="card-b stack">' +
           ws.apiKeys.map((k) => '<div class="rowflex" style="justify-content:space-between">' +
-            "<div><div style=\"font-size:13px;font-weight:600\">" + esc(k.name) + "</div>" +
+            "<div><div style=\"font-size:var(--t-body);font-weight:600\">" + esc(k.name) + "</div>" +
             '<code class="k">' + esc(k.prefix) + "…</code></div>" +
             '<span style="font-size:var(--t-micro);color:var(--faint)">used ' + ago(k.lastUsed) + "</span></div>").join("") +
           '<button class="btn ghost sm" id="newkey">' + ico("plus") + 'Create key</button></div></div>' +
         '<div class="card"><div class="card-h"><h3>Webhooks</h3></div><div class="card-b stack">' +
-          ws.webhooks.map((w) => '<div><div style="font-size:12px;word-break:break-all;color:var(--muted)">' + esc(w.url) + "</div>" +
+          ws.webhooks.map((w) => '<div><div style="font-size:var(--t-micro);word-break:break-all;color:var(--muted)">' + esc(w.url) + "</div>" +
             '<div class="chips" style="margin-top:6px">' + w.events.map((e) => '<span class="chip">' + esc(e) + "</span>").join("") + "</div></div>").join("") +
           '<div class="label" style="margin-top:6px">Available events</div>' +
           '<div class="chips">' + ["lead.hot", "lead.replied", "meeting.booked", "campaign.started", "campaign.paused", "campaign.completed", "unsubscribe.received"]
