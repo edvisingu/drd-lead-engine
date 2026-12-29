@@ -10,6 +10,7 @@
  * fall back to template output.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const Module = require("module");
 const path = require("path");
 
