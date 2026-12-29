@@ -197,7 +197,9 @@ first anyway (`npm run backup`, below).
 | `DRD_DB_PATH` | recommended | Where SQLite lives. Keep it outside the app directory so updates never touch it. |
 | `PORT` / `HOST` | recommended | `8080` / `127.0.0.1` behind a proxy. |
 | `DRD_TRUSTED_PROXY_HEADER` | recommended behind a proxy | Header the proxy sets to the real client address: `x-real-ip` (Caddy, set by `setup.sh`), `cf-connecting-ip` (cloudflared, set by `install.sh`), `fly-client-ip` (Fly). The login throttle and public-route rate limits key on it; without it every client shares the proxy's address. An existing `/etc/drd-lead-engine.env` is never rewritten, so add it by hand there. |
-| `ANTHROPIC_API_KEY` | optional | Switches the AI layer from deterministic to live Claude calls. |
+| `ANTHROPIC_API_KEY` | optional | Switches the AI layer from deterministic to live Claude calls. Needs the optional SDK installed. A failed call answers from the deterministic engine and logs an `[ai] ... fell back` warning. |
+| `DRD_MODEL` | optional | Model for emails and research. Default `claude-opus-5-6`, which needs an Anthropic organization with standard 30-day data retention. |
+| `DRD_CLASSIFY_MODEL` | optional | Model that sorts inbound replies. Default `claude-haiku-5-5`. |
 
 ## Security notes
 

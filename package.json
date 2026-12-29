@@ -15,7 +15,7 @@
     "stress": "node --no-warnings server/test/stress.js",
     "e2e": "node --no-warnings server/test/e2e.js",
     "verify": "npm run verify:server && npm run test:ui",
-    "verify:server": "npm test && npm run stress && npm run e2e && npm run test:gmail && npm run test:runner && npm run test:replies && npm run test:sequences && npm run test:calendar && npm run test:unsub && npm run test:exposure && npm run test:assets && npm run test:transport && npm run test:ops && npm run test:finder && npm run test:suppression && npm run test:layers && npm run test:client",
+    "verify:server": "npm test && npm run stress && npm run e2e && npm run test:gmail && npm run test:runner && npm run test:replies && npm run test:sequences && npm run test:calendar && npm run test:unsub && npm run test:exposure && npm run test:assets && npm run test:transport && npm run test:ops && npm run test:finder && npm run test:suppression && npm run test:layers && npm run test:client && npm run test:ai",
     "purge-demo": "node --no-warnings server/data/purge-demo.js",
     "readiness": "node --no-warnings scripts/readiness.js",
     "test:gmail": "node --no-warnings server/test/gmail.test.js",
@@ -44,9 +44,10 @@
     "audit:load": "node --no-warnings scripts/audit/load.js",
     "audit:race": "node --no-warnings scripts/audit/race.js",
     "docs:bundle": "node --no-warnings scripts/bundle-docs.js",
-    "test:ui:setup": "node --no-warnings scripts/ui-test-setup.js"
+    "test:ui:setup": "node --no-warnings scripts/ui-test-setup.js",
+    "test:ai": "node --no-warnings server/test/ai.test.js"
   },
   "optionalDependencies": {
-    "@anthropic-ai/sdk": "^0.70.0"
+    "@anthropic-ai/sdk": "^1.25.0"
   }
 }
