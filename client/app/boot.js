@@ -175,8 +175,6 @@
     paintStatus();
     mountPalette();
     go("overview");
-    A({ targets: $$("#sysstate > *"), opacity: [0, 1], translateX: [-10, 0], delay: stagger(90, { start: 350 }), duration: 560, easing: "easeOutExpo" });
-    bootRail();
     window.__drd = { ws, state, go, E, D, WS, openDrawer, closeDrawer, csvCell, openCampaign, liveChartCount: () => liveCharts.length };
   }
 

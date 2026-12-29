@@ -44,7 +44,7 @@
         '<div class="sub">' + esc(co.sub) + " · " + esc(co.domain) + "</div></div>" +
         '<button class="x" aria-label="Close">×</button></div>' +
       '<div class="drawer-b">' +
-        '<div class="rowflex" style="justify-content:space-between;margin-bottom:18px">' +
+        '<div class="rowflex" style="justify-content:space-between;margin-bottom:16px">' +
           '<span class="score ' + scoreCls(sc.total) + '"><b style="font-size:28px">' + sc.total + '</b><span>/100</span></span>' +
           '<span class="pill ' + (sc.total >= 82 ? "gold" : "muted") + '">' + esc(sc.band) + "</span></div>" +
         '<div class="sec"><span class="label">Score breakdown</span><div class="bd">' +
@@ -59,13 +59,13 @@
           (co.funding ? kv("Funding", co.funding.round + " " + co.funding.amount + " (" + co.funding.date + ")") : "") +
         "</div></div>" +
         (co.tech.length ? '<div class="sec"><span class="label">Technologies</span><div class="chips">' + co.tech.map((t) => '<span class="chip">' + esc(t) + "</span>").join("") + "</div></div>" : "") +
-        (co.signals.length ? '<div class="sec"><span class="label">Buying signals</span><div class="chips">' + co.signals.map((s) => '<span class="pill warn">' + esc(s) + "</span>").join("") + "</div></div>" : "") +
+        (co.signals.length ? '<div class="sec"><span class="label">Buying signals</span><div class="chips">' + co.signals.map((s) => '<span class="pill muted">' + esc(s) + "</span>").join("") + "</div></div>" : "") +
         '<div class="sec"><span class="label">Decision makers (' + staff.length + ")</span>" +
-          staff.map((p) => '<div class="rowflex" style="justify-content:space-between;padding:9px 0;border-top:1px solid var(--border-soft)">' +
-            "<div><div style=\"font-size:13px;font-weight:600\">" + esc(p.name) + "</div>" +
-            '<div style="font-size:12px;color:var(--muted)">' + esc(p.title) + "</div>" +
-            '<div style="font-size:12px;color:var(--gold-bright)">' + esc(p.email) + "</div></div>" +
-            '<div style="display:flex;flex-direction:column;gap:5px;align-items:flex-end">' +
+          staff.map((p) => '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
+            "<div><div style=\"font-size:var(--t-body);font-weight:600\">" + esc(p.name) + "</div>" +
+            '<div style="font-size:var(--t-micro);color:var(--muted)">' + esc(p.title) + "</div>" +
+            '<div style="font-size:var(--t-micro);color:var(--muted)">' + esc(p.email) + "</div></div>" +
+            '<div style="display:flex;flex-direction:column;gap:4px;align-items:flex-end">' +
             '<span class="pill ' + (p.verified ? "good" : "warn") + '">' + esc(p.emailStatus) + "</span>" +
             '<button class="btn ghost sm" data-draft="' + p.id + '">' + ico("agent") + 'Draft email</button></div></div>').join("") +
         "</div>" +
@@ -79,9 +79,9 @@
       const p = E.personById(b.dataset.draft);
       const em = E.generateEmail(co, p, { tone: "consultative" });
       $("#draftzone").innerHTML = '<div class="card pad" style="margin-top:6px">' +
-        '<div class="label" style="margin-bottom:8px">AI draft — ' + esc(p.name) + "</div>" +
-        '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
-        '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
+        '<div class="label" style="margin-bottom:8px">AI draft for ' + esc(p.name) + "</div>" +
+        '<div style="font-size:var(--t-micro);color:var(--faint);margin-bottom:4px">Subject</div>' +
+        '<div style="font-size:var(--t-body);font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
         '<textarea class="ta">' + esc(em.body) + "</textarea>" +
         '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Personalization: ' + esc(em.strength) + "</div></div>";
       $("#draftzone").scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -103,24 +103,24 @@
     ws.research[coId] = { at: Date.now() };
     ws.credits.used += 4; save(); audit("research.generated", co.name);
     openDrawer(
-      '<div class="drawer-h"><div><h3>Deep research — ' + esc(co.name) + "</h3>" +
+      '<div class="drawer-h"><div><h3>Deep research: ' + esc(co.name) + "</h3>" +
         '<div class="sub">Generated ' + timeStr(r.generatedAt) + " · 4 credits</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
-        sec("Company overview", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
+        sec("Company overview", '<div style="font-size:var(--t-body);color:var(--muted);line-height:1.65">' + esc(r.overview) + "</div>") +
         sec("Buying signals", r.buyingSignals.map((b) => '<div class="rowflex" style="justify-content:space-between;padding:6px 0">' +
-          '<span style="font-size:13px">' + esc(b.signal) + '</span><span class="pill ' + (b.weight === "Strong" ? "good" : b.weight === "Moderate" ? "warn" : "muted") + '">' + esc(b.weight) + "</span></div>").join("")) +
+          '<span style="font-size:var(--t-body)">' + esc(b.signal) + '</span><span class="pill ' + (b.weight === "Strong" ? "good" : b.weight === "Moderate" ? "warn" : "muted") + '">' + esc(b.weight) + "</span></div>").join("")) +
         sec("Likely pain points", '<div class="chips">' + r.painPoints.map((p) => '<span class="chip">' + esc(p) + "</span>").join("") + "</div>") +
-        sec("Product fit", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.productFit) + "</div>") +
-        sec("Why now", '<div style="font-size:13px;color:var(--muted);line-height:1.65">' + esc(r.whyNow) + "</div>") +
+        sec("Product fit", '<div style="font-size:var(--t-body);color:var(--muted);line-height:1.65">' + esc(r.productFit) + "</div>") +
+        sec("Why now", '<div style="font-size:var(--t-body);color:var(--muted);line-height:1.65">' + esc(r.whyNow) + "</div>") +
         (r.competitors.length ? sec("Competitive context", '<div class="chips">' + r.competitors.map((c) => '<span class="chip">' + esc(c) + "</span>").join("") + "</div>") : "") +
         (r.technologies.length ? sec("Relevant technologies", '<div class="chips">' + r.technologies.map((c) => '<span class="chip">' + esc(c) + "</span>").join("") + "</div>") : "") +
-        (r.decisionMaker ? sec("Primary decision maker", '<div style="font-size:13px">' + esc(r.decisionMaker.name) + " — " + esc(r.decisionMaker.title) +
-          '<div style="color:var(--gold-bright);font-size:12.5px">' + esc(r.decisionMaker.email) + "</div></div>") : "") +
-        sec("Personalization angles", r.angles.map((a) => '<div style="display:flex;gap:9px;font-size:12.5px;color:var(--muted);padding:4px 0"><span class="tick"></span><span>' + esc(a) + "</span></div>").join("")) +
-        sec("Outreach recommendation", '<div style="font-size:13px;color:var(--white)">' + esc(r.recommendation) + "</div>") +
+        (r.decisionMaker ? sec("Primary decision maker", '<div style="font-size:var(--t-body)">' + esc(r.decisionMaker.name) + ", " + esc(r.decisionMaker.title) +
+          '<div style="color:var(--muted);font-size:var(--t-fine)">' + esc(r.decisionMaker.email) + "</div></div>") : "") +
+        sec("Personalization angles", r.angles.map((a) => '<div style="display:flex;gap:8px;font-size:var(--t-fine);color:var(--muted);padding:4px 0"><span class="tick"></span><span>' + esc(a) + "</span></div>").join("")) +
+        sec("Outreach recommendation", '<div style="font-size:var(--t-body);color:var(--white)">' + esc(r.recommendation) + "</div>") +
         sec("Sources", '<div class="chips">' + r.sources.map((s) => '<span class="chip">' + esc(s) + "</span>").join("") + "</div>") +
       "</div>",
-      '<button class="btn ghost" data-back="' + co.id + '">← Back to account</button>'
+      '<button class="btn ghost" data-back="' + co.id + '">Back to account</button>'
     );
     $("[data-back]").onclick = () => openCompany(co.id);
     localOnlyToast("Sample research complete");
@@ -141,10 +141,10 @@
           kv("Phone", p.phone || "Not available") + kv("Location", p.city + ", " + p.country) +
           kv("LinkedIn", "linkedin.com/" + p.linkedin) + kv("Company size", num(co.size)) +
         "</div></div>" +
-        sec("Account", '<div style="font-size:13px;color:var(--muted);line-height:1.6">' + esc(co.desc) + "</div>" +
-          '<div class="chips" style="margin-top:8px">' + co.signals.map((s) => '<span class="pill warn">' + esc(s) + "</span>").join("") + "</div>") +
-        sec("AI outreach draft", '<div style="font-size:12px;color:var(--faint);margin-bottom:4px">Subject</div>' +
-          '<div style="font-size:13.5px;font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
+        sec("Account", '<div style="font-size:var(--t-body);color:var(--muted);line-height:1.6">' + esc(co.desc) + "</div>" +
+          '<div class="chips" style="margin-top:8px">' + co.signals.map((s) => '<span class="pill muted">' + esc(s) + "</span>").join("") + "</div>") +
+        sec("AI outreach draft", '<div style="font-size:var(--t-micro);color:var(--faint);margin-bottom:4px">Subject</div>' +
+          '<div style="font-size:var(--t-body);font-weight:600;margin-bottom:10px">' + esc(em.subject) + "</div>" +
           '<textarea class="ta" id="pdraft">' + esc(em.body) + "</textarea>" +
           '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">Strength: ' + esc(em.strength) + "</div>") +
       "</div>",
@@ -167,15 +167,15 @@
       rows = ((await WS.api("GET", "/v1/leads?campaign_id=" + encodeURIComponent(c.id))).data || [])
         .filter((l) => l.status === "Blocked" || l.status === "NeedsReview");
     } catch (e) {
-      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:12px;color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
+      box.innerHTML = '<span class="label">Stopped leads</span><div style="font-size:var(--t-micro);color:var(--bad)">Could not load: ' + esc(e.message) + "</div>";
       return;
     }
     box.innerHTML = '<span class="label">Stopped leads (' + rows.length + ")</span>" + (rows.length ? rows.map((l) =>
-      '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
-        '<div><div style="font-size:12.5px;font-weight:600">' + esc(l.name || l.email) + "</div>" +
+      '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
+        '<div><div style="font-size:var(--t-fine);font-weight:600">' + esc(l.name || l.email) + "</div>" +
         '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(l.status) + " · " + esc(l.exit_reason || "no reason recorded") + "</div></div>" +
         '<button class="btn ghost sm" data-resume="' + esc(l.contact_id) + '" data-resume-status="' + esc(l.status) + '">Resume…</button></div>').join("")
-      : '<div style="font-size:12px;color:var(--faint)">None. Every lead is running or finished.</div>');
+      : '<div style="font-size:var(--t-micro);color:var(--faint)">None. Every lead is running or finished.</div>');
     $$("[data-resume]").forEach((b) => b.addEventListener("click", async () => {
       const reason = window.prompt("Why is it safe to resume this lead? (recorded in the audit log)");
       if (reason == null) return;
@@ -202,7 +202,7 @@
       '<div class="drawer-h"><div><h3>' + esc(c.name) + "</h3>" +
         '<div class="sub">' + esc(c.goal) + " · " + (icp ? esc(icp.name) : "—") + "</div></div><button class=\"x\" aria-label=\"Close\">×</button></div>" +
       '<div class="drawer-b">' +
-        '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:18px">' +
+        '<div class="stats" style="grid-template-columns:repeat(3,1fr);margin-bottom:16px">' +
           tile("Sent", num(c.sent), "") + tile("Replies", num(c.replies), c.sent ? (c.replies / c.sent * 100).toFixed(1) + "%" : "—") +
           tile("Meetings", num(c.meetings), "booked") + "</div>" +
         '<div class="sec"><span class="label">Controls</span>' +
@@ -216,19 +216,19 @@
           '<div class="bar"><i style="width:' + Math.min(100, Math.round((c.spend / c.budget) * 100)) + '%"></i></div></div></div>' +
         '<div class="sec"><span class="label">Sequence</span>' +
           c.sequence.map((s) => '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
-            '<div><div style="font-size:13px;font-weight:600">Step ' + s.step + " · " + esc(s.label) + "</div>" +
+            '<div><div style="font-size:var(--t-body);font-weight:600">Step ' + s.step + " · " + esc(s.label) + "</div>" +
             '<div style="font-size:var(--t-micro);color:var(--faint)">' + (s.day === 0 ? "Sent immediately" : "Day " + s.day) + "</div></div>" +
             '<span class="pill muted">' + (c.status === "Active" ? "Running" : "Idle") + "</span></div>").join("") + "</div>" +
         '<div class="sec"><span class="label">Leads (' + c.leadIds.length + ")</span>" +
           leads.map((p) => { const co = E.companyById(p.companyId);
-            return '<div class="rowflex" style="justify-content:space-between;padding:7px 0;border-top:1px solid var(--border-soft)">' +
-              "<div><div style=\"font-size:12.5px;font-weight:600\">" + esc(p.name) + "</div>" +
+            return '<div class="rowflex" style="justify-content:space-between;padding:8px 0;border-top:1px solid var(--border-soft)">' +
+              "<div><div style=\"font-size:var(--t-fine);font-weight:600\">" + esc(p.name) + "</div>" +
               '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.title) + " · " + esc(co.name) + "</div></div>" +
               '<span class="pill ' + (p.verified ? "good" : "muted") + '">' + esc(p.emailStatus) + "</span></div>"; }).join("") +
-          (c.leadIds.length > 12 ? '<div style="font-size:12px;color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
+          (c.leadIds.length > 12 ? '<div style="font-size:var(--t-micro);color:var(--faint);padding-top:8px">+ ' + (c.leadIds.length - 12) + " more</div>" : "") +
         "</div>" +
         (ws.backend ? '<div class="sec" id="stopped-leads"><span class="label">Stopped leads</span>' +
-          '<div style="font-size:12px;color:var(--faint)">Loading…</div></div>' : "") +
+          '<div style="font-size:var(--t-micro);color:var(--faint)">Loading…</div></div>' : "") +
       "</div>",
       '<button class="btn ghost" data-expcamp="' + c.id + '">' + ico("down") + 'Export leads</button>'
     );

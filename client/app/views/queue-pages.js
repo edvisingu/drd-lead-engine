@@ -25,7 +25,7 @@
       "<p>Every scheduled step, reply poll and follow-up. Work survives a restart, runs once, and " +
       "gives up loudly. This is where you see it give up.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="q-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
-      '<div class="card pad" style="margin-bottom:18px;border-left:2px solid ' + (healthy ? "var(--good)" : "var(--bad)") + '">' +
+      '<div class="card pad" style="margin-bottom:16px;border-color:' + (healthy ? "var(--rule)" : "color-mix(in oklab, var(--bad) 45%, var(--rule))") + '">' +
         '<div class="rowflex"><span class="pill ' + (healthy ? "good" : "bad") + '">' + (healthy ? "HEALTHY" : "NEEDS ATTENTION") +
         "</span><span>" + (healthy ? "Nothing overdue, stalled or given up." : [
           s.overdue ? num(s.overdue) + " overdue: no worker is draining the queue." : "",
@@ -41,17 +41,17 @@
       "</div>" +
       ((s.dead || []).length ? '<div class="sec"><span class="label">Gave up, by kind</span>' +
         '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>Count</th><th>Last error</th></tr></thead><tbody>' +
-        s.dead.map((d) => '<tr><td data-l="KIND">' + esc(d.kind) + '</td><td data-l="COUNT">' + num(d.n) +
-          '</td><td data-l="LAST ERROR"><div class="sub">' + esc(String(d.last_error || "").slice(0, 200)) + "</div></td></tr>").join("") +
+        s.dead.map((d) => '<tr><td data-l="Kind">' + esc(d.kind) + '</td><td data-l="Count">' + num(d.n) +
+          '</td><td data-l="Last error"><div class="sub">' + esc(String(d.last_error || "").slice(0, 200)) + "</div></td></tr>").join("") +
         "</tbody></table></div></div>" : "") +
       '<div class="sec"><span class="label">Most recent 100 jobs</span>' +
         '<div class="tbl-wrap"><table class="tbl"><thead><tr><th>Kind</th><th>State</th><th>Attempts</th><th>Runs at</th><th>Error</th><th></th></tr></thead><tbody>' +
         (jobs.length ? jobs.map((j) => "<tr>" +
-          '<td data-l="KIND"><div class="prime">' + esc(j.kind) + '</div><div class="sub">' + esc(j.id) + "</div></td>" +
-          '<td data-l="STATE">' + pill(j.state) + "</td>" +
-          '<td data-l="ATTEMPTS">' + num(j.attempts) + (j.max_attempts ? " / " + num(j.max_attempts) : "") + "</td>" +
-          '<td data-l="RUNS AT">' + (j.run_at ? esc(timeStr(j.run_at)) : "-") + "</td>" +
-          '<td data-l="ERROR"><div class="sub">' + esc(String(j.error || "").slice(0, 140)) + "</div></td>" +
+          '<td data-l="Kind"><div class="prime">' + esc(j.kind) + '</div><div class="sub">' + esc(j.id) + "</div></td>" +
+          '<td data-l="State">' + pill(j.state) + "</td>" +
+          '<td data-l="Attempts">' + num(j.attempts) + (j.max_attempts ? " / " + num(j.max_attempts) : "") + "</td>" +
+          '<td data-l="Runs at">' + (j.run_at ? esc(timeStr(j.run_at)) : "-") + "</td>" +
+          '<td data-l="Error"><div class="sub">' + esc(String(j.error || "").slice(0, 140)) + "</div></td>" +
           '<td data-l="">' + (j.state === "DEAD"
             // Revive re-queues the job; a revived send step still goes through every gate check.
             ? '<button class="btn ghost sm" data-revive="' + esc(j.id) + '" title="Fix the cause first. A revived ' +
@@ -120,7 +120,7 @@
       "only after a named person approves it and only while the contact could still be emailed. A " +
       "template that uses {{asset_link}} will not send to anyone without an approved page.</p></div>" +
       '<div class="head-actions"><button class="btn ghost" data-act="pg-refresh">' + ico("refresh") + "Refresh</button></div></div>" +
-      '<div class="card pad" style="margin-bottom:18px"><span class="label">Draft a page for a contact</span>' +
+      '<div class="card pad" style="margin-bottom:16px"><span class="label">Draft a page for a contact</span>' +
         '<div class="rowflex" style="margin-top:10px">' +
           '<input class="input" id="pg-contact" placeholder="contact id (ct_...)" style="flex:1">' +
           '<input class="input" id="pg-brand" value="' + esc(ws.activeBrand && ws.activeBrand !== "all" ? ws.activeBrand : "") + '" placeholder="brand id" style="width:160px">' +
@@ -182,7 +182,7 @@
   function importReport(r) {
     if (r && r.error === "missing_required_columns") {
       return '<div class="login-err">Missing required columns: ' + esc((r.missing || []).join(", ")) +
-        '</div><div style="font-size:12px;color:var(--muted);margin-top:8px">' + esc(r.message || "") + "</div>";
+        '</div><div style="font-size:var(--t-micro);color:var(--muted);margin-top:8px">' + esc(r.message || "") + "</div>";
     }
     const reasons = Object.entries(r.rejectedByReason || {});
     return '<div class="stats" style="margin-bottom:12px">' +
@@ -192,11 +192,11 @@
       tile("Attached", num(r.attachedToExisting), "to existing records") +
       "</div>" +
       (r.verificationSkipped
-        ? '<div style="font-size:12px;color:var(--warn);margin-bottom:10px">' +
+        ? '<div style="font-size:var(--t-micro);color:var(--warn);margin-bottom:10px">' +
           "Verification was skipped: no verifier is registered. This is reported, not assumed to have passed." +
           "</div>" : "") +
       (r.rejectedByReason && r.rejectedByReason.domain_cannot_receive_mail
-        ? '<div style="font-size:12px;color:var(--muted);margin-bottom:10px;line-height:1.6;max-width:74ch">' +
+        ? '<div style="font-size:var(--t-micro);color:var(--muted);margin-bottom:10px;line-height:1.6;max-width:74ch">' +
           "<b>" + num(r.rejectedByReason.domain_cannot_receive_mail) + " row(s) rejected because the domain " +
           "has no MX record</b>, so it cannot receive mail at all. That is usually a typo in the domain, a " +
           "parked domain, or a reserved test domain. If DNS is unavailable here rather than the domain being " +
@@ -210,8 +210,8 @@
       ((r.rejectedRows || []).length ? '<div class="tbl-wrap"><table class="tbl"><thead><tr>' +
         "<th>Line</th><th>Email</th><th>Reason</th><th>Detail</th></tr></thead><tbody>" +
         (r.rejectedRows || []).slice(0, 50).map((x) =>
-          '<tr><td data-l="LINE" class="num">' + x.line + '</td><td data-l="EMAIL">' + esc(x.email || "") +
-          '</td><td data-l="REASON">' + esc(x.reason) + '</td><td data-l="DETAIL">' +
+          '<tr><td data-l="Line" class="num">' + x.line + '</td><td data-l="Email">' + esc(x.email || "") +
+          '</td><td data-l="Reason">' + esc(x.reason) + '</td><td data-l="Detail">' +
           '<span style="font-size:var(--t-micro);color:var(--faint)">' + esc(String(x.detail || "").slice(0, 160)) +
           "</span></td></tr>").join("") + "</tbody></table></div>" +
         (r.rejectedTruncated ? '<div style="font-size:var(--t-micro);color:var(--faint);margin-top:6px">' +

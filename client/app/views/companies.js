@@ -6,7 +6,7 @@
   VIEWS.companies = function () {
     const r = state.company.results;
     return '<div class="page-head"><div><h2>Company search</h2>' +
-      "<p>Describe the accounts you want in plain language. The agent converts it into structured criteria.</p></div>" +
+      "<p>Describe the accounts you want in plain language. The search shows how it read your request.</p></div>" +
       (r ? '<div class="head-actions">' +
         '<button class="btn ghost" data-act="exp-co">' + ico("down") + 'Export CSV</button>' +
         '<button class="btn" data-act="add-camp">' + ico("plus") + 'Add selected to campaign</button></div>' : "") +
@@ -42,11 +42,11 @@
           '<td data-l="Industry">' + esc(c.industry) + '<div class="sub">' + esc(c.sub) + "</div></td>" +
           '<td data-l="Location">' + esc(c.city) + '<div class="sub">' + esc(c.country) + "</div></td>" +
           '<td class="right num" data-l="Staff">' + num(c.size) + "</td>" +
-          '<td data-l="Signals">' + (c.signals.length ? '<span class="pill warn">' + esc(c.signals[0]) + "</span>" + (c.signals.length > 1 ? ' <span class="chip">+' + (c.signals.length - 1) + "</span>" : "") : '<span style="color:var(--faint)">—</span>') + "</td>" +
+          '<td data-l="Signals">' + (c.signals.length ? '<span class="pill muted">' + esc(c.signals[0]) + "</span>" + (c.signals.length > 1 ? ' <span class="chip">+' + (c.signals.length - 1) + "</span>" : "") : '<span style="color:var(--faint)">—</span>') + "</td>" +
           '<td class="right num" data-l="Contacts">' + c.contactCount + "</td>" +
           '<td class="right" data-l="Fit"><span class="score ' + scoreCls(c._score) + '"><b>' + c._score + "</b><span>/100</span></span></td>" +
           "</tr>").join("") +
-        "</tbody></table></div>" : '<div class="empty"><div class="big">' + ico("empty", 30) + '</div><b>No companies match</b><div>Loosen a constraint — size and geography are the usual culprits.</div></div>');
+        "</tbody></table></div>" : '<div class="empty"><div class="big">' + ico("empty", 30) + '</div><b>No companies match</b><div>Loosen a constraint. Size and geography are the usual culprits.</div></div>');
   }
   function critBar(c, n, kind) {
     const t = [];
@@ -62,8 +62,8 @@
     c.seniority.forEach((x) => t.push(crit("seniority", x)));
     c.departments.forEach((x) => t.push(crit("dept", x)));
     if (c.funded) t.push(crit("funding", "raised"));
-    return '<div class="criteria"><span class="label" style="margin-right:2px">AI parsed</span>' + (t.join("") || '<span class="chip">broad match</span>') +
-      '<span class="grow"></span><span style="font-size:12.5px;color:var(--muted)"><b style="color:var(--white)">' + num(n) + "</b> " + kind + "</span></div>";
+    return '<div class="criteria"><span class="label" style="margin-right:4px">Read as</span>' + (t.join("") || '<span class="chip">broad match</span>') +
+      '<span class="grow"></span><span style="font-size:var(--t-fine);color:var(--muted)"><b style="color:var(--white)">' + num(n) + "</b> " + kind + "</span></div>";
   }
   function crit(k, v) { return '<span class="crit"><i>' + esc(k) + "</i>" + esc(v) + "</span>"; }
 

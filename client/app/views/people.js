@@ -28,9 +28,9 @@
           '<tr data-pe="' + p.id + '">' +
           '<td><div class="prime">' + esc(p.name) + '</div><div class="sub">' + esc(p.seniority) + " · " + esc(p.department) + "</div></td>" +
           '<td data-l="Title">' + esc(p.title) + "</td>" +
-          '<td data-l="Company"><div class="prime">' + esc(p.company.name) + '</div><div class="sub">' + num(p.company.size) + " emp · " + esc(p.company.industry) + "</div></td>" +
+          '<td data-l="Company"><div class="prime">' + esc(p.company.name) + '</div><div class="sub">' + num(p.company.size) + " staff · " + esc(p.company.industry) + "</div></td>" +
           '<td data-l="Location">' + esc(p.city) + '<div class="sub">' + esc(p.country) + "</div></td>" +
-          '<td data-l="Email"><div style="font-size:12px">' + esc(p.email) + "</div>" +
+          '<td data-l="Email"><div style="font-size:var(--t-micro)">' + esc(p.email) + "</div>" +
           '<span class="pill ' + (p.emailStatus === "Verified" ? "good" : p.emailStatus === "Catch-all" ? "warn" : "muted") + '">' + esc(p.emailStatus) + "</span></td>" +
           '<td class="right" data-l="Fit"><span class="score ' + scoreCls(p._score) + '"><b>' + p._score + "</b><span>/100</span></span></td>" +
           "</tr>").join("") + "</tbody></table></div>"

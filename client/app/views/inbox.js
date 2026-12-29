@@ -52,19 +52,19 @@
     const m = c.intentMeta;
     const camp = ws.campaigns.find((x) => x.id === c.campaignId);
     const booked = ws.meetings.find((x) => x.personId === c.personId);
-    return '<div class="rowflex" style="justify-content:space-between;margin-bottom:14px">' +
+    return '<div class="rowflex" style="justify-content:space-between;margin-bottom:16px">' +
       '<div><div class="thread-name">' + esc(p.name) + "</div>" +
-      '<div style="font-size:12.5px;color:var(--muted)">' + esc(p.title) + " · " + esc(co.name) + "</div>" +
+      '<div style="font-size:var(--t-fine);color:var(--muted)">' + esc(p.title) + " · " + esc(co.name) + "</div>" +
       '<div style="font-size:var(--t-micro);color:var(--faint)">' + esc(p.email) + (camp ? " · " + esc(camp.name) : "") + "</div></div>" +
       '<button class="btn ghost sm" data-open-co="' + co.id + '">View account</button></div>' +
 
-      '<div class="card pad" style="margin-bottom:14px">' +
+      '<div class="card pad" style="margin-bottom:16px">' +
         '<div class="rowflex" style="justify-content:space-between;margin-bottom:10px">' +
           '<span class="label">Reply intelligence</span>' +
           '<span class="pill ' + m.color + '">' + esc(c.intent) + " · " + m.confidence + "% confidence</span></div>" +
-        '<div style="font-size:12.5px;color:var(--muted);margin-bottom:10px">' + esc(m.rationale) + "</div>" +
-        '<div class="label" style="margin-bottom:5px">Recommended action</div>' +
-        '<div style="font-size:13px;color:var(--white)">' + esc(m.action) + "</div>" +
+        '<div style="font-size:var(--t-fine);color:var(--muted);margin-bottom:10px">' + esc(m.rationale) + "</div>" +
+        '<div class="label" style="margin-bottom:4px">Recommended action</div>' +
+        '<div style="font-size:var(--t-body);color:var(--white)">' + esc(m.action) + "</div>" +
         (booked ? '<div style="margin-top:10px"><span class="pill good">Meeting ' + esc(booked.status.toLowerCase()) + " · " + timeStr(booked.at) + "</span></div>" : "") +
       "</div>" +
 

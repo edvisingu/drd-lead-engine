@@ -21,10 +21,10 @@
       "</div>" +
       '<div class="stack">' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Workspace</div>' +
-          '<div style="font-size:12.5px;color:var(--muted);margin-bottom:12px">Reset restores the seeded demo workspace: campaigns, conversations, meetings and suppression return to their original state. Your searches are unaffected.</div>' +
+          '<div style="font-size:var(--t-fine);color:var(--muted);margin-bottom:12px">Reset restores the seeded demo workspace: campaigns, conversations, meetings and suppression return to their original state. Your searches are unaffected.</div>' +
           '<button class="btn danger" id="s_reset">Hold to reset demo workspace</button></div>' +
         '<div class="card pad"><div class="label" style="margin-bottom:10px">Data sources</div>' +
-          '<div style="font-size:12.5px;color:var(--muted);line-height:1.6">This build ships a seeded graph of <b style="color:var(--white)">' + num(D.companies.length) + " companies</b> and <b style=\"color:var(--white)\">" + num(D.people.length) + " contacts</b> so every module is demonstrable end to end. " +
+          '<div style="font-size:var(--t-fine);color:var(--muted);line-height:1.6">This build ships a seeded graph of <b style="color:var(--white)">' + num(D.companies.length) + " companies</b> and <b style=\"color:var(--white)\">" + num(D.people.length) + " contacts</b> so every module is demonstrable end to end. " +
           "The search, scoring, research and classification layers are real and provider-agnostic: point them at a licensed B2B data API and nothing above them changes.</div></div>" +
       "</div></div>";
   };

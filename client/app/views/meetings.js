@@ -16,15 +16,15 @@
         '<td><span class="pill ' + (m.status === "Completed" ? "muted" : m.status === "Confirmed" ? "good" : "warn") + '">' + esc(m.status) + "</span></td></tr>";
     };
     return '<div class="page-head"><div><h2>Meetings</h2>' +
-      "<p>Everything the agent booked out of a reply, plus what it has already run.</p></div></div>" +
+      "<p>Meetings booked from replies, upcoming first, then past.</p></div></div>" +
       '<div class="stats">' + tile("Upcoming", num(up.length), "confirmed + proposed", true) +
         tile("Completed", num(past.filter((m) => m.status === "Completed").length), "already run") +
         tile("Total booked", num(meets().length), "all time") + "</div>" +
       '<div class="card" style="margin-bottom:16px"><div class="card-h"><h3>Upcoming</h3></div>' +
         (up.length ? '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr><th>Account</th><th>Contact</th><th>When</th><th>Campaign</th><th>Status</th></tr></thead><tbody>' + up.map(row).join("") + "</tbody></table></div>"
-          : '<div class="card-b" style="color:var(--faint);font-size:13px">Nothing scheduled.</div>') + "</div>" +
+          : '<div class="card-b" style="color:var(--faint);font-size:var(--t-body)">Nothing scheduled.</div>') + "</div>" +
       '<div class="card"><div class="card-h"><h3>Past</h3></div>' +
         (past.length ? '<div class="tbl-wrap" style="border:none;border-radius:0"><table class="tbl"><thead><tr><th>Account</th><th>Contact</th><th>When</th><th>Campaign</th><th>Status</th></tr></thead><tbody>' + past.map(row).join("") + "</tbody></table></div>"
-          : '<div class="card-b" style="color:var(--faint);font-size:13px">No past meetings.</div>') + "</div>";
+          : '<div class="card-b" style="color:var(--faint);font-size:var(--t-body)">No past meetings.</div>') + "</div>";
   };
 

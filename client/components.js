@@ -32,7 +32,7 @@
     host.classList.add("cmdk-host");
     host.innerHTML =
       '<button type="button" class="cmdk-trigger" aria-haspopup="dialog" aria-expanded="false" aria-keyshortcuts="F Control+K Meta+K">' +
-        opts.icon + '<span class="cmdk-trigger-text">Find…</span><kbd>F</kbd></button>';
+        opts.icon + '<span class="cmdk-trigger-text">Find</span><kbd>F</kbd></button>';
     const trigger = host.querySelector(".cmdk-trigger");
     let backdrop = null, panel = null, input = null, list = null;
 
@@ -48,7 +48,7 @@
       panel.innerHTML =
         '<div class="cmdk-head">' + opts.icon +
           '<input class="cmdk-input" type="text" role="combobox" aria-expanded="true" aria-autocomplete="list" ' +
-          'aria-controls="' + id + '-list" placeholder="Find…" autocomplete="off" spellcheck="false">' +
+          'aria-controls="' + id + '-list" placeholder="Find a screen or action" autocomplete="off" spellcheck="false">' +
           '<kbd class="cmdk-esc">Esc</kbd></div>' +
         '<div class="cmdk-list" id="' + id + '-list" role="listbox" aria-label="Results"></div>';
       panel.addEventListener("click", (e) => e.stopPropagation());
@@ -121,10 +121,7 @@
       panel.style.left = Math.max(12, Math.min(r.left - 8, window.innerWidth - w - 12)) + "px";
       trigger.setAttribute("aria-expanded", "true");
       animate({ targets: backdrop, opacity: [0, 1], duration: 220, easing: "easeOutQuad" });
-      animate({ targets: panel, opacity: [0, 1], scale: [0.94, 1], translateY: [-10, 0], filter: ["blur(6px)", "blur(0px)"],
-        duration: 360, easing: "easeOutExpo", complete: () => { panel.style.filter = ""; } });
-      animate({ targets: Array.from(panel.querySelectorAll(".cmdk-option")).slice(0, 9), opacity: [0, 1], translateY: [6, 0],
-        delay: window.anime ? window.anime.stagger(22, { start: 90 }) : 0, duration: 320, easing: "easeOutExpo" });
+      animate({ targets: panel, opacity: [0, 1], translateY: [-6, 0], duration: 180, easing: "easeOutExpo" });
       setTimeout(() => input.focus(), 0);
     }
     function close(skipFocus) {
@@ -355,8 +352,7 @@
       backdrop.querySelector(".tour-back").disabled = i === 0;
       backdrop.querySelector(".tour-next").textContent = i === steps.length - 1 ? "Done" : "Next";
       drawIn(body.querySelector(".tour-tile svg"));
-      if (dir) animate({ targets: Array.from(body.children), opacity: [0, 1], translateX: [dir * 28, 0],
-        delay: window.anime ? window.anime.stagger(40) : 0, duration: 420, easing: "easeOutExpo" });
+      if (dir) animate({ targets: body, opacity: [0, 1], translateX: [dir * 8, 0], duration: 240, easing: "easeOutExpo" });
     }
     function go(d) { const n = i + d; if (n < 0) return; if (n >= steps.length) return close(); i = n; paint(d); }
     function close(then) {
@@ -388,8 +384,7 @@
     document.body.appendChild(backdrop);
     paint(0);
     animate({ targets: backdrop, opacity: [0, 1], duration: 240, easing: "easeOutQuad" });
-    animate({ targets: card, opacity: [0, 1], translateY: [18, 0], scale: [0.95, 1], filter: ["blur(8px)", "blur(0px)"],
-      duration: 480, easing: "easeOutExpo", complete: () => { card.style.filter = ""; } });
+    animate({ targets: card, opacity: [0, 1], translateY: [8, 0], duration: 240, easing: "easeOutExpo" });
     backdrop.querySelector(".tour-next").focus();
     return { close, step: () => i };
   }

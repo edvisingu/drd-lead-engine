@@ -44,8 +44,8 @@
             '<div class="grow"><div class="prime">' + esc(it[0]) + "</div>" +
             '<div class="sub" style="margin-top:2px">' + esc(it[1]) + "</div></div></div>").join("") +
           "</div>" +
-          '<div style="margin-top:16px;padding-top:14px;border-top:1px solid var(--border-soft);' +
-            'font-size:12px;color:var(--muted);line-height:1.6;max-width:74ch">' +
+          '<div style="margin-top:16px;padding-top:16px;border-top:1px solid var(--border-soft);' +
+            'font-size:var(--t-micro);color:var(--muted);line-height:1.6;max-width:74ch">' +
             "<b>A passing gate is not a legal opinion.</b> It means the system is configured correctly. " +
             "Qualified Canadian legal review of the consent basis for a list is required before sending. " +
             "See docs/GO-LIVE.md and docs/COMPLIANCE.md in the repository." +
@@ -78,12 +78,12 @@
         (c.status === "pass" ? '<span class="pill good">PASS</span>'
         : c.status === "unverified" ? '<span class="pill warn">UNVERIFIED</span>'
         : '<span class="pill bad">FAIL</span>') + "</span>";
-      return '<tr><td data-l="CHECK"><div class="prime">' + esc(c.key.replace(/_/g, " ")) + "</div>" +
+      return '<tr><td data-l="Check"><div class="prime">' + esc(sentence(c.key)) + "</div>" +
         '<div class="sub">' + esc(c.summary || "") + "</div></td>" +
-        '<td data-l="STATUS">' + pill + "</td>" +
-        '<td data-l="WHAT TO DO">' + (c.remedy
-          ? '<div style="font-size:12px;color:var(--muted);line-height:1.5;max-width:60ch">' + esc(c.remedy) + "</div>"
-          : '<span style="color:var(--faint)">nothing to do</span>') + fixLink(c) + "</td></tr>";
+        '<td data-l="Status">' + pill + "</td>" +
+        '<td data-l="What to do">' + (c.remedy
+          ? '<div style="font-size:var(--t-micro);color:var(--muted);line-height:1.5;max-width:60ch">' + esc(c.remedy) + "</div>"
+          : '<span style="color:var(--faint)">Nothing to do</span>') + fixLink(c) + "</td></tr>";
     };
 
     return failedLoad("golive", "Could not re-run the checks") +
@@ -99,20 +99,19 @@
       "</div></div>" +
 
       // The one thing an operator must never misread.
-      '<div class="card pad" style="margin-bottom:18px;' + (armed
-        ? "border-color:rgba(78,203,142,.4);background:linear-gradient(180deg,var(--up-wash),transparent 70%),var(--ink-1)"
-        : "border-color:var(--gold-edge);background:linear-gradient(180deg,var(--gold-wash),transparent 70%),var(--ink-1)") + '">' +
+      '<div class="card pad" style="margin-bottom:16px;border-color:' + (armed
+        ? "color-mix(in oklab, var(--up) 45%, var(--rule))" : "var(--gold-edge)") + '">' +
         '<div class="rowflex"><span class="' + (armed ? "pill good" : "pill gold") + '">' +
           (armed ? "ARMED" : "DISARMED") + "</span>" +
           '<span style="font-weight:600">' + (armed
             ? "Messages can be delivered."
             : "Nothing will be delivered, whatever a campaign says.") + "</span>" +
           '<span class="grow"></span>' +
-          '<span style="font-size:12px;color:var(--faint)">' +
+          '<span style="font-size:var(--t-micro);color:var(--faint)">' +
             blocking.filter((c) => c.status === "pass").length + " of " + blocking.length +
             " blocking checks passing</span></div>" +
         (g.canArm || armed ? "" :
-          '<div style="font-size:12px;color:var(--muted);margin-top:10px">' +
+          '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:10px">' +
           esc(g.disclaimer || "") + "</div>") +
       "</div>" +
 
@@ -137,27 +136,27 @@
         '<div class="card" id="gl-alerts" tabindex="-1"><div class="card-h"><h3>Open alerts</h3><span class="grow"></span>' +
           '<span style="font-size:var(--t-micro);color:var(--faint)">' + ((ws.alerts || []).length) + " open</span></div>" +
           '<div class="card-b">' + ((ws.alerts || []).length === 0
-            ? '<div style="color:var(--faint);font-size:13px">Nothing outstanding.</div>'
+            ? '<div style="color:var(--faint);font-size:var(--t-body)">Nothing outstanding.</div>'
             : (ws.alerts || []).map((a) =>
               '<div style="padding:10px 0;border-bottom:1px solid var(--border-soft)">' +
               '<div class="rowflex"><span class="pill ' +
                 (a.severity === "critical" ? "bad" : a.severity === "warn" ? "warn" : "muted") + '">' +
-                esc(a.severity) + "</span>" +
+                esc(sentence(a.severity)) + "</span>" +
               '<span class="prime">' + esc(a.subject) + "</span>" +
               (a.count > 1 ? '<span class="chip">x' + a.count + "</span>" : "") +
               '<span class="grow"></span>' +
               '<button class="btn ghost sm" data-ack="' + esc(a.id) + '">Acknowledge</button>' +
               '<button class="btn ghost sm" data-resolve="' + esc(a.id) + '">Resolve…</button></div>' +
-              '<div style="font-size:12px;color:var(--muted);margin-top:4px;line-height:1.5">' +
+              '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:4px;line-height:1.5">' +
                 esc(a.detail || "") + "</div></div>").join("")) + "</div></div>" +
 
         '<div class="stack">' +
           '<div class="card"><div class="card-h"><h3>Consent by basis</h3></div><div class="card-b">' +
             ((cov.byBasis || []).length === 0
-              ? '<div style="color:var(--faint);font-size:13px">No consent recorded yet.</div>'
+              ? '<div style="color:var(--faint);font-size:var(--t-body)">No consent recorded yet.</div>'
               : '<div class="bd">' + (cov.byBasis || []).map((b) => {
                   const pct = cov.withLiveBasis ? Math.round((b.n / cov.withLiveBasis) * 100) : 0;
-                  return '<div class="r"><span class="n">' + esc(String(b.basis).replace(/_/g, " ")) +
+                  return '<div class="r"><span class="n">' + esc(sentence(b.basis)) +
                     '</span><span class="t"><i style="width:' + pct + '%"></i></span>' +
                     '<span class="v">' + b.n + "</span></div>";
                 }).join("") + "</div>") + "</div></div>" +
@@ -175,16 +174,16 @@
             "</div>" +
             ((ws.jobs && ws.jobs.dead && ws.jobs.dead.length)
               ? '<div style="margin-top:12px"><span class="label">Gave up</span>' +
-                (ws.jobs.dead || []).map((d) => '<div style="font-size:12px;color:var(--muted);margin-top:6px">' +
+                (ws.jobs.dead || []).map((d) => '<div style="font-size:var(--t-micro);color:var(--muted);margin-top:6px">' +
                   esc(d.kind) + " x" + d.n + ": " + esc(String(d.last_error || "").slice(0, 120)) + "</div>").join("") + "</div>"
               : "") +
           "</div></div>" +
         "</div>" +
       "</div>" +
 
-      '<div class="card pad" id="gl-import" tabindex="-1" style="margin-top:18px">' +
+      '<div class="card pad" id="gl-import" tabindex="-1" style="margin-top:16px">' +
         '<span class="label">Import real contacts</span>' +
-        '<p style="font-size:12px;color:var(--muted);margin:8px 0 12px;max-width:72ch;line-height:1.6">' +
+        '<p style="font-size:var(--t-micro);color:var(--muted);margin:8px 0 12px;max-width:72ch;line-height:1.6">' +
         "Consent provenance is required at import because it cannot be reconstructed later. Paste CSV " +
         "with the template columns, or download the template first. Every rejected row comes back with " +
         "its line number and reason.</p>" +
