@@ -44,7 +44,43 @@ function mulberry32(a) {
     t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
 }
 
+// The one suppression the seed adds that is not a demo contact's address.
+const SEED_DOMAIN_SUPPRESSION = "competitorgroup.com";
+
 function hashToken(t) { return crypto.createHash("sha256").update(t).digest("hex"); }
+
+/* Why `db` may not be wiped, or null if it may. Roadmap item 22: `npm run
+ * seed` sets DRD_DEMO=1 itself, so the env guard never protected a real
+ * database. Only a demo database (every org flagged demo_data, nothing but
+ * origin='demo' rows, no consents, and no suppression the seed did not
+ * create itself) or an empty one may be reseeded. `force`
+ * does not bypass this. */
+function wipeRefusal(db) {
+  const n = (sql) => db.prepare(sql).get().n;
+  const orgs = n("SELECT COUNT(*) n FROM organizations");
+  const nonDemoOrgs = n("SELECT COUNT(*) n FROM organizations WHERE demo_data IS NOT 1");
+  const realRows = n("SELECT COUNT(*) n FROM companies WHERE origin <> 'demo'") +
+    n("SELECT COUNT(*) n FROM contacts WHERE origin <> 'demo'");
+  const consents = n("SELECT COUNT(*) n FROM consents");
+  // The seed only suppresses its own demo contacts and one demo domain. Any
+  // other suppression is someone's real unsubscribe (review of a980daf).
+  const foreignSups = db.prepare("SELECT COUNT(*) n FROM suppressions WHERE lower(value) <> ? " +
+    "AND lower(value) NOT IN (SELECT lower(email) FROM contacts WHERE origin = 'demo' AND email IS NOT NULL)")
+    .get(SEED_DOMAIN_SUPPRESSION).n;
+  if (orgs > 0 && nonDemoOrgs === 0 && realRows === 0 && consents === 0 && foreignSups === 0) return null; // demo DB
+  const left = {
+    contacts: n("SELECT COUNT(*) n FROM contacts"),
+    companies: n("SELECT COUNT(*) n FROM companies"),
+    consents,
+    suppressions: n("SELECT COUNT(*) n FROM suppressions"),
+    sends: n("SELECT COUNT(*) n FROM sends WHERE state <> 'SKIPPED'"),
+    mailboxes: n("SELECT COUNT(*) n FROM mailboxes"),
+  };
+  const found = Object.keys(left).filter((k) => left[k] > 0);
+  if (!found.length) return null; // empty DB (a bare org from first boot is fine)
+  return "seed.js refuses to wipe this database: it is not a demo database and holds " +
+    found.map((k) => left[k] + " " + k).join(", ") + ". Point it at a new file instead.";
+}
 
 function seed(dbFile, opts) {
   opts = opts || {};
@@ -58,6 +94,25 @@ function seed(dbFile, opts) {
     );
   }
   const db = open(dbFile);
+  const refusal = wipeRefusal(db);
+  if (refusal) { db.close(); throw new Error(refusal); }
+  // The wipe and the inserts commit together or not at all: a failure half
+  // way must not leave a database with its suppression list deleted.
+  db.exec("BEGIN IMMEDIATE");
+  let out;
+  try {
+    out = fillDemo(db, opts);
+    db.exec("COMMIT");
+  } catch (e) {
+    try { db.exec("ROLLBACK"); } catch (_) {}
+    db.close();
+    throw e;
+  }
+  db.close();
+  return out;
+}
+
+function fillDemo(db, opts) {
   const rnd = mulberry32(4242);
   const pick = (a) => a[Math.floor(rnd() * a.length)];
   const int = (lo, hi) => lo + Math.floor(rnd() * (hi - lo + 1));
@@ -191,7 +246,7 @@ function seed(dbFile, opts) {
   }
 
   db.prepare("INSERT OR IGNORE INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,?,?,?,?,?)")
-    .run(id("sup"), orgId, "Domain", "competitorgroup.com", "Competitor, do not contact", "Global", now - 40 * DAY);
+    .run(id("sup"), orgId, "Domain", SEED_DOMAIN_SUPPRESSION, "Competitor, do not contact", "Global", now - 40 * DAY);
 
   db.prepare("INSERT INTO webhooks (id,org_id,url,events_json,active,created_at) VALUES (?,?,?,?,1,?)")
     .run("wh_1", orgId, "https://edvisingu.app.n8n.cloud/webhook/drd-hot-lead",
@@ -209,7 +264,6 @@ function seed(dbFile, opts) {
   ["companies","contacts","campaigns","campaign_leads","conversations","messages","meetings","suppressions","icps","usage_events"]
     .forEach((t) => (counts[t] = db.prepare("SELECT COUNT(*) n FROM " + t).get().n));
 
-  db.close();
   return { token, counts };
 }
 

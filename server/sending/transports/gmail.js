@@ -191,7 +191,13 @@ async function accessToken(refreshToken, clientId, clientSecret) {
   }, payload);
 
   if (res.status !== 200 || !res.json || !res.json.access_token) {
-    const detail = (res.json && (res.json.error_description || res.json.error)) || res.text.slice(0, 200);
+    // Google puts the OAuth code in `error` and prose in `error_description`
+    // ({"error":"invalid_grant","error_description":"Token has been expired
+    // or revoked."}). Keep both: the hint used to test only the prose, so the
+    // real invalid_grant reply never got it (found by QA-6).
+    const code = res.json && typeof res.json.error === "string" ? res.json.error : "";
+    const desc = res.json && res.json.error_description;
+    const detail = (code && desc ? code + ": " + desc : desc || code) || res.text.slice(0, 200);
     // invalid_grant almost always means the refresh token was revoked, the
     // Workspace user was suspended, or consent was withdrawn. Say so, rather
     // than surfacing a bare 400.

@@ -2,6 +2,7 @@
 server/drd.db
 server/drd.db-wal
 server/drd.db-shm
+server/drd.db.server.pid
 server/.dev-token
 node_modules/
 

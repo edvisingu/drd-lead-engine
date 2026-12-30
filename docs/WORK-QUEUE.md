@@ -124,9 +124,9 @@ It installs the app and service, installs `cloudflared`, walks through
 Cloudflare authorisation, creates the tunnel and DNS route, starts everything
 and prints the URL and password.
 
-Note `deploy/DEPLOY.md` still shows `-b student-build/phase1-safe-parallel` in
-that command. That branch is merged. Use `main`, and fix the doc while you are
-there.
+`deploy/DEPLOY.md` used to clone `-b student-build/phase1-safe-parallel`.
+That branch is merged; the command now clones `main` (fixed in `e8c5782`,
+and `deploy/RENDER.md` and `docs/TESTER-GUIDE.md` followed).
 
 **Where to run it:** Cloudflare Tunnel on a machine that stays on is free and
 needs no public IP or open ports. Do **not** use Render or Railway free tiers:

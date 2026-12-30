@@ -87,6 +87,15 @@
     const rows = p.data || [];
     const drafts = rows.filter((a) => a.status === "draft");
     const live = rows.filter((a) => a.status === "approved");
+    // The research behind a draft, for the reviewer only (roadmap item 12).
+    // GET /v1/assets carries it on drafts; the public page never does.
+    const notes = (n) => '<div class="sub" style="margin-top:12px;padding:10px 12px;border:1px solid var(--border);border-radius:8px;line-height:1.6">' +
+      '<div style="color:var(--gold);margin-bottom:6px">Research notes, for you only. Not shown on the page.</div>' +
+      (n.whyNow ? "<div><b>Why now:</b> " + esc(n.whyNow) + "</div>" : "") +
+      (n.productFit ? "<div><b>Product fit:</b> " + esc(n.productFit) + "</div>" : "") +
+      ((n.angles || []).length ? "<div><b>Angles:</b></div><ul style=\"margin:4px 0 4px 18px\">" +
+        n.angles.map((x) => "<li>" + esc(x) + "</li>").join("") + "</ul>" : "") +
+      (n.warning ? '<div style="color:var(--faint)">' + esc(n.warning) + "</div>" : "") + "</div>";
     const card = (a) => '<div class="card" style="margin-bottom:14px"><div class="card-h">' +
       '<span class="pill ' + ({ draft: "warn", approved: "good", revoked: "muted" }[a.status]) + '">' + esc(a.status.toUpperCase()) + "</span>" +
       '<h3 style="margin-left:8px">' + esc(a.headline) + "</h3><span class=\"grow\"></span>" +
@@ -104,6 +113,7 @@
               '" placeholder="https://booking link (optional)" style="width:100%;margin-top:8px">'
           : '<div style="white-space:pre-wrap;font-size:13px;color:var(--muted);line-height:1.6">' + esc(a.brief) + "</div>" +
             (a.video_url ? '<div class="sub" style="margin-top:8px">Video: ' + esc(a.video_url) + "</div>" : "")) +
+        (a.status === "draft" && a.reviewer_notes ? notes(a.reviewer_notes) : "") +
         '<div class="rowflex" style="margin-top:12px">' +
           (a.status === "draft"
             ? '<button class="btn ghost sm" data-pg-save="' + esc(a.id) + '">Save draft</button>' +

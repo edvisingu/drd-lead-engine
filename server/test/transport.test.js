@@ -15,6 +15,7 @@
  * so nothing leaves this machine, plus small fakes for timing and failure.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");
@@ -324,6 +325,16 @@ section("A step is never sent twice, whatever re-runs it");
   ]);
   ok("two overlapping runs send once", wire - w0 === 1 && stepSends(b).length === 1,
     "wire=" + (wire - w0) + " " + JSON.stringify([r1.decision, r2.decision]));
+  // Roadmap item 18 (FIX-2): the loser used to raise a critical
+  // send_needs_review and leave exit_reason='prior_attempt_queued' on a lead
+  // the winner had moved on, although the mail went out exactly once.
+  ok("the loser sees the send in flight in this process", [r1.decision, r2.decision].sort().join() === "in_flight,sent",
+    JSON.stringify([r1, r2]));
+  ok("no critical send_needs_review is raised for it",
+    !sending.openAlerts(db, org).some((a) => a.kind === "send_needs_review" && a.subject === cid + ":" + b + ":1"),
+    JSON.stringify(sending.openAlerts(db, org)));
+  ok("the lead is Active with no stale exit_reason", leadOf(cid, b).status === "Active" && leadOf(cid, b).exit_reason == null,
+    JSON.stringify(leadOf(cid, b)));
 
   // 3. A crash after the send committed but before the lead was advanced.
   const c = mkContact(org, "crash@club.example");
@@ -572,8 +583,155 @@ section("Readiness checks the setup that actually sends");
     (r2.checks.find((c) => c.key === "transport_available") || {}).status === "pass");
 }
 
+section("Gmail failure matrix: every failure is FAILED, the lead waits for a person (QA-6)");
+{
+  // QA-6 asks for 429/5xx/timeout to retry later without blocking the lead.
+  // That is deliberately NOT what happens: an automatic retry would make
+  // sending easier, and a 5xx or timeout may mean Gmail accepted the message,
+  // so a retry risks a second delivery. Every failure is FAILED, the lead is
+  // Blocked (send_failed) and resumed by a person (roadmap 17). This pins that
+  // safe behaviour; the retry question is left to the owner (NOTES.md).
+  //
+  // Each case: { token: [status, body] , api: [status, body] | "timeout" }.
+  const CASES = [
+    { name: "invalid_grant on token refresh", token: [400, '{"error":"invalid_grant","error_description":"Token has been expired or revoked."}'],
+      expect: /token exchange failed \[400\].*invalid_grant.*re-run the authorisation/ },
+    { name: "429 rate limit", api: [429, '{"error":{"code":429,"message":"User-rate limit exceeded"}}'],
+      expect: /gmail_429: User-rate limit exceeded.*back off/ },
+    { name: "500 server error", api: [500, '{"error":{"code":500,"message":"Backend Error"}}'], expect: /gmail_500: Backend Error/ },
+    { name: "socket timeout", api: "timeout", expect: /gmail request timed out/ },
+    { name: "non-JSON body (a 502 HTML page)", api: [502, "<html><body>Bad Gateway</body></html>"], expect: /gmail_502: <html>/ },
+  ];
+  const saved = https.request;
+  let current = null;
+  https.request = (opts, onRes) => {
+    const req = new EventEmitter();
+    req.write = () => {};
+    req.destroy = (e) => { if (e) req.emit("error", e); };
+    req.end = () => setTimeout(() => {
+      const isToken = opts.host === "oauth2.googleapis.com";
+      const spec = isToken ? (current.token || [200, '{"access_token":"at-qa6","expires_in":3600}'])
+        : (current.api || [200, '{"id":"m-qa6","threadId":"t-qa6"}']);
+      if (spec === "timeout") { req.emit("timeout"); return; }
+      const res = new EventEmitter(); res.statusCode = spec[0]; onRes(res);
+      res.emit("data", Buffer.from(spec[1])); res.emit("end");
+    }, 2);
+    return req;
+  };
+  try {
+    for (const [i, c] of CASES.entries()) {
+      current = c;
+      const org = mkOrg();
+      // A unique refresh token per case, so the cached access token from an
+      // earlier case never skips the token exchange.
+      sending.registerTransport("gmail-send", gmail.createTransport({
+        mode: "send", clientId: "cid", clientSecret: "csec", refreshToken: "rt-qa6-" + i }));
+      const mb = mkMailbox(org, "gmail-send", { daily_cap: 5 });
+      const cid = mkCampaign(org);
+      const ct = mkContact(org, "qa6-" + i + "@club.example");
+      seqs.enrol(db, org, cid, [ct]);
+      const unhandledBefore = unhandled.length;
+      let threw = null, res = null;
+      try { res = await seqs.runStep(db, org, { campaignId: cid, contactId: ct, step: 1 }); } catch (e) { threw = e; }
+      await sleep(10);
+      const row = res && res.sendId ? sendRow(res.sendId) : null;
+      const lead = leadOf(cid, ct);
+      ok(c.name + ": runStep settles without throwing", !threw && res && res.decision === "failed", threw ? threw.message : JSON.stringify(res));
+      ok(c.name + ": no unhandled rejection", unhandled.length === unhandledBefore, JSON.stringify(unhandled.slice(unhandledBefore)));
+      ok(c.name + ": the row is FAILED and keeps the reason and hint", row && row.state === "FAILED" && c.expect.test(row.error || ""),
+        row && row.state + " " + row.error);
+      ok(c.name + ": the lead is Blocked (send_failed), not advanced, no step 2 queued",
+        lead.status === "Blocked" && lead.exit_reason === "send_failed" && !lead.step && step2Jobs(cid, ct) === 0,
+        lead.status + "/" + lead.exit_reason + "/" + lead.step);
+      ok(c.name + ": a send_failed alert was raised", alertsOf(org, "send_failed") === 1);
+      ok(c.name + ": nothing counted against the daily cap", sending.countSentToday(db, mb) === 0, "used=" + sending.countSentToday(db, mb));
+    }
+  } finally {
+    https.request = saved;
+  }
+}
+
 } finally {
   https.request = realRequest;
+}
+
+section("A restart in the middle of a send never sends the step twice (QA-5)");
+{
+  // The transport never settles: the process is "killed" with the message
+  // possibly on the wire and the sends row QUEUED. Its own database, so the
+  // hung drain cannot hold up any other section's jobs. Kept last: it
+  // re-registers the sequence.step handler from a fresh sequences.js.
+  const qdb = open(path.join(tmp, "qa5.db"));
+  let wire = 0;
+  sending.registerTransport("hang-forever", { send() { wire++; return new Promise(() => {}); } });
+  const run = (sql, ...a) => qdb.prepare(sql).run(...a);
+  const org = id("org");
+  run("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at,send_armed,legal_name,mailing_address,contact_email) VALUES (?,?,'Growth',5000,0,1,?,1,?,?,?)",
+    org, "T", Date.now(), "T Inc.", "1 St, Toronto ON", "c@example.invalid");
+  run("INSERT INTO projects (id,org_id,name,autopilot,created_at) VALUES (?,?,'P',1,?)", "prj_" + org, org, Date.now());
+  run("INSERT INTO mailboxes (id,org_id,address,display_name,provider,credential_env,daily_cap,min_gap_seconds,timezone,status,created_at) VALUES (?,?,?,?,?,NULL,500,0,'UTC','Active',?)",
+    id("mb"), org, "qa5@drdsports.com", "Dr. D", "hang-forever", Date.now());
+  const cid = id("cmp");
+  run("INSERT INTO campaigns (id,project_id,name,goal,tone,status,autopilot,budget,sequence_json,created_at,brand_id,send_window_json) VALUES (?,?,?,?,?,'Active',0,0,?,?,'drdsports',?)",
+    cid, "prj_" + org, "QA5", "Book a call", "direct", JSON.stringify(SEQ2), Date.now(), ALWAYS);
+  const contact = (email) => {
+    const co = id("co"), ct = id("ct");
+    run("INSERT INTO companies (id,name,domain,industry,sub,city,region,country,size,origin) VALUES (?,?,?,?,?,?,?,?,?,'import')",
+      co, "Northgate SC", email.split("@")[1], "Sports Club", "Soccer Club", "Oshawa", "Ontario", "Canada", 64);
+    run("INSERT INTO contacts (id,company_id,name,title,email,origin) VALUES (?,?,?,?,?,'import')", ct, co, "Jane Coach", "Club Director", email);
+    run("INSERT INTO consents (id,contact_id,org_id,brand_id,basis,source_url,evidence_ref,role_relevance,anti_solicitation_checked,captured_at,captured_by,expires_at,created_at) VALUES (?,?,?,'drdsports','implied_publication',?,?,?,1,?,?,NULL,?)",
+      id("cs"), ct, org, "https://club.example/staff", "evidence/s.png", "Website pitch", Date.now(), "test", Date.now());
+    return ct;
+  };
+  const stepRows = (ct) => qdb.prepare("SELECT state FROM sends WHERE campaign_id=? AND contact_id=? AND step=1").all(cid, ct);
+  const lead = (ct) => qdb.prepare("SELECT status, exit_reason FROM campaign_leads WHERE campaign_id=? AND contact_id=?").get(cid, ct);
+  const reviewAlerts = (ct) => qdb.prepare("SELECT COUNT(*) n FROM alerts WHERE org_id=? AND kind='send_needs_review' AND subject=?").get(org, cid + ":" + ct + ":1").n;
+  const expireLeases = () => qdb.prepare("UPDATE jobs SET lease_until=? WHERE state='RUNNING'").run(Date.now() - 1000);
+  const waitQueued = async (ct) => { for (let i = 0; i < 200 && !stepRows(ct).some((r) => r.state === "QUEUED"); i++) await sleep(5); };
+
+  // 1. Same process: the first run is still awaiting the transport when the
+  //    lease lapses. The step is listed in flight, so the second run stands
+  //    down without an alert (roadmap 18) and sends nothing.
+  const a = contact("same@qa5.example");
+  seqs.enrol(qdb, org, cid, [a]);
+  runner.drain(qdb, { batchSize: 10 }); // never settles: the transport hangs
+  await waitQueued(a);
+  ok("the first run left the step QUEUED, mid-send", stepRows(a).map((r) => r.state).join() === "QUEUED" && wire === 1,
+    JSON.stringify(stepRows(a)) + " wire=" + wire);
+  expireLeases();
+  const same = await runner.drain(qdb, { batchSize: 10 });
+  const sameRes = same.results[0] && same.results[0].result;
+  ok("in the same process the reclaimed job sees the send in flight", same.claimed === 1 && sameRes && sameRes.decision === "in_flight",
+    JSON.stringify(same.results));
+  ok("and sends nothing more", wire === 1 && stepRows(a).length === 1, "wire=" + wire);
+  ok("and raises no alert (the run that holds the send decides)", reviewAlerts(a) === 0);
+
+  // 2. A real restart: a fresh sequences.js has an empty in-flight set, as a
+  //    new process would. The QUEUED row is now ambiguous: a person decides.
+  const b = contact("restart@qa5.example");
+  seqs.enrol(qdb, org, cid, [b]);
+  runner.drain(qdb, { batchSize: 10 });
+  await waitQueued(b);
+  const wireBefore = wire;
+  ok("the second lead's send is mid-flight too", stepRows(b).map((r) => r.state).join() === "QUEUED" && wire === 2, "wire=" + wire);
+  delete require.cache[require.resolve("../sending/sequences.js")];
+  const fresh = require("../sending/sequences.js");
+  fresh.registerJobs(runner);
+  ok("the restarted module is a new one", fresh !== seqs);
+  expireLeases();
+  const after = await runner.drain(qdb, { batchSize: 10 });
+  const res = after.results[0] && after.results[0].result;
+  ok("after the restart the reclaimed job goes to a person", after.claimed === 1 && res && res.decision === "needs_review",
+    JSON.stringify(after.results));
+  ok("no second wire call", wire === wireBefore, "wire=" + wire);
+  ok("still one sends row for the step, never a second", stepRows(b).length === 1, JSON.stringify(stepRows(b)));
+  ok("the lead waits for a person", lead(b).status === "NeedsReview", JSON.stringify(lead(b)));
+  ok("exactly one critical send_needs_review alert", reviewAlerts(b) === 1, "alerts=" + reviewAlerts(b));
+
+  const third = await runner.drain(qdb, { batchSize: 10 });
+  ok("a third drain changes nothing", third.claimed === 0 && wire === wireBefore && stepRows(b).length === 1 &&
+    reviewAlerts(b) === 1 && lead(b).status === "NeedsReview", JSON.stringify(third));
+  qdb.close();
 }
 
   ok("no unhandled rejection anywhere in the suite", unhandled.length === 0, JSON.stringify(unhandled));

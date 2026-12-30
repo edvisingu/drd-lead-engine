@@ -9,6 +9,7 @@
  * ever make a step LESS likely to send.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");
@@ -229,6 +230,128 @@ section("The public page, over real HTTP");
   ok("an expired page does not resolve",
     assets.linkFor(db, ORG, ct3, BRAND, Date.now() + 2 * 86400000) === undefined);
 
+  srv.close();
+}
+
+section("The reviewer sees the research notes; the prospect never does (roadmap 12)");
+{
+  // reviewer_notes came back once from POST /v1/assets and were then lost:
+  // the Personal pages screen reloads GET /v1/assets, which never had them.
+  const NOTE = "Zebra-note: treat as a nurture-tier account";
+  const ANGLE = "Quokka-angle: reference an integration-friendly rollout";
+  const memory = require("../intel/research-memory.js");
+  const ct = mkContact("notes@notesclub.example", "Nora Notes", { company: "Notes Club" });
+  const coId = db.prepare("SELECT company_id FROM contacts WHERE id=?").get(ct).company_id;
+  memory.remember(db, coId, ct, { whyNow: NOTE, angles: [ANGLE], productFit: "Fit-note", _provider: "deterministic" });
+  const research = memory.latest(db, coId, { contactId: ct });
+  const draft = assets.draftFromResearch({ name: "Notes Club" }, { name: "Nora Notes" }, research, { name: "DRD Sports" });
+  const c = assets.create(db, ORG, { contact_id: ct, brand_id: BRAND, headline: draft.headline, brief: draft.brief,
+    research_id: draft.research_id, generator: draft.generator });
+  ok("a draft from research is created", c.ok === true, JSON.stringify(c));
+
+  const listed = assets.list(db, ORG, { contactId: ct })[0] || {};
+  ok("the listed draft carries reviewer_notes", !!listed.reviewer_notes, JSON.stringify(listed).slice(0, 200));
+  ok("they are the same notes POST returned", JSON.stringify(listed.reviewer_notes) === JSON.stringify(draft.reviewer_notes),
+    JSON.stringify(listed.reviewer_notes));
+
+  const hand = assets.create(db, ORG, Object.assign({ contact_id: mkContact("hand@handclub.example", "Hal Hand") }, GOOD));
+  const handRow = assets.list(db, ORG).find((a) => a.id === hand.id) || {};
+  ok("a hand-written draft (no research) has no reviewer_notes", hand.ok && !("reviewer_notes" in handRow), JSON.stringify(handRow).slice(0, 120));
+
+  const broken = assets.create(db, ORG, Object.assign({ contact_id: mkContact("gone@goneclub.example", "Gil Gone") }, GOOD,
+    { research_id: "rr_missing" }));
+  const brokenRow = assets.list(db, ORG).find((a) => a.id === broken.id) || {};
+  ok("a draft whose research is gone lists without notes, not an error", broken.ok && !("reviewer_notes" in brokenRow));
+
+  // Review of e49ef65: POST /v1/assets with a headline and brief passes the
+  // client's research_id through unchecked. The list must not then show
+  // another company's research on this contact's draft.
+  const other = assets.create(db, ORG, Object.assign({ contact_id: mkContact("b@otherclub.example", "Bea Other", { company: "Other Club" }) }, GOOD,
+    { research_id: draft.research_id }));
+  const otherRow = assets.list(db, ORG).find((a) => a.id === other.id) || {};
+  ok("a draft pointing at another company's research lists without those notes",
+    other.ok && !("reviewer_notes" in otherRow), JSON.stringify(otherRow.reviewer_notes || null));
+
+  // Write the brief, approve it: the review is over and the notes go.
+  const aid = c.id || (c.asset && c.asset.id);
+  const up = assets.update(db, ORG, aid, { brief: "Hi Nora,\n\nA short note written by a person." });
+  ok("the brief is written by a person", up.ok === true, JSON.stringify(up));
+  const ap = assets.approve(db, ORG, aid, "Andre");
+  ok("and approved", ap.ok === true, JSON.stringify(ap));
+  const approvedRow = assets.list(db, ORG, { contactId: ct })[0] || {};
+  ok("an approved page lists without reviewer_notes", approvedRow.status === "approved" && !("reviewer_notes" in approvedRow),
+    JSON.stringify(approvedRow).slice(0, 160));
+
+  const srv = require("../api/server.js").create({ dbFile: DBFILE, quiet: true });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const token = db.prepare("SELECT token FROM personal_assets WHERE id=?").get(aid).token;
+  const r = await fetch("http://127.0.0.1:" + srv.address().port + "/p/" + token);
+  const html = await r.text();
+  ok("the public page is shown", r.status === 200, r.status);
+  ok("the public page holds none of the note text",
+    !/Zebra-note|Quokka-angle|Fit-note|nurture-tier|integration-friendly|Verify every claim/.test(html));
+  srv.close();
+}
+
+section("Public page edge cases over HTTP (QA-13)");
+{
+  const srv = require("../api/server.js").create({ dbFile: DBFILE, quiet: true });
+  await new Promise((r) => srv.listen(0, "127.0.0.1", r));
+  const base = "http://127.0.0.1:" + srv.address().port;
+  const req = async (p, method) => { const r = await fetch(base + p, { method: method || "GET" });
+    return { status: r.status, text: await r.text(), h: r.headers }; };
+  const BRIEF = "Hi Quinn,\n\nThe Walrus-brief only this page should show.";
+  const mkLive = (email, name, over) => {
+    const ct = mkContact(email, name, over);
+    const d = assets.create(db, ORG, Object.assign({ contact_id: ct }, GOOD, { brief: BRIEF }));
+    assets.approve(db, ORG, d.id, "Andre");
+    return { ct, id: d.id, token: db.prepare("SELECT token FROM personal_assets WHERE id=?").get(d.id).token };
+  };
+  const loads = (aid) => db.prepare("SELECT loads FROM personal_assets WHERE id=?").get(aid).loads;
+
+  // Expired: the TTL has passed (the clock moved on, simulated by moving expires_at back).
+  const ex = mkLive("quinn@expiredclub.example", "Quinn Ex");
+  ok("before expiry the page is shown", (await req("/p/" + ex.token)).status === 200);
+  db.prepare("UPDATE personal_assets SET expires_at=? WHERE id=?").run(Date.now() - 1000, ex.id);
+  let r = await req("/p/" + ex.token);
+  ok("an expired page is 410", r.status === 410, r.status);
+  ok("an expired page shows no brief", !/Walrus-brief/.test(r.text));
+  ok("an expired page is not counted as a load", loads(ex.id) === 1, loads(ex.id));
+
+  // Consent lapsed, with no unsubscribe and no suppression.
+  const cl = mkLive("quinn@lapsedclub.example", "Quinn Lapsed");
+  ok("with live consent the page is shown", (await req("/p/" + cl.token)).status === 200);
+  db.prepare("UPDATE consents SET expires_at=? WHERE contact_id=?").run(Date.now() - 1000, cl.ct);
+  r = await req("/p/" + cl.token);
+  ok("once consent expires the page is 410, with no unsubscribe needed", r.status === 410, r.status);
+  ok("and shows no brief", !/Walrus-brief/.test(r.text));
+  ok("and {{asset_link}} stops resolving", assets.linkFor(db, ORG, cl.ct, BRAND) === undefined);
+
+  // Malformed and overlong tokens: never a 500, never anyone's brief.
+  const bad = ["/p/" + "a".repeat(5000), "/p/" + ex.token.slice(0, -1), "/p/%00", "/p/..%2F..%2Fetc%2Fpasswd",
+    "/p/" + cl.token + "%20", "/p/" + encodeURIComponent("' OR 1=1 --"), "/p/"];
+  for (const p of bad) {
+    r = await req(p);
+    ok("bad token " + JSON.stringify(p.slice(0, 40)) + " is 404 with no brief", r.status === 404 && !/Walrus-brief/.test(r.text),
+      r.status + " " + r.text.slice(0, 80));
+  }
+
+  // HEAD: no route answers it, so it is a 404 with no body, and no load counted.
+  const hd = mkLive("quinn@headclub.example", "Quinn Head");
+  r = await req("/p/" + hd.token, "HEAD");
+  ok("HEAD on a live page is not served (404), with no body", r.status === 404 && r.text === "", r.status + " " + r.text.slice(0, 60));
+  ok("HEAD does not count a load", loads(hd.id) === 0, loads(hd.id));
+
+  // A brand's own legal name overrides the org's in the page footer.
+  const lg = mkLive("quinn@legalclub.example", "Quinn Legal");
+  db.prepare("INSERT INTO brand_identities (org_id,brand_id,legal_name,updated_at) VALUES (?,?,?,?)")
+    .run(ORG, BRAND, "DRD Sports Legal Ltd.", Date.now());
+  r = await req("/p/" + lg.token);
+  ok("with a brand legal name, the page is shown", r.status === 200, r.status);
+  const foot = (r.text.split("<footer>")[1] || "");
+  ok("the footer names the brand's legal entity", foot.includes("DRD Sports Legal Ltd."), foot.slice(0, 200));
+  ok("the footer still gives the mailing address", foot.includes("1 St, Toronto ON"), foot.slice(0, 200));
+  db.prepare("DELETE FROM brand_identities WHERE org_id=? AND brand_id=?").run(ORG, BRAND);
   srv.close();
 }
 

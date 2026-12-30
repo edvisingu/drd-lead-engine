@@ -13,6 +13,7 @@
  *   - re-running a poll that must not double-count
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const https = require("node:https");
@@ -219,12 +220,11 @@ section("A positive reply becomes a hot conversation");
   ok("the conversation is marked Replied", conv.status === "Replied", conv.status);
   ok("the inbound message is attached to it",
     db.prepare("SELECT COUNT(*) n FROM messages WHERE conversation_id=? AND direction='in'").get(r.conversationId).n === 1);
-  if (r.hot) {
-    ok("a hot reply raises an alert",
-      sending.openAlerts(db, ORG).some((a) => a.kind === "hot_reply"));
-  } else {
-    ok("a non-hot intent does not raise a hot alert", true);
-  }
+  // QA-16 (F2): the hot-alert check used to vanish if the classifier stopped
+  // marking a pricing question hot, and the other branch was ok(..., true).
+  ok("a pricing question is marked hot", r.hot === true, "hot=" + r.hot + " intent=" + r.intent);
+  ok("a hot reply raises an alert",
+    sending.openAlerts(db, ORG).some((a) => a.kind === "hot_reply"));
 }
 
 section("Matching — thread, then Message-ID, then address");
@@ -457,6 +457,23 @@ section("Reply polling is scheduled, one job per Gmail mailbox");
   ok("a DEAD poll is revived (restart or mailbox change is when config gets fixed)",
     db.prepare("SELECT state FROM jobs WHERE id=?").get(draftJob.id).state === "QUEUED" &&
     again.some((r) => r.revived), JSON.stringify(again));
+
+  // Roadmap item 21 (IND-14): a poll job enqueued once without a repeat ends
+  // DONE and squats the idempotency key, so ensurePolling reported it as
+  // scheduled and the mailbox was never read again.
+  db.prepare("UPDATE jobs SET state='DONE', repeat_every_ms=NULL, lease_until=NULL WHERE id=?").run(draftJob.id);
+  const third = replies.ensurePolling(db, runner, { orgId: ORG2 });
+  const revivedRow = db.prepare("SELECT state, repeat_every_ms, run_at FROM jobs WHERE id=?").get(draftJob.id);
+  ok("a DONE poll is queued again", revivedRow.state === "QUEUED" && revivedRow.run_at <= Date.now() &&
+    third.some((r) => r.jobId === draftJob.id && r.revived), JSON.stringify([revivedRow, third]));
+  ok("and it recurs from now on", revivedRow.repeat_every_ms >= 60000, String(revivedRow.repeat_every_ms));
+  const pausedJob = pollJobs().find((j) => j.payload_json.includes(gPaused));
+  db.prepare("UPDATE jobs SET repeat_every_ms=NULL WHERE id=?").run(pausedJob.id);
+  replies.ensurePolling(db, runner, { orgId: ORG2 });
+  const fixedRow = db.prepare("SELECT state, repeat_every_ms FROM jobs WHERE id=?").get(pausedJob.id);
+  ok("a queued poll with no repeat is made to recur", fixedRow.state === pausedJob.state && fixedRow.repeat_every_ms >= 60000,
+    JSON.stringify(fixedRow));
+  ok("still one poll job per mailbox", pollJobs().length === 2);
 
   // The job uses the mailbox's own credential, whatever the payload says.
   const realRequest = https.request;

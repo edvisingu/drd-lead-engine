@@ -15,6 +15,7 @@
  * check would reject them before suppression is ever reached (finding 4).
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const fs = require("fs"), os = require("os"), path = require("path");
 const { open, id } = require("../data/db.js");
 const consent = require("../compliance/consent.js");
@@ -110,6 +111,58 @@ console.log("\n3. the CSV import, the path the stress test reproduced it on");
   console.log("\n4. scope");
   ok("the importer checks its own organisation's list", !S.find(db, "target@example.invalid", "org_b"));
   ok("consent.eligibility still checks every list, as before", !!S.find(db, "target@example.invalid", null));
+
+  // Roadmap item 22: `npm run seed` runs with DRD_DEMO=1 already set, so the
+  // env guard never stopped it wiping a real database's suppression list.
+  console.log("\n5. seed refuses a database with real data");
+  const { seed } = require("../data/seed.js");
+  const count = (file, t) => { const d = open(file); const n = d.prepare("SELECT COUNT(*) n FROM " + t).get().n; d.close(); return n; };
+  const realFile = path.join(dir, "s.db");
+  const supBefore = db.prepare("SELECT COUNT(*) n FROM suppressions").get().n;
+  let realErr = null;
+  try { seed(realFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { realErr = e; }
+  ok("seed refuses this database (real contacts and suppressions), even with force", !!realErr && /refus/i.test(realErr.message), realErr && realErr.message);
+  ok("and the suppression list is untouched", db.prepare("SELECT COUNT(*) n FROM suppressions").get().n === supBefore && supBefore > 0);
+
+  const freshFile = path.join(dir, "fresh.db");
+  open(freshFile).close();
+  let freshErr = null;
+  try { seed(freshFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { freshErr = e; }
+  ok("seed fills an empty database", !freshErr && count(freshFile, "companies") > 0, freshErr && freshErr.message);
+  let againErr = null;
+  try { seed(freshFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { againErr = e; }
+  ok("and re-seeds a demo database", !againErr, againErr && againErr.message);
+
+  // One real contact turns a demo database into a real one.
+  const mixed = open(freshFile);
+  mixed.prepare("INSERT INTO companies (id,name,domain,origin) VALUES ('co_real','Real Co','real.invalid','import')").run();
+  mixed.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES ('ct_real','co_real','Real Person','p@real.invalid','import')").run();
+  const supMixed = mixed.prepare("SELECT COUNT(*) n FROM suppressions").get().n;
+  mixed.close();
+  let mixedErr = null;
+  try { seed(freshFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { mixedErr = e; }
+  ok("seed refuses a demo database once a real contact is added", !!mixedErr, "it seeded");
+  const realLeft = (() => { const d = open(freshFile); const n = d.prepare("SELECT COUNT(*) n FROM contacts WHERE id='ct_real'").get().n; d.close(); return n; })();
+  ok("and nothing was wiped", realLeft === 1 && count(freshFile, "suppressions") === supMixed);
+
+  // Review of a980daf: a demo database whose suppression list holds a real
+  // address (someone tried the app on the demo DB and an outsider
+  // unsubscribed) is still "demo" by the contacts test, and re-seeding wiped
+  // that unsubscribe. Only suppressions the seed itself creates may go.
+  const supFile = path.join(dir, "demo-with-real-sup.db");
+  open(supFile).close();
+  let s1 = null;
+  try { seed(supFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { s1 = e; }
+  ok("a fresh demo database for the suppression probe", !s1, s1 && s1.message);
+  const sdb = open(supFile);
+  const demoOrg = sdb.prepare("SELECT id FROM organizations LIMIT 1").get().id;
+  sdb.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES ('sup_outsider',?,'Person','outsider@real.invalid','Unsubscribed','Global',?)").run(demoOrg, Date.now());
+  sdb.close();
+  let s2 = null;
+  try { seed(supFile, { force: true, apiToken: "drd_live_seedprobe" }); } catch (e) { s2 = e; }
+  ok("seed refuses a demo database holding a suppression it did not create", !!s2 && /refus/i.test(s2.message), s2 ? s2.message : "it seeded");
+  const outsiderLeft = (() => { const d = open(supFile); const n = d.prepare("SELECT COUNT(*) n FROM suppressions WHERE value='outsider@real.invalid'").get().n; d.close(); return n; })();
+  ok("and that unsubscribe is still there", outsiderLeft === 1);
 
   console.log("\n" + pass + " passed, " + fail + " failed");
   db.close();

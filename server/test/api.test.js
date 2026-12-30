@@ -1,5 +1,6 @@
 /* Integration tests: boots a real server against a real seeded database and
  * exercises the API over HTTP. No mocks. */
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 process.env.DRD_ADMIN_PASSWORD = "test-password-123";
 process.env.DRD_SESSION_SECRET = "test-session-secret";
@@ -152,6 +153,90 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   ok("email generation draws on the account's remembered research", !!em.body.research_id,
     String(em.body.research_id));
 
+  // Roadmap item 6 (AI-3): the importer writes only name, domain, industry,
+  // country and city. Research and email generation threw on co.sub being
+  // null (500), and a partial row printed "null"/"undefined" into copy.
+  section("Imported companies (partial rows)");
+  {
+    const raw = require("../data/db.js").open(DB);
+    raw.prepare("INSERT INTO companies (id,name,domain,industry,country,city,origin) VALUES (?,?,?,?,?,?,'import')")
+      .run("co_imp_part", "Riverside FC", "riverside.invalid", "Sports", "CA", "Toronto");
+    raw.prepare("INSERT INTO companies (id,name,domain,origin) VALUES (?,?,?,'import')")
+      .run("co_imp_bare", "Bare Org", "bare.invalid");
+    raw.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')")
+      .run("ct_imp_part", "co_imp_part", "Sam Rivers", "sam@riverside.invalid");
+    raw.prepare("INSERT INTO contacts (id,company_id,name,email,origin) VALUES (?,?,?,?,'import')")
+      .run("ct_imp_bare", "co_imp_bare", "Pat Bare", "pat@bare.invalid");
+    raw.close();
+    const textOf = (o) => JSON.stringify(Object.values(o || {}).filter((v) => typeof v === "string" ||
+      (Array.isArray(v) && v.every((x) => typeof x === "string"))));
+    for (const [co, ct] of [["co_imp_part", "ct_imp_part"], ["co_imp_bare", "ct_imp_bare"]]) {
+      const ir = await api("POST", "/v1/research", { company_id: co });
+      eq(co + ": research 201", ir.status, 201);
+      const rtext = ir.body && ir.body.data ? textOf(ir.body.data) : "";
+      ok(co + ": research prints no null/undefined/NaN", ir.status === 201 && !/\b(null|undefined|NaN)\b/.test(rtext), rtext.slice(0, 300));
+      const ie = await api("POST", "/v1/emails/generate", { contact_id: ct });
+      eq(co + ": email generate 200", ie.status, 200);
+      const etext = ie.body && ie.body.data ? ie.body.data.subject + "\n" + ie.body.data.body : "";
+      ok(co + ": email prints no null/undefined/NaN", ie.status === 200 && !/\b(null|undefined|NaN)\b/.test(etext), etext.slice(0, 300));
+      eq(co + ": lookalikes 200", (await api("GET", "/v1/companies/" + co + "/lookalikes")).status, 200);
+      const idet = await api("GET", "/v1/companies/" + co);
+      eq(co + ": detail 200", idet.status, 200);
+      ok(co + ": tech and signals come back as lists", idet.status === 200 &&
+        Array.isArray(idet.body.data.tech) && Array.isArray(idet.body.data.signals), JSON.stringify(idet.body).slice(0, 200));
+    }
+  }
+
+  // Roadmap item 7 (AI-1, AI-2): every report listed "site analysis", job
+  // postings, press records and a technology fingerprint, none of which was
+  // ever read, and the opener stated a synthetic signal as fact ("Saw X ...").
+  section("Research names only what it read (roadmap 7)");
+  {
+    // The "No website, job board or press record was consulted" line is the
+    // honest one; every other line must not name a source that was not read.
+    const NEVER_READ = /^(?!No website).*(site analysis|job posting|press record|technology fingerprint|funding &)/i;
+    const imp = await api("POST", "/v1/research", { company_id: "co_imp_part", refresh: true });
+    const isrc = (imp.body && imp.body.data && imp.body.data.sources) || [];
+    ok("imported: sources claim nothing that was not read", isrc.length > 0 && !isrc.some((x) => NEVER_READ.test(x)), JSON.stringify(isrc));
+    ok("imported: sources say the data is your imported list", isrc.some((x) => /imported list/i.test(x)), JSON.stringify(isrc));
+    ok("imported: sources say no website, job board or press record was consulted",
+      isrc.some((x) => /no website, job board or press record was consulted/i.test(x)), JSON.stringify(isrc));
+
+    // A seeded (demo) company that carries signals.
+    const raw = require("../data/db.js").open(DB);
+    const sig = raw.prepare("SELECT c.id AS co, c.signals_json, ct.id AS ct FROM companies c JOIN contacts ct ON ct.company_id=c.id " +
+      "WHERE c.origin='demo' AND c.signals_json LIKE '[\"%' LIMIT 1").get();
+    raw.close();
+    ok("a seeded company with signals exists", !!sig, "");
+    const signals = JSON.parse(sig.signals_json);
+    const dr = await api("POST", "/v1/research", { company_id: sig.co, refresh: true });
+    const dsrc = (dr.body && dr.body.data && dr.body.data.sources) || [];
+    ok("demo: sources claim nothing that was not read", dsrc.length > 0 && !dsrc.some((x) => NEVER_READ.test(x)), JSON.stringify(dsrc));
+    ok("demo: sources say this is sample data", dsrc.some((x) => /sample data/i.test(x)), JSON.stringify(dsrc));
+    const inits = (dr.body && dr.body.data && dr.body.data.initiatives) || [];
+    ok("demo: signals are reported as recorded and not verified, not as public fact",
+      inits.length === signals.length && inits.every((x) => /^Recorded signal \(not verified\): /.test(x)), JSON.stringify(inits));
+    ok("demo: the recommendation asks for a trigger to be verified first",
+      /verify/i.test((dr.body && dr.body.data && dr.body.data.recommendation) || ""), dr.body && dr.body.data && dr.body.data.recommendation);
+
+    const de = await api("POST", "/v1/emails/generate", { contact_id: sig.ct });
+    eq("demo: email generate 200", de.status, 200);
+    const d = (de.body && de.body.data) || {};
+    ok("demo: the opener does not say 'Saw ...'", !/\bSaw\b/.test(d.body || ""), (d.body || "").slice(0, 200));
+    ok("demo: no signal text appears in the subject or body",
+      !signals.some((x) => (d.subject + "\n" + d.body).toLowerCase().includes(String(x).toLowerCase())), d.subject);
+    ok("demo: strength does not claim a live trigger", /sector-level/.test(d.strength || "") && !/trigger/i.test(d.strength || ""), d.strength);
+  }
+
+  // The browser engine works only on the bundled sample data (no origin).
+  {
+    const { ENGINE, DATA } = require("../data/shared.js");
+    const co = DATA.companies.find((c) => c.signals && c.signals.length);
+    const r = ENGINE.deepResearch(co);
+    ok("browser engine: sources label the bundled data as sample", r.sources.some((x) => /sample data/i.test(x)) &&
+      !r.sources.some((x) => /^(?!No website).*(site analysis|job posting|press record|fingerprint)/i.test(x)), JSON.stringify(r.sources));
+  }
+
   // ----------------------------------------------------------- campaigns
   section("Campaigns");
   const nc = await api("POST", "/v1/campaigns", { name: "Test Campaign", goal: "Book a call", budget: 5 });
@@ -217,6 +302,8 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
 
   // compliance intent auto-suppresses
   const fresh2 = threads.find((c) => !c.hot && c.id !== fresh.id);
+  // QA-16 (F3): the block below used to vanish without a FAIL if the seed changed.
+  ok("found a second thread for the unsubscribe checks", !!fresh2, "");
   if (fresh2) {
     const un = await api("POST", "/v1/conversations/" + fresh2.id + "/inbound", { body: "Please remove me from your list and do not contact me again." });
     eq("unsubscribe classified", un.body.classification.intent, "Unsubscribe");
@@ -329,11 +416,17 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
   eq("reject missing url", (await api("POST", "/v1/webhooks", { events: ["lead.hot"] })).status, 400);
 
   // now that a hook subscribes to lead.replied, a new inbound must reach it
-  const fresh3 = (await api("GET", "/v1/conversations")).body.data.find((c) => c.status === "Sent");
+  // QA-16 (F3): this looked for status "Sent", which no seeded conversation
+  // has, so the check below never ran. Any open thread takes an inbound reply.
+  const fresh3 = (await api("GET", "/v1/conversations")).body.data
+    .find((c) => c.status !== "Closed" && c.id !== fresh.id && (!fresh2 || c.id !== fresh2.id));
+  ok("found an open thread for the webhook check", !!fresh3, "");
   if (fresh3) {
+    const repliedBefore = (await api("GET", "/v1/webhooks/deliveries")).body.data.filter((d) => d.event === "lead.replied").length;
     await api("POST", "/v1/conversations/" + fresh3.id + "/inbound", { body: "Thanks, I will take a look." });
     const whd2 = await api("GET", "/v1/webhooks/deliveries");
-    ok("newly subscribed hook receives its event", whd2.body.data.some((d) => d.event === "lead.replied"), "");
+    ok("newly subscribed hook receives its event",
+      whd2.body.data.filter((d) => d.event === "lead.replied").length === repliedBefore + 1, "before=" + repliedBefore);
   }
   eq("delete webhook 200", (await api("DELETE", "/v1/webhooks/" + wnew.body.id)).status, 200);
   eq("delete unknown webhook -> 404", (await api("DELETE", "/v1/webhooks/wh_nope")).status, 404);
@@ -414,7 +507,13 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
 
     const list = await api("GET", "/v1/org/brands");
     eq("lists one brand identity", list.body.data.length, 1);
-    eq("and reports the org fallback alongside it", typeof list.body.org_legal_name, "string");
+    // QA-16 (F15): typeof "string" passed for an empty string.
+    const rawOrg = require("../data/db.js").open(DB);
+    const orgLegal = rawOrg.prepare("SELECT legal_name FROM organizations WHERE id=(SELECT org_id FROM api_keys WHERE revoked=0 LIMIT 1)").get().legal_name;
+    rawOrg.close();
+    ok("and reports the org fallback alongside it", typeof list.body.org_legal_name === "string" &&
+      list.body.org_legal_name.trim().length > 0 && list.body.org_legal_name === orgLegal,
+      JSON.stringify([list.body.org_legal_name, orgLegal]));
 
     // The footer is where this has to show up, so assert there and not
     // only on the endpoint that wrote it.
@@ -535,6 +634,132 @@ function section(t) { console.log("\n\x1b[1m" + t + "\x1b[0m"); }
     eq("an Active mailbox cannot be added while armed", lb.armedActive, 409);
     eq("public route traffic is rate limited per address", lb.publicLimited, 429);
     eq("public traffic does not use up the operator's allowance", lb.operatorAfter, 200);
+  }
+
+  section("Route table: the routes with no other HTTP test (QA-15)");
+  {
+    // qa.md §2 lists these as untested. Every one refuses an anonymous
+    // caller, each one that validates its input gives a 400, and the reads
+    // give a 200. There are no happy paths for drain, calendar, autopilot or
+    // arming: those change what is sent or need Google.
+    const raw = require("../data/db.js").open(DB);
+    const camp = raw.prepare("SELECT id FROM campaigns LIMIT 1").get().id;
+    const conv = raw.prepare("SELECT id, contact_id FROM conversations LIMIT 1").get();
+    const icp = raw.prepare("SELECT id FROM icps LIMIT 1").get().id;
+    const org = raw.prepare("SELECT org_id FROM api_keys WHERE revoked=0 LIMIT 1").get().org_id;
+    raw.prepare("INSERT OR IGNORE INTO alerts (id,org_id,kind,severity,subject,detail,state,count,first_at,last_at) VALUES ('al_qa15',?,'qa15_probe','warn','qa15','route table probe','OPEN',1,?,?)")
+      .run(org, Date.now(), Date.now());
+    const before = {
+      audit: raw.prepare("SELECT COUNT(*) n FROM audit_logs").get().n,
+      autopilot: raw.prepare("SELECT autopilot, send_armed FROM organizations WHERE id=?").get(org),
+      jobs: raw.prepare("SELECT COUNT(*) n FROM jobs WHERE state='QUEUED'").get().n,
+    };
+    raw.close();
+
+    const ROUTES = [
+      ["PATCH", "/v1/autopilot", { autopilot: false }],
+      ["GET", "/v1/icps"], ["PATCH", "/v1/icps/" + icp, { approved: false }],
+      ["GET", "/v1/segments"],
+      ["GET", "/v1/alerts"], ["POST", "/v1/alerts/al_qa15/ack", {}], ["POST", "/v1/alerts/al_qa15/resolve", { reason: "checked it" }],
+      ["GET", "/v1/sends/skip-report"],
+      ["GET", "/v1/imports"], ["GET", "/v1/imports/imp_nope"], ["POST", "/v1/import", { csv: "email\n" }], ["GET", "/v1/import/template"],
+      ["GET", "/v1/consent/bases"], ["GET", "/v1/consent/coverage"],
+      ["GET", "/v1/contacts/" + conv.contact_id + "/consent"], ["POST", "/v1/contacts/" + conv.contact_id + "/consent", { basis: "express" }],
+      ["GET", "/v1/pipeline"], ["PATCH", "/v1/conversations/" + conv.id + "/pipeline", { stage: "Won" }],
+      ["POST", "/v1/campaigns/" + camp + "/sequence", { sequence: [] }], ["POST", "/v1/campaigns/" + camp + "/preview", { contact_id: conv.contact_id }],
+      ["POST", "/v1/campaigns/" + camp + "/enrol", { contact_ids: [conv.contact_id] }], ["GET", "/v1/campaigns/" + camp + "/status"],
+      ["POST", "/v1/jobs/drain", {}], ["POST", "/v1/jobs/job_nope/revive", {}],
+      ["GET", "/v1/replies"], ["POST", "/v1/replies/poll", {}],
+      ["GET", "/v1/calendar/slots"], ["POST", "/v1/calendar/book", { contact_id: conv.contact_id, start: Date.now() + 86400000 }],
+      ["GET", "/v1/clearance"], ["POST", "/v1/clearance", { subject: "x", granted_by: "y" }],
+      ["POST", "/v1/readiness/arm", { armed: true, skip_dns: true }],
+    ];
+    const anonFailures = [];
+    for (const [m, p, b] of ROUTES) {
+      const r = await api(m, p, b, null);
+      if (r.status !== 401) anonFailures.push(m + " " + p + " -> " + r.status);
+    }
+    ok("every route in the table refuses an anonymous caller with 401 (" + ROUTES.length + " routes)", !anonFailures.length, anonFailures.join("; "));
+    const after = require("../data/db.js").open(DB);
+    const changed = {
+      audit: after.prepare("SELECT COUNT(*) n FROM audit_logs").get().n,
+      autopilot: after.prepare("SELECT autopilot, send_armed FROM organizations WHERE id=?").get(org),
+      jobs: after.prepare("SELECT COUNT(*) n FROM jobs WHERE state='QUEUED'").get().n,
+      alert: after.prepare("SELECT state FROM alerts WHERE id='al_qa15'").get().state,
+    };
+    after.close();
+    ok("and the anonymous calls changed nothing (audit, autopilot, arming, jobs, the alert)",
+      changed.audit === before.audit && JSON.stringify(changed.autopilot) === JSON.stringify(before.autopilot) &&
+      changed.autopilot.send_armed === 0 && changed.jobs === before.jobs && changed.alert === "OPEN",
+      JSON.stringify({ before, changed }));
+    eq("logout is public by design: an anonymous logout is 200", (await api("POST", "/v1/auth/logout", {}, null)).status, 200);
+
+    // Validation: each of these must refuse its bad input with a 400.
+    const BAD = [
+      ["POST", "/v1/clearance", {}, "missing_fields"],
+      ["POST", "/v1/contacts/" + conv.contact_id + "/consent", {}, "consent_invalid"],
+      ["POST", "/v1/alerts/al_qa15/resolve", { reason: "no" }, "reason_required"],
+      ["PATCH", "/v1/conversations/" + conv.id + "/pipeline", { stage: "Bogus" }, "bad_stage"],
+      ["POST", "/v1/campaigns/" + camp + "/sequence", { sequence: [] }, "invalid_sequence"],
+      ["POST", "/v1/campaigns/" + camp + "/preview", {}, "missing_contact_id"],
+      ["POST", "/v1/campaigns/" + camp + "/enrol", { contact_ids: [] }, "no_contact_ids"],
+      ["POST", "/v1/import", {}, "missing_csv"],
+      ["POST", "/v1/calendar/book", {}, null],
+    ];
+    for (const [m, p, b, code] of BAD) {
+      const r = await api(m, p, b);
+      ok(m + " " + p.replace(/\/(cmp|ct|pe|cnv|icp)_[\w-]*/g, "/:id") + " with bad input is 400" + (code ? " " + code : ""),
+        r.status === 400 && (!code || (r.body && r.body.error === code)), r.status + " " + JSON.stringify(r.body).slice(0, 120));
+    }
+    // Unknown ids are 404 (or 409 for a job that cannot be revived), never 500.
+    eq("PATCH /v1/icps/:unknown is 404", (await api("PATCH", "/v1/icps/icp_nope", { approved: true })).status, 404);
+    eq("POST /v1/alerts/:unknown/ack is 404", (await api("POST", "/v1/alerts/al_nope/ack", {})).status, 404);
+    eq("GET /v1/imports/:unknown is 404", (await api("GET", "/v1/imports/imp_nope")).status, 404);
+    eq("POST /v1/jobs/:unknown/revive is 409", (await api("POST", "/v1/jobs/job_nope/revive", {})).status, 409);
+
+    // Reads.
+    const READS = ["/v1/icps", "/v1/segments", "/v1/alerts", "/v1/sends/skip-report", "/v1/imports", "/v1/import/template",
+      "/v1/consent/bases", "/v1/consent/coverage", "/v1/contacts/" + conv.contact_id + "/consent", "/v1/pipeline",
+      "/v1/campaigns/" + camp + "/status", "/v1/replies", "/v1/clearance"];
+    const readFailures = [];
+    for (const p of READS) {
+      const r = await api("GET", p);
+      if (r.status !== 200 || !r.body || typeof r.body !== "object") readFailures.push(p + " -> " + r.status);
+    }
+    ok("every read route in the table answers 200 with a JSON body (" + READS.length + " routes)", !readFailures.length, readFailures.join("; "));
+    const alerts = (await api("GET", "/v1/alerts")).body.data || [];
+    ok("the alert list includes the open probe alert", alerts.some((a) => a.id === "al_qa15"), JSON.stringify(alerts.map((a) => a.id)));
+  }
+
+  section("The Claude prompts never ask for an unverified trigger (roadmap item 7, AI-2)");
+  {
+    // A child process with a stand-in SDK and a fake key: the claude provider
+    // is chosen, nothing leaves the machine.
+    const probe = require("child_process").spawnSync(process.execPath,
+      ["--no-warnings", path.join(__dirname, "support", "ai-prompt-probe.js")],
+      { env: Object.assign({}, process.env, { ANTHROPIC_API_KEY: "fake-key-for-tests" }), encoding: "utf8", timeout: 20000 });
+    let got = null;
+    try { got = JSON.parse(probe.stdout.trim().split("\n").pop()); } catch (e) {}
+    ok("the probe ran on the claude provider without falling back", !!got && got.provider === "claude" &&
+      got.emailProvider === "claude" && got.researchProvider === "claude", (probe.stderr || "") + (probe.stdout || "").slice(0, 300));
+    const emailCall = got && got.calls.find((c) => c.tool === "record_email");
+    const researchCall = got && got.calls.find((c) => c.tool === "record_research");
+    const sys = emailCall ? emailCall.system : "";
+    const user = emailCall ? emailCall.user : "";
+    ok("the email prompt no longer says to anchor the opener on a trigger", !!emailCall && !/anchor the opener|trigger when one exists/i.test(sys), sys);
+    ok("the email prompt forbids citing or implying a trigger, signal, event or funding",
+      /do not cite, mention or imply/i.test(sys) && /trigger/.test(sys) && /signal/.test(sys) && /event/.test(sys) && /funding/.test(sys), sys);
+    let payload = {};
+    try { payload = JSON.parse(user); } catch (e) {}
+    ok("the email payload carries no signals, angles or why_now",
+      !!emailCall && !("signals" in (payload.company || {})) && !("angles" in payload) && !("why_now" in payload), Object.keys(payload).join());
+    ok("no recorded signal or funding detail reaches the email prompt in any field",
+      !!emailCall && !/Hiring sales leaders|Published AI policy|hiring revenue|AI policy|Series B|\$12M|capital/i.test(user), user.slice(0, 300));
+    ok("it carries pain points and product fit instead",
+      Array.isArray(payload.painPoints) && payload.painPoints.length > 0 && typeof payload.productFit === "string" && payload.productFit.length > 0,
+      JSON.stringify({ painPoints: payload.painPoints, productFit: payload.productFit }));
+    ok("the research prompt labels signals 'Recorded signal (not verified)'",
+      !!researchCall && /Recorded signal \(not verified\)/.test(researchCall.system), researchCall && researchCall.system);
   }
 
   console.log(`\n\x1b[1m${pass} passed, ${fail} failed\x1b[0m`);

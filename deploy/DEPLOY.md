@@ -180,8 +180,10 @@ sudo sqlite3 /var/lib/drd-lead-engine/drd.db ".backup '/root/drd-$(date +%F).db'
 `/var/lib/drd-lead-engine/drd.db*`, start it again. It does **not** re-seed: a
 fresh database starts empty, with one disarmed organization and no contacts.
 Demo data is only ever created by `npm run seed` (which sets `DRD_DEMO=1`).
-Never run the seed against the pilot database: it also clears the suppression
-list. Take a backup first (`npm run backup`, below).
+Never run the seed against the pilot database. It refuses any database that
+is not a demo or empty one (real contacts, consents, suppressions, sends or
+mailboxes), so a wipe of the suppression list fails safe, but take a backup
+first anyway (`npm run backup`, below).
 
 ---
 
@@ -235,10 +237,53 @@ losing the volume.
 **Restore** (service stopped):
 
 ```bash
-node server/data/backup.js --verify /path/to/drd-YYYYMMDD-HHMMSS.db   # must print "ok": true
-cp /path/to/drd-YYYYMMDD-HHMMSS.db "$DRD_DB_PATH"
-rm -f "$DRD_DB_PATH-wal" "$DRD_DB_PATH-shm"
+npm run restore -- /path/to/drd-YYYYMMDD-HHMMSS.db
+# on a host: sudo -u drd env DRD_DB_PATH=/var/lib/drd-lead-engine/drd.db \
+#   node /opt/drd-lead-engine/server/data/backup.js --restore /path/to/drd-YYYYMMDD-HHMMSS.db
 ```
 
+It verifies the backup (integrity check), refuses to restore a file over
+itself, and refuses while `$DRD_DB_PATH-wal` holds data (a sign the service is
+still running; `--force` overrides). It then copies the backup next to the
+database and checks the copy, writes a safety snapshot of the database it is
+replacing (`pre-restore-*.db` in the backup folder, never pruned), renames the
+copy into place, deletes the old `-wal` and `-shm` files and verifies the
+result. It prints the restored row counts.
+
+**A running server blocks the restore, even with `--force`.** The server writes
+its pid to `$DRD_DB_PATH.server.pid` when it starts and removes it when it
+stops. While that pid is alive, restore refuses with `server_running`: a
+restore under a live server loses everything the server writes after the
+rename, unsubscribes included, and an empty `-wal` does not prove the server is
+stopped. Run `systemctl stop drd-lead-engine` (or stop the container) first. A
+lock left by a crash names a dead pid and is ignored. The check only sees
+servers on the same host: never restore from a second machine or container
+that shares the database volume. Run one server per database: a second start
+leaves the first server's lock alone, but once the first server stops, nothing
+protects the second one from a restore.
+
+Before the copy goes live it is made safe:
+
+- A file without the app's tables is refused (`not_a_drd_database`), even
+  with `--force`.
+- **Every organization is disarmed**, with a `disarm` audit row by `restore`
+  (listed under `disarmed`). `--force` does not skip this.
+- **Suppressions and consent revocations** in the database being replaced are
+  carried forward (`carriedForward`), so an unsubscribe recorded after the
+  backup is not undone. If you restored to undo a mistaken mass-suppression,
+  remove those rows by hand afterwards.
+- **Sends recorded after the backup** are not carried forward. They are listed
+  under `sendsNotInBackup`. Re-arming may send those steps again: check the
+  mailbox's Sent folder for them first.
+
 Then start the service, and check `/v1/readiness` and the suppression count
-before re-arming. Practise this once on a copy before the pilot.
+before re-arming. Practise this once on a copy before the pilot:
+
+```bash
+export DRD_DB_PATH="$PWD/tmp/restore-drill/drd.db"
+DRD_DEMO=1 node server/data/seed.js "$DRD_DB_PATH"
+npm run backup
+# delete some rows, then:
+npm run restore -- tmp/restore-drill/backups/drd-*.db   # counts come back
+npm run readiness
+```

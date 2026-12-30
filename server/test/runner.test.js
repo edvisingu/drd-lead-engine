@@ -10,6 +10,7 @@
  * to a prospect, so these are correctness tests rather than polish.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");
@@ -171,6 +172,37 @@ section("Crash safety — an expired lease is reclaimed");
   ok("work was not lost", db.prepare("SELECT state FROM jobs WHERE id=?").get(e.id).state === "DONE");
 }
 
+section("A handler can ask for its job to come back later, on the same row");
+{
+  let runs = 0;
+  const later = Date.now() + 3600000;
+  runner.register("not_yet", async () => { runs++; return { decision: "not_yet", rescheduleAt: later }; });
+  const e = runner.enqueue(db, ORG, "not_yet", { n: 7 }, { idempotencyKey: "not_yet:7" });
+  const before = db.prepare("SELECT COUNT(*) n FROM jobs").get().n;
+  const r = await runner.drain(db);
+  ok("the handler ran once", runs === 1, "runs=" + runs);
+  ok("the summary counts it as rescheduled, not done or retried", r.rescheduled === 1 && r.done === 0 && r.retried === 0,
+    JSON.stringify(r).slice(0, 160));
+  const row = db.prepare("SELECT state, run_at, attempts, error, idempotency_key, lease_until, worker FROM jobs WHERE id=?").get(e.id);
+  ok("the same row is QUEUED again at the requested time", row.state === "QUEUED" && row.run_at === later, JSON.stringify(row));
+  ok("attempts are reset, so waiting never burns retries", row.attempts === 0, "attempts=" + row.attempts);
+  ok("no error, no lease, no worker", row.error === null && row.lease_until === null && row.worker === null, JSON.stringify(row));
+  ok("it keeps its idempotency key", row.idempotency_key === "not_yet:7");
+  ok("no new row was created", db.prepare("SELECT COUNT(*) n FROM jobs").get().n === before);
+  ok("a repeated enqueue is still a duplicate of that row",
+    runner.enqueue(db, ORG, "not_yet", { n: 7 }, { idempotencyKey: "not_yet:7" }).id === e.id);
+  const again = await runner.drain(db);
+  ok("it is not run again before that time", again.claimed === 0 && runs === 1, "claimed=" + again.claimed);
+  for (let i = 0; i < 5; i++) {
+    db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, e.id);
+    await runner.drain(db);
+  }
+  const after = db.prepare("SELECT state, attempts FROM jobs WHERE id=?").get(e.id);
+  ok("five more deferrals: still QUEUED, never DEAD, still one row", runs === 6 && after.state === "QUEUED" &&
+    after.attempts === 0 && db.prepare("SELECT COUNT(*) n FROM jobs WHERE kind='not_yet'").get().n === 1, JSON.stringify(after));
+  db.prepare("UPDATE jobs SET state='DONE' WHERE id=?").run(e.id); // out of the way of later sections
+}
+
 section("Two workers cannot claim the same job");
 {
   runner.register("contended", async () => "ok");
@@ -259,7 +291,11 @@ section("Queue health is observable");
   const st = runner.stats(db, ORG);
   ok("states are counted", typeof st.byState === "object" && Object.keys(st.byState).length > 0,
     JSON.stringify(st.byState));
-  ok("dead jobs are grouped by kind", Array.isArray(st.dead));
+  // QA-16 (F13): was Array.isArray(st.dead). Earlier sections left DEAD jobs.
+  const deadInDb = db.prepare("SELECT kind, COUNT(*) n FROM jobs WHERE org_id=? AND state='DEAD' GROUP BY kind ORDER BY kind").all(ORG)
+    .map((r) => r.kind + ":" + r.n).join(",");
+  const deadInStats = st.dead.slice().sort((a, b) => (a.kind < b.kind ? -1 : 1)).map((r) => r.kind + ":" + r.n).join(",");
+  ok("dead jobs are grouped by kind", deadInDb.length > 0 && deadInStats === deadInDb, deadInStats + " vs " + deadInDb);
   ok("registered handlers are listed", st.handlers.includes("echo"));
   // Make something overdue and confirm it is reported: this is how "nothing is
   // draining" becomes visible instead of being inferred from silence.
@@ -282,6 +318,74 @@ section("A handler throwing does not stop the batch");
   const r = await runner.drain(db, { batchSize: 10 });
   ok("the good jobs still completed", done.length >= 4, "done=" + done.join(","));
   ok("the failure was recorded as a retry, not a crash", r.retried >= 1, JSON.stringify(r).slice(0, 140));
+}
+
+section("Two connections in two threads never claim the same job (QA-14)");
+{
+  // The "two workers" section above shares one connection in one thread. Here
+  // each worker thread opens its own connection to the same file, the way two
+  // processes would, and both claim one job at a time as fast as they can.
+  const { Worker } = require("node:worker_threads");
+  const file = path.join(tmp, "race.db");
+  const rdb = open(file);
+  rdb.prepare("INSERT INTO organizations (id,name,plan,credits_included,credits_used,autopilot,created_at) VALUES ('org_race','Race','Growth',0,0,0,?)").run(Date.now());
+  const N = 200;
+  const ids = [];
+  for (let i = 0; i < N; i++) ids.push(runner.enqueue(rdb, "org_race", "race.job", { i }).id);
+  rdb.close();
+
+  const gate = new Int32Array(new SharedArrayBuffer(8));
+  const code = `
+    const { workerData, parentPort } = require("node:worker_threads");
+    const { open } = require(workerData.dbModule);
+    const runner = require(workerData.runnerModule);
+    const gate = new Int32Array(workerData.gate);
+    // The connections are opened one after the other. Two open() calls at the
+    // same moment can fail with "database is locked": db.js runs
+    // PRAGMA journal_mode before PRAGMA busy_timeout. db.js is frozen; the
+    // proposed one-line diff is in NOTES.md. Only the claims race here.
+    while (Atomics.load(gate, 0) !== workerData.order) {}
+    const db = open(workerData.file);
+    Atomics.add(gate, 0, 1);
+    while (Atomics.load(gate, 0) < 2) {}          // both threads start claiming together
+    const claimed = [], errors = [];
+    let empty = 0;
+    while (empty < 3) {
+      try {
+        const got = runner.claim(db, workerData.name, 1);
+        if (got.length) { empty = 0; for (const j of got) claimed.push(j.id); }
+        else empty++;
+        // A 1 ms pause between claims. Without it, SQLite's busy handler
+        // sleeps while the other thread re-takes the lock in a tight loop,
+        // one thread claims all 200, and the race this tests never happens.
+        Atomics.wait(gate, 1, 0, 1);
+      } catch (e) { errors.push(String(e && (e.code || e.message))); if (errors.length > 50) break; }
+    }
+    db.close();
+    parentPort.postMessage({ claimed, errors });`;
+  const run = (name, order) => new Promise((resolve, reject) => {
+    const w = new Worker(code, { eval: true, workerData: { name, order, file, gate: gate.buffer,
+      dbModule: require.resolve("../data/db.js"), runnerModule: require.resolve("../sending/runner.js") } });
+    w.once("message", resolve);
+    w.once("error", reject);
+  });
+  const [a, b] = await Promise.all([run("thread_a", 0), run("thread_b", 1)]);
+  const all = a.claimed.concat(b.claimed);
+  const dupes = all.filter((x, i) => all.indexOf(x) !== i);
+  ok("no job id is claimed by both connections", dupes.length === 0, "dupes=" + dupes.slice(0, 5).join(","));
+  ok("every one of the " + N + " jobs is claimed", all.length === N && ids.every((x) => all.includes(x)), "claimed=" + all.length);
+  ok("both threads did claim work (the race was real)", a.claimed.length > 0 && b.claimed.length > 0,
+    "a=" + a.claimed.length + " b=" + b.claimed.length);
+  ok("no SQLITE_BUSY or other error in either thread", a.errors.length === 0 && b.errors.length === 0,
+    JSON.stringify(a.errors.concat(b.errors).slice(0, 3)));
+  const check = open(file);
+  const rows = check.prepare("SELECT worker, attempts, COUNT(*) n FROM jobs WHERE org_id='org_race' GROUP BY worker, attempts").all();
+  check.close();
+  ok("the database agrees: each job is RUNNING once, owned by the thread that claimed it",
+    rows.every((r) => r.attempts === 1) &&
+    rows.find((r) => r.worker === "thread_a").n === a.claimed.length && rows.find((r) => r.worker === "thread_b").n === b.claimed.length,
+    JSON.stringify(rows));
+  console.log("       (thread A claimed " + a.claimed.length + ", thread B " + b.claimed.length + ")");
 }
 
   console.log("\n" + "=".repeat(60));

@@ -8,6 +8,7 @@
  * duplicate step, a 3am send, and a lead that silently stops with no record.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");
@@ -333,6 +334,88 @@ section("A paused campaign stops sending");
   const res = await seqs.runStep(db, ORG, { campaignId: cid, contactId: ct, step: 1 });
   ok("a paused campaign does not send", res.decision === "campaign_not_active", JSON.stringify(res));
   ok("nothing was sent", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
+  // Roadmap item 2 (ARCH-1): the step used to end there, its job DONE, so the
+  // follow-up was lost for good once the campaign was resumed.
+  ok("the step is deferred, not dropped", res.deferredUntil > Date.now() + 50 * 60000 &&
+    res.deferredUntil <= Date.now() + 3600000, JSON.stringify(res));
+  // The runner puts the same job row back for then (rescheduleAt), so runStep
+  // itself enqueues nothing: an extra row each hour grew the jobs table for as
+  // long as the campaign stayed paused.
+  ok("it asks the runner to bring its job back then", res.rescheduleAt === res.deferredUntil, JSON.stringify(res));
+  ok("runStep enqueued no job of its own",
+    !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct + "%"));
+  const key = "seq:" + cid + ":" + ct + ":1";
+  const job = runner.enqueue(db, ORG, "sequence.step", { campaignId: cid, contactId: ct, step: 1 }, { idempotencyKey: key });
+  await runner.drain(db, { batchSize: 10 });
+  const row = db.prepare("SELECT state, run_at FROM jobs WHERE id=?").get(job.id);
+  ok("through the runner, a queued job will run it again in about an hour", row.state === "QUEUED" &&
+    row.run_at > Date.now() + 50 * 60000 && row.run_at <= Date.now() + 3600000, JSON.stringify(row));
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, job.id);
+  await runner.drain(db, { batchSize: 10 });
+  ok("a second run queues no second job", db.prepare(
+    "SELECT COUNT(*) n FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct + "%").n === 1);
+  db.prepare("UPDATE campaigns SET status='Completed' WHERE id=?").run(cid); // let its job finish
+  db.prepare("UPDATE jobs SET run_at=? WHERE id=?").run(Date.now() - 1, job.id);
+  await runner.drain(db, { batchSize: 10 });
+}
+
+section("A campaign paused for days keeps one job per step, and sends once on resume");
+{
+  const tick = async (cid) => {
+    db.prepare("UPDATE jobs SET run_at=? WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
+      .run(Date.now() - 1, '%"campaignId":"' + cid + '"%');
+    await runner.drain(db, { batchSize: 10 });
+  };
+  const cid = mkCampaign(SEQ2, { status: "Paused" });
+  const ct = mkContact("longpause@longpauseclub.example", "Long Pause Director");
+  ok("a lead can be staged on a paused campaign", seqs.enrol(db, ORG, cid, [ct]).enrolled === 1);
+  const jobsOf = () => db.prepare("SELECT state, COUNT(*) n FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ? GROUP BY state")
+    .all('%"contactId":"' + ct + '"%');
+  for (let i = 0; i < 48; i++) await tick(cid); // two days of hourly wake-ups
+  const rows = jobsOf();
+  ok("48 hourly ticks while paused leave exactly one sequence.step row for the lead",
+    rows.length === 1 && rows[0].state === "QUEUED" && rows[0].n === 1, JSON.stringify(rows));
+  ok("nothing was sent while paused", !db.prepare("SELECT 1 FROM sends WHERE campaign_id=?").get(cid));
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  const sent = db.prepare("SELECT state FROM sends WHERE campaign_id=? AND step=1").all(cid);
+  ok("after resuming, step 1 goes out exactly once", sent.map((s) => s.state).join() === "SENT", JSON.stringify(sent));
+}
+
+section("Enrolling before Active, and pausing mid-sequence, strand nobody (ARCH-1)");
+{
+  const tick = async (cid) => {
+    db.prepare("UPDATE jobs SET run_at=? WHERE kind='sequence.step' AND state='QUEUED' AND payload_json LIKE ?")
+      .run(Date.now() - 1, '%"campaignId":"' + cid + '"%');
+    await runner.drain(db, { batchSize: 10 });
+  };
+  const sendsOf = (cid, step) => db.prepare("SELECT state FROM sends WHERE campaign_id=? AND step=?").all(cid, step);
+
+  const cid = mkCampaign(SEQ2, { status: "Draft" });
+  const ct = mkContact("staged@stagedclub.example", "Staged Director");
+  ok("a Draft campaign can be staged", seqs.enrol(db, ORG, cid, [ct]).enrolled === 1);
+  await runner.drain(db, { batchSize: 10 });
+  ok("staged step 1 does not send while Draft", sendsOf(cid, 1).length === 0);
+  ok("the lead is still Queued", db.prepare("SELECT status FROM campaign_leads WHERE campaign_id=?").get(cid).status === "Queued");
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("once Active, step 1 goes out", sendsOf(cid, 1).map((s) => s.state).join() === "SENT", JSON.stringify(sendsOf(cid, 1)));
+
+  db.prepare("UPDATE campaigns SET status='Paused' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("step 2 does not send while Paused", sendsOf(cid, 2).length === 0);
+  db.prepare("UPDATE campaigns SET status='Active' WHERE id=?").run(cid);
+  await tick(cid);
+  ok("after resuming, step 2 goes out once", sendsOf(cid, 2).map((s) => s.state).join() === "SENT", JSON.stringify(sendsOf(cid, 2)));
+  ok("and the lead finishes", db.prepare("SELECT status FROM campaign_leads WHERE campaign_id=?").get(cid).status === "Done");
+
+  const done = mkCampaign(SEQ2, { status: "Completed" });
+  const ct2 = mkContact("over@overclub.example", "Over Director");
+  db.prepare("INSERT INTO campaign_leads (id,campaign_id,contact_id,status,step,added_at) VALUES (?,?,?,'Queued',0,?)")
+    .run(id("cl"), done, ct2, Date.now());
+  const r = await seqs.runStep(db, ORG, { campaignId: done, contactId: ct2, step: 1 });
+  ok("a Completed campaign still drops the step", r.decision === "campaign_not_active" && !r.deferredUntil &&
+    !db.prepare("SELECT 1 FROM jobs WHERE kind='sequence.step' AND payload_json LIKE ?").get("%" + ct2 + "%"), JSON.stringify(r));
 }
 
 section("An out-of-office reply defers the next step instead of sending into the void");
@@ -389,9 +472,13 @@ section("Status reporting answers 'where is everybody'");
   ok("leads are counted by status", Object.keys(st.leadsByStatus).length > 0, JSON.stringify(st.leadsByStatus));
   ok("sends are counted by state", (st.sendsByState.SENT || 0) === 5, JSON.stringify(st.sendsByState));
   ok("pending steps are counted", st.stepsPending === 5, "pending=" + st.stepsPending);
-  ok("reply rate is null before any reply", st.replyRatePct === 0 || st.replyRatePct === null,
+  // QA-16 (F13): these accepted 0 or null, and any array.
+  ok("reply rate is 0 with five sent and no reply", st.replyRatePct === 0 && st.realReplies === 0,
     String(st.replyRatePct));
-  ok("skip reasons are listed", Array.isArray(st.skipReasons));
+  ok("no skip reasons when every send went out", Array.isArray(st.skipReasons) && st.skipReasons.length === 0,
+    JSON.stringify(st.skipReasons));
+  const idle = seqs.status(db, ORG, mkCampaign(SEQ2));
+  ok("reply rate is null when nothing was sent", idle.replyRatePct === null, String(idle.replyRatePct));
 }
 
 section("A stopped lead can be resumed by a person, safely (FIX-3, ARCH-1)");

@@ -19,7 +19,8 @@ const suppression = require("../compliance/suppression");
 const { id } = require("./db");
 
 /* Minimal RFC-pragmatic CSV parser: quoted fields, embedded commas, escaped
- * quotes, CRLF. No dependency, and the shape of real exported lists. */
+ * quotes, CRLF, and lone CR (old Mac exports; QA-11 found these collapsed
+ * into one header row). No dependency, and the shape of real exported lists. */
 function parseCsv(text) {
   const rows = [];
   let row = [], field = "", inQ = false;
@@ -34,8 +35,8 @@ function parseCsv(text) {
     }
     if (ch === '"') { inQ = true; continue; }
     if (ch === ",") { row.push(field); field = ""; continue; }
-    if (ch === "\r") continue;
-    if (ch === "\n") { row.push(field); rows.push(row); row = []; field = ""; continue; }
+    if (ch === "\r" && text[i + 1] === "\n") continue;
+    if (ch === "\n" || ch === "\r") { row.push(field); rows.push(row); row = []; field = ""; continue; }
     field += ch;
   }
   if (field.length || row.length) { row.push(field); rows.push(row); }

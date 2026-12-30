@@ -119,27 +119,27 @@ These items touch the frozen files (`consent.js`, `sending.js`, `readiness.js`, 
 | Pri | Item | Source |
 |---|---|---|
 | 1 | Approval items A4 to A8 (A1 to A3 done) | above |
-| 2 | Campaign lifecycle traps: enrolling before Active ends step jobs as DONE; disarmed marks leads Blocked; pausing strands follow-ups | ARCH-1, BE-7 |
+| 2 | Campaign lifecycle traps. ~~Enrolling before Active ends step jobs as DONE; pausing strands follow-ups~~ **Done**: a step for a Draft or Paused campaign is deferred an hour, not dropped. **Open (owner decision):** disarmed still marks leads Blocked; recovery is the audited resume route (17) | ARCH-1, BE-7 |
 | 3 | ~~Intent-name mismatch~~ **Done**: hot comes from the classifier's own table | ARCH-3 |
 | 4 | ~~`campaigns.sent` counts drafts~~ **Done**: counts come from the sends table | ARCH-2 |
 | 5 | ~~Reply polling: one page, no Promotions~~ **Done**: up to 10 pages, all categories | BE-15 |
-| 6 | Research and email generation crash (500) on imported companies (`co.sub` null) | AI-3 |
-| 7 | Research lists sources it never consulted; demo "signals" stated as fact | AI-1, AI-2 |
+| 6 | ~~Research and email generation crash (500) on imported companies (`co.sub` null)~~ **Done**: lists hydrate as lists, and copy leaves a missing field out instead of printing `null`/`undefined` | AI-3 |
+| 7 | ~~Research lists sources it never consulted; demo "signals" stated as fact~~ **Done** (interim): `sources` names what the report was built from (sample data, your imported list, or fields you hold) and says no website, job board or press record was consulted; signals are "Recorded signal (not verified)", and the deterministic opener and subject never cite one. The Claude path (`server/intel/ai.js`) now follows the same rule: its email prompt forbids citing or implying any trigger, signal, event or funding, the email payload no longer carries signals, angles or why_now (it carries pain points and product fit), and its research prompt labels signals "Recorded signal (not verified)". Per-claim provenance and signals with `source_url`/`observed_at` still need a schema change | AI-1, AI-2 |
 | 8 | ~~Logout doesn't invalidate the session~~ **Done**: revocable sessions | SEC-3 |
 | 9 | ~~Proxy-wide login lockout~~ **Done**: `DRD_TRUSTED_PROXY_HEADER` | SEC-7 |
 | 10 | ~~No CSP~~ **Done** | SEC-11 |
 | 11 | Tenant isolation: most tables have no org_id. Fine for one tenant; **never add a second org or a third-party key** | SEC-1 |
-| 12 | The Personal pages screen doesn't show `reviewer_notes` yet | `c78f13e` |
+| 12 | ~~The Personal pages screen doesn't show `reviewer_notes` yet~~ **Done**: `GET /v1/assets` recomputes them for drafts from the research the draft was built from (no new column), and the draft card shows them as "Research notes, for you only". Approved pages and the public `/p/` page never carry them | `c78f13e` |
 | 13 | Daily cap is off on DST changeover days | BE-16 |
 | 14 | Fixed +2 h retry caps throughput at about 12/day per mailbox at default settings | IND-11 |
-| 15 | Test backlog QA-3 to QA-18 (one test per readiness check, bounce thresholds, Gmail 429/invalid_grant, purge across all tables) | `docs/audit/qa.md` |
+| 15 | Test backlog QA-4 to QA-18 (bounce thresholds, Gmail 429/invalid_grant, purge across all tables, ...). **QA-3 done**: one test per blocking readiness check (`stress.js` 14b). **QA-4 done**: health thresholds at their exact lines (`stress.js` 7b). **QA-6 done** as a pin of today's behaviour (every Gmail failure is FAILED and the lead Blocked; no automatic retry, owner's call), and it fixed the invalid_grant reconnect hint (`transport.test.js`). **QA-13 done**: public page edge cases over HTTP (`assets.test.js`). **QA-5 done**: restart mid-send (`transport.test.js`); status of the rest in `qa.md` | `docs/audit/qa.md` |
 | 16 | Remaining Companies/People/Search/Research screens are sample-only (now labelled) | UI-2 |
 | 17 | **Done:** `POST /v1/campaigns/:id/resume` (reason, eligibility, mailbox decision for ambiguous attempts). Was: **NeedsReview / Blocked leads cannot be resumed.** There is no route or UI, and re-enrol is refused. Enrolling while disarmed strands every lead (SQL only). Needs an audited "resume after review" route | FIX-3 (review of fixes) |
-| 18 | Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead | FIX-2 |
-| 19 | CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode | FIX-8 |
+| 18 | ~~Overlapping runs raise a false critical `send_needs_review` and leave a stale `exit_reason` on an active lead~~ **Done** in one process: the loser returns `in_flight` with no alert, and advancing a lead clears `exit_reason`. A cross-process overlap still raises the alert (it is genuinely ambiguous); alerts are never auto-resolved | FIX-2 |
+| 19 | ~~CSRF compares Host case-sensitively (`LOCALHOST` refused); Host is not validated against DNS rebinding in no-password mode~~ **Done**: Host and Origin are compared through the URL parser (case, default port). DNS rebinding was already fixed (`isLoopbackHost`; `api.test.js` "a rebound Host cannot use the loopback fallback") | FIX-8 |
 | 20 | ~~Concurrent calendar bookings send two invites~~ **Done**: reservation row | FIX-16 |
-| 21 | A reply-poll job that ends DONE is never revived by `ensurePolling` | IND-14 |
-| 22 | `npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at. Never run it against the pilot DB | review of fixes |
+| 21 | ~~A reply-poll job that ends DONE is never revived by `ensurePolling`~~ **Done**: it is queued again as a recurring job (a job stuck RUNNING, IND-3, is still open) | IND-14 |
+| 22 | ~~`npm run seed` wipes the suppression list of whatever DB `DRD_DB_PATH` points at~~ **Done**: the seed refuses any database that is not demo or empty, and wipes and fills in one transaction | review of fixes |
 
 ## External requirements and pilot prerequisites
 
@@ -151,6 +151,6 @@ These are not code.
 3. Sender identity (legal name, mailing address, contact) set on the org.
 4. A real list of about 30 with consent provenance, imported with zero rejections.
 5. **Clearance from external legal counsel and the CPA**, recorded in the system. Arming refuses without it.
-6. Exactly **one** server instance; a backup of the SQLite file before arming.
+6. Exactly **one** server instance; a backup of the SQLite file before arming. Restore is `npm run restore -- <file>` (stress-test finding 3; practised on a throwaway copy on 2026-12-21; practise it once on the pilot host too).
 7. The owner's decisions on A1 to A8.
 8. Run in **draft mode only**, and read every draft and every personal page before sending.

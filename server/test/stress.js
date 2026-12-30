@@ -17,6 +17,7 @@
  * org-wide, and a large import stays correct and bounded in time.
  */
 "use strict";
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 
 const fs = require("fs");
@@ -297,6 +298,75 @@ function mkMailbox(db, orgId, over) {
       "state=" + r.state + " reason=" + r.skip_reason);
   }
 
+  // ============================ 7b. health thresholds at their exact lines
+  // QA-4: enforceHealth at the boundaries. Rows are written straight into
+  // sends so each case has an exact rate: 19 vs 20 sends (the sample floor),
+  // bounce 1.99/2.00/3.99/4.00 %, complaint 0.1/0.3 %, and a window that
+  // drops sends older than 7 days.
+  section("Health thresholds hold at their exact lines (QA-4)");
+  {
+    const DAY = 86400000;
+    const NOW = Date.now();
+    const co = mkCompany(db, "import");
+    const ct = mkContact(db, co, "import", "health@healthco.example");
+    const ins = db.prepare("INSERT INTO sends (id,org_id,contact_id,mailbox_id,state,queued_at,attempted_at) VALUES (?,?,?,?,?,?,?)");
+    // One fresh org and mailbox per case; rows as { state: count }, at `at`.
+    const run = (label, rows, at) => {
+      const orgId = freshOrg(db, { armed: true });
+      const address = "qa4-" + label.replace(/[^\w]+/g, "-") + "@sender.example";
+      const mb = mkMailbox(db, orgId, { address });
+      db.exec("BEGIN");
+      for (const [state, n] of Object.entries(rows)) {
+        for (let i = 0; i < n; i++) ins.run(id("sn"), orgId, ct, mb, state, at || NOW, at || NOW);
+      }
+      db.exec("COMMIT");
+      const res = sending.enforceHealth(db, orgId, mb, NOW);
+      const kinds = db.prepare("SELECT kind FROM alerts WHERE org_id=? AND subject=?").all(orgId, address).map((a) => a.kind).sort();
+      const status = db.prepare("SELECT status FROM mailboxes WHERE id=?").get(mb).status;
+      return { res, kinds, status, detail: label + ": " + JSON.stringify({ kinds, status, rates: res.rates }) };
+    };
+    const none = (o) => o.kinds.length === 0 && o.status === "Active" && o.res.paused === false;
+
+    // The sample floor: 20 sends.
+    let o = run("floor-19", { SENT: 18, BOUNCED: 1 });
+    ok("19 sends with one bounce (5.3%): below the floor, no alert and no pause", none(o) && o.res.rates.actionable === false, o.detail);
+    o = run("floor-19-all-bounced", { BOUNCED: 19 });
+    ok("19 sends all bounced: still below the floor, nothing fires", none(o), o.detail);
+    o = run("floor-20", { SENT: 19, BOUNCED: 1 });
+    ok("20 sends with one bounce (5%): actionable, and the mailbox pauses",
+      o.res.rates.actionable === true && o.status === "Paused" && o.kinds.join() === "mailbox_paused", o.detail);
+
+    // Bounce warn line 2%, pause line 4%.
+    o = run("bounce-1.99", { SENT: 9801, BOUNCED: 199 });
+    ok("bounce 1.99%: no alert", Math.abs(o.res.rates.bouncePct - 1.99) < 1e-9 && none(o), o.detail);
+    o = run("bounce-2.00", { SENT: 49, BOUNCED: 1 });
+    ok("bounce 2.00%: a warning, no pause", o.kinds.join() === "bounce_rate_warn" && o.status === "Active", o.detail);
+    o = run("bounce-3.99", { SENT: 9601, BOUNCED: 399 });
+    ok("bounce 3.99%: still a warning, no pause", Math.abs(o.res.rates.bouncePct - 3.99) < 1e-9 &&
+      o.kinds.join() === "bounce_rate_warn" && o.status === "Active", o.detail);
+    o = run("bounce-4.00", { SENT: 48, BOUNCED: 2 });
+    ok("bounce 4.00%: paused, with a critical alert", o.status === "Paused" && o.res.reason === "Bounce" &&
+      o.kinds.join() === "mailbox_paused", o.detail);
+
+    // Complaint warn line 0.1%, pause line 0.3%.
+    o = run("complaint-below-0.1", { SENT: 1000, COMPLAINED: 1 });
+    ok("complaint 0.0999% (1 in 1001): no alert", o.res.rates.complaintPct < 0.1 && none(o), o.detail);
+    o = run("complaint-0.1", { SENT: 999, COMPLAINED: 1 });
+    ok("complaint 0.1%: a warning, no pause", o.kinds.join() === "complaint_rate_warn" && o.status === "Active", o.detail);
+    o = run("complaint-below-0.3", { SENT: 998, COMPLAINED: 3 });
+    ok("complaint 0.2997% (3 in 1001): a warning, no pause", o.res.rates.complaintPct < 0.3 &&
+      o.kinds.join() === "complaint_rate_warn" && o.status === "Active", o.detail);
+    o = run("complaint-0.3", { SENT: 997, COMPLAINED: 3 });
+    ok("complaint 0.3%: paused, with a critical alert", o.status === "Paused" && o.res.reason === "Complaint" &&
+      o.kinds.join() === "mailbox_paused", o.detail);
+
+    // The 7-day window rolls: old sends drop out of both numerator and floor.
+    o = run("window-old", { SENT: 40, BOUNCED: 10 }, NOW - 7 * DAY - 1000);
+    ok("sends just over 7 days old drop out: 25% bounce, nothing fires", none(o) && o.res.rates.sent === 0, o.detail);
+    o = run("window-edge", { SENT: 40, BOUNCED: 10 }, NOW - 7 * DAY + 1000);
+    ok("the same sends just inside 7 days still pause the mailbox", o.status === "Paused" && o.res.rates.sent === 50, o.detail);
+  }
+
   // ================================= 8. unsubscribe is immediate, org-wide
   section("Unsubscribe — immediate, and covers every brand");
   {
@@ -429,6 +499,68 @@ function mkMailbox(db, orgId, over) {
     }
   }
 
+  // =================================== 11b. CSV edge cases (QA-11)
+  section("Import — CSV edge cases parse as RFC 4180 says (QA-11)");
+  {
+    const P = importer.parseCsv;
+    const one = (text) => P(text).records;
+    let r = one('email,name\n"a@x.example","Smith, Jane"\n');
+    ok("a quoted comma stays in its field", r.length === 1 && r[0].name === "Smith, Jane", JSON.stringify(r));
+    r = one('email,name\na@x.example,"Line one\nline two"\nb@x.example,B\n');
+    ok("an embedded newline stays in its field, and the next row still parses",
+      r.length === 2 && r[0].name === "Line one\nline two" && r[1].email === "b@x.example", JSON.stringify(r));
+    r = one('email,name\na@x.example,"She said ""yes"""\n');
+    ok("doubled quotes are one quote", r[0].name === 'She said "yes"', JSON.stringify(r));
+    r = one("email,name\r\na@x.example,A\r\nb@x.example,B\r\n");
+    ok("CRLF line endings", r.length === 2 && r[1].name === "B", JSON.stringify(r));
+    r = one("email,name\ra@x.example,A\rb@x.example,B\r");
+    ok("lone CR line endings (old Mac exports) are rows too", r.length === 2 && r[0].email === "a@x.example" && r[1].name === "B", JSON.stringify(r));
+    r = one("email,name\r\na@x.example,\"A\r\nB\"\r\n");
+    ok("a CRLF inside quotes is kept", r.length === 1 && r[0].name === "A\r\nB", JSON.stringify(r));
+    const bom = P("﻿email,name\na@x.example,A\n");
+    ok("a UTF-8 BOM does not hide the first column", bom.header[0] === "email" && bom.records[0].email === "a@x.example", JSON.stringify(bom.header));
+    const hdr = P("  Email , Consent Basis ,NAME\na@x.example,express,A\n");
+    ok("header whitespace and case are normalised", hdr.header.join() === "email,consent_basis,name" && hdr.records[0].consent_basis === "express",
+      JSON.stringify(hdr.header));
+    r = one("email,name\na@x.example,A\n\n,\nb@x.example,B\n");
+    ok("blank and all-empty rows are skipped", r.length === 2, JSON.stringify(r));
+    r = one("email,name,title\na@x.example,A\n");
+    ok("a short row gets empty strings, not undefined", r[0].title === "", JSON.stringify(r));
+    r = one("email,name\na@x.example,A");
+    ok("a last row without a newline is kept", r.length === 1 && r[0].name === "A");
+
+    // End to end through importCsv.
+    const orgId = freshOrg(db);
+    const today = new Date().toISOString().slice(0, 10);
+    db.prepare("INSERT INTO suppressions (id,org_id,type,value,reason,scope,created_at) VALUES (?,?,'Person','gone@edgeco.example','Unsubscribed','Global',?)")
+      .run("sup_" + orgId, orgId, Date.now());
+    const head = "Email,Name,Company,Consent_Basis,Consent_Captured_At,Consent_Source";
+    const csvText = "﻿" + [head,
+      '"quoted@edgeco.example","Smith, Jane",EdgeCo,express,' + today + ',"Signed up, at an event"',
+      'formula@edgeco.example,"=HYPERLINK(""http://x.example"")",EdgeCo,express,' + today + ",Signed up",
+      "Gone@EdgeCo.example,Gone Person,EdgeCo,express," + today + ",Signed up",
+      "crlf@edgeco.example,Crlf Person,EdgeCo,express," + today + ",Signed up",
+    ].join("\r\n") + "\r\n";
+    const res = await importer.importCsv(db, orgId, csvText, { skipMx: true });
+    ok("a BOM, mixed-case headers and CRLF import cleanly", res.ok === true && res.accepted === 3, JSON.stringify(res).slice(0, 200));
+    ok("a suppressed address in the file is rejected with a reason",
+      res.rejectedByReason.suppressed === 1 && res.rejectedRows.some((x) => x.reason === "suppressed" && /gone@edgeco/i.test(JSON.stringify(x))),
+      JSON.stringify(res.rejectedRows));
+    const stored = db.prepare("SELECT name FROM contacts WHERE email='formula@edgeco.example'").get();
+    // Formula cells are stored as given and neutralised on export (csvCell,
+    // client.test.js QA-12). Pinned so a change either way is noticed.
+    ok("a formula cell is stored verbatim (neutralised on export, not here)", stored && stored.name === '=HYPERLINK("http://x.example")', JSON.stringify(stored));
+    ok("a quoted comma reaches the contact row", (db.prepare("SELECT name FROM contacts WHERE email='quoted@edgeco.example'").get() || {}).name === "Smith, Jane");
+
+    // Not UTF-8: a Latin-1 file decoded as UTF-8 turns é into U+FFFD. The
+    // importer receives a string, so it cannot recover the byte; pinned.
+    const latin1 = Buffer.from(head + "\nlatin@edgeco.example,Jos\xe9 Latin,EdgeCo,express," + today + ",Signed up\n", "latin1").toString("utf8");
+    const res3 = await importer.importCsv(db, orgId, latin1, { skipMx: true });
+    const lat = db.prepare("SELECT name FROM contacts WHERE email='latin@edgeco.example'").get();
+    ok("a Latin-1 file is accepted with U+FFFD in place of the lost character (pinned)",
+      res3.ok === true && lat && lat.name === "Jos� Latin", JSON.stringify(lat));
+  }
+
   // ======================================= 12. large import stays correct
   section("Scale — a large import stays correct and bounded");
   {
@@ -510,6 +642,123 @@ function mkMailbox(db, orgId, over) {
       blocking.map((b) => b.key + "=" + b.status).join(","));
     const armRes = await readiness.arm(db, orgId2, true, "stress", { skipDns: true });
     ok("arming is refused while authentication is unverified", armRes.ok === false);
+  }
+
+  // ================= 14b. every blocking check blocks on its own (QA-3)
+  // Start from a gate that passes in full, break exactly one check, and
+  // require arm() to refuse naming only that check. Each case gets its own
+  // throwaway database: demo contacts count globally, and earlier sections
+  // here create some. DNS and Gmail's send-as lookup are stubbed; nothing
+  // leaves this machine, and every mailbox is dry-run or a fake transport.
+  section("Readiness gate — each blocking check blocks on its own (QA-3)");
+  {
+    const dnsMod = require("node:dns");
+    const gmailMod = require("../sending/transports/gmail.js");
+    const realResolveTxt = dnsMod.resolveTxt, realSendAs = gmailMod.verifiedSendAs;
+    const realPublicUrl = process.env.DRD_PUBLIC_URL;
+    const prevGmailDraft = sending.transports["gmail-draft"];
+    let dnsMode = "good";
+    dnsMod.resolveTxt = (name, cb) => setImmediate(() => {
+      if (dnsMode === "unreachable") return cb(Object.assign(new Error("no network"), { code: "ECONNREFUSED" }));
+      if (/^_dmarc\./.test(name)) return cb(null, [["v=DMARC1; p=reject; rua=mailto:dmarc@gate.example"]]);
+      cb(null, dnsMode === "no_spf" ? [["google-site-verification=x"]] : [["v=spf1 include:_spf.google.com -all"]]);
+    });
+    let sendAsList = [];
+    gmailMod.verifiedSendAs = async () => ({ ok: true, addresses: sendAsList.map((a) => ({ address: a, pending: false })) });
+
+    let n = 0;
+    const passing = (opts) => {
+      const o = opts || {};
+      const gdb = open(path.join(tmp, "gate-" + (++n) + ".db"));
+      const org = freshOrg(gdb);
+      const mb = mkMailbox(gdb, org, { address: "out@gate.example", provider: o.provider });
+      const c = mkContact(gdb, mkCompany(gdb, "import"), "import", "ready@readyco.example");
+      grantConsent(gdb, org, c, "express");
+      gdb.prepare("INSERT INTO clearances (id,org_id,subject,granted_by,recorded_by,note,at) VALUES (?,?,?,?,?,?,?)")
+        .run(id("cl"), org, "Outbound activation", "Counsel and CPA", "stress", "QA-3 fixture", Date.now());
+      return { gdb, org, mb, c };
+    };
+    const reset = () => { dnsMode = "good"; sendAsList = ["out@gate.example"]; process.env.DRD_PUBLIC_URL = "https://leads.example.invalid"; };
+    try {
+      reset();
+      const base = passing();
+      const full = await readiness.evaluate(base.gdb, base.org);
+      ok("the fixture passes every blocking check", full.canArm === true,
+        full.checks.filter((c) => c.blocking && c.status !== "pass").map((c) => c.key + "=" + c.status).join(","));
+      const armed = await readiness.arm(base.gdb, base.org, true, "stress");
+      ok("so arm() arms it", armed.ok === true && armed.armed === true &&
+        base.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(base.org).send_armed === 1, JSON.stringify(armed).slice(0, 200));
+      ok("and writes an arm audit row", !!base.gdb.prepare("SELECT 1 FROM audit_logs WHERE org_id=? AND action='arm'").get(base.org));
+      const off = await readiness.arm(base.gdb, base.org, false, "stress");
+      ok("disarm works and is audited", off.ok === true && off.armed === false &&
+        base.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(base.org).send_armed === 0 &&
+        !!base.gdb.prepare("SELECT 1 FROM audit_logs WHERE org_id=? AND action='disarm'").get(base.org));
+      base.gdb.close();
+
+      // [blocking key, how to break it, keys expected to fail]. Two checks
+      // cannot fail alone: with no real contact there is no consent coverage,
+      // and with no active mailbox there is no sending domain to check.
+      const cases = [
+        ["no_demo_data", (f) => mkContact(f.gdb, mkCompany(f.gdb, "demo"), "demo")],
+        ["has_real_contacts", (f) => f.gdb.prepare("DELETE FROM consents").run(), ["consent_coverage", "has_real_contacts"]],
+        ["consent_coverage", (f) => {
+          const c2 = mkContact(f.gdb, mkCompany(f.gdb, "import"), "import", "lapsed@readyco.example");
+          grantConsent(f.gdb, f.org, c2, "express");
+          f.gdb.prepare("UPDATE consents SET revoked_at=? WHERE contact_id=?").run(Date.now(), c2);
+        }],
+        ["sender_identification", (f) => f.gdb.prepare("UPDATE organizations SET legal_name=NULL WHERE id=?").run(f.org)],
+        ["has_active_mailbox", (f) => f.gdb.prepare("UPDATE mailboxes SET status='Disabled' WHERE id=?").run(f.mb),
+          ["email_authentication", "has_active_mailbox"]],
+        ["transport_available", (f) => f.gdb.prepare("UPDATE mailboxes SET provider='no-such-provider' WHERE id=?").run(f.mb)],
+        ["mailbox_timezone", (f) => f.gdb.prepare("UPDATE mailboxes SET timezone='Mars/Olympus' WHERE id=?").run(f.mb)],
+        ["sender_send_as", () => { sendAsList = ["someone-else@gate.example"]; }, null, { provider: "gmail-draft" }],
+        ["no_critical_alerts", (f) => sending.raise(f.gdb, f.org, "qa3_probe", "critical", "probe", "QA-3 probe")],
+        ["unsubscribe_url", () => { process.env.DRD_PUBLIC_URL = "http://leads.example.invalid"; }],
+        ["email_authentication", () => { dnsMode = "no_spf"; }],
+        ["clearance_recorded", (f) => f.gdb.prepare("DELETE FROM clearances WHERE org_id=?").run(f.org)],
+      ];
+      // A fake gmail-draft transport so the send-as case is not also a
+      // transport_available failure. Put back exactly as found afterwards.
+      sending.registerTransport("gmail-draft", { send() { return { ok: false, error: "QA-3 fake, never used" }; } });
+      for (const [key, breakIt, expect, opts] of cases) {
+        reset();
+        const f = passing(opts);
+        const pre = await readiness.evaluate(f.gdb, f.org);
+        if (!pre.canArm) {
+          ok(key + ": the fixture passed before breaking it", false,
+            pre.checks.filter((c) => c.blocking && c.status !== "pass").map((c) => c.key).join(","));
+          f.gdb.close(); continue;
+        }
+        breakIt(f);
+        const r = await readiness.arm(f.gdb, f.org, true, "stress");
+        const named = (r.checks || []).map((c) => c.key).sort().join(",");
+        ok(key + ": arm() refuses, naming only " + (expect || [key]).join(" + "),
+          r.ok === false && r.error === "readiness_failed" && named === (expect || [key]).join(","), named || JSON.stringify(r).slice(0, 160));
+        ok(key + ": the org stays disarmed",
+          f.gdb.prepare("SELECT send_armed FROM organizations WHERE id=?").get(f.org).send_armed === 0);
+        f.gdb.close();
+      }
+      // Unverifiable DNS is not a pass.
+      reset(); dnsMode = "unreachable";
+      const u = passing();
+      const ur = await readiness.arm(u.gdb, u.org, true, "stress");
+      ok("email_authentication: unreachable DNS is unverified and still blocks",
+        ur.ok === false && (ur.checks || []).map((c) => c.key + "=" + c.status).join() === "email_authentication=unverified",
+        JSON.stringify(ur.checks || ur).slice(0, 160));
+      u.gdb.close();
+      // Every blocking key the gate produced on a passing fixture, plus the
+      // conditional ones, has a case above.
+      const covered = new Set(cases.map((c) => c[0]));
+      const blockingKeys = full.checks.filter((c) => c.blocking).map((c) => c.key).concat(["mailbox_timezone", "sender_send_as"]);
+      ok("every blocking check has a case", blockingKeys.every((k) => covered.has(k)),
+        blockingKeys.filter((k) => !covered.has(k)).join(","));
+    } finally {
+      dnsMod.resolveTxt = realResolveTxt;
+      gmailMod.verifiedSendAs = realSendAs;
+      process.env.DRD_PUBLIC_URL = realPublicUrl;
+      if (prevGmailDraft) sending.transports["gmail-draft"] = prevGmailDraft;
+      else delete sending.transports["gmail-draft"];
+    }
   }
 
   // ===================================== 15. concurrency on the same cap

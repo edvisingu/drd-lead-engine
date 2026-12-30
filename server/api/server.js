@@ -205,13 +205,17 @@ function create(opts) {
   const J = (o) => JSON.stringify(o);
   const parseJSON = (s, d) => { try { return JSON.parse(s); } catch (e) { return d; } };
 
+  // Imported rows have only name, domain, industry, country and city, and
+  // JSON.parse(null) is null, not the default. The lists must be lists or
+  // research and email generation throw on them (roadmap item 6, AI-3).
   function hydrateCompany(r) {
     if (!r) return null;
+    const list = (s) => { const v = parseJSON(s, []); return Array.isArray(v) ? v : []; };
     return { id: r.id, name: r.name, domain: r.domain, industry: r.industry, sub: r.sub,
       country: r.country, region: r.region, city: r.city, size: r.size, revenue: r.revenue,
-      founded: r.founded, traffic: r.traffic, tech: parseJSON(r.tech_json, []),
-      signals: parseJSON(r.signals_json, []), funding: parseJSON(r.funding_json, null),
-      desc: r.description, pains: parseJSON(r.pains_json, []) };
+      founded: r.founded, traffic: r.traffic, tech: list(r.tech_json),
+      signals: list(r.signals_json), funding: parseJSON(r.funding_json, null),
+      desc: r.description, pains: list(r.pains_json), origin: r.origin };
   }
   const hydrateContact = (r) => r && ({ id: r.id, companyId: r.company_id, name: r.name, title: r.title,
     seniority: r.seniority, department: r.department, email: r.email, emailStatus: r.email_status,
@@ -445,7 +449,13 @@ function create(opts) {
       const origin = req.headers.origin;
       if (origin) {
         let same = false;
-        try { same = new URL(origin).host === req.headers.host; } catch (e) { same = false; }
+        // Both sides through the URL parser with the Origin's scheme, so case
+        // and a spelled-out default port compare equal (roadmap item 19,
+        // FIX-8). A Host carrying userinfo, a path or spaces never matches.
+        try {
+          const o = new URL(origin), host = String(req.headers.host || "");
+          same = !!host && !/[@/\\?#\s]/.test(host) && o.host === new URL(o.protocol + "//" + host).host;
+        } catch (e) { same = false; }
         if (!same) return send(403, { error: "cross_site_request", message: "Requests from another site are refused." });
       }
       const hasBody = Number(req.headers["content-length"] || 0) > 0 || !!req.headers["transfer-encoding"];
@@ -581,6 +591,13 @@ if (require.main === module) {
   } catch (e) {
     console.error("Database check failed:", e.message);
   }
+
+  // Mark this database as served, so a restore refuses to replace it under a
+  // running server (it would lose every write after the rename, unsubscribes
+  // included). Removed on exit; a lock left by a crash names a dead pid and is
+  // ignored by restore.
+  try { require("../data/backup.js").holdServerLock(require("../data/db.js").DEFAULT_DB); }
+  catch (e) { console.error("Could not write the server lock:", e.message); }
 
   // Register job handlers before the loop starts, so an enqueued job never
   // finds its kind unregistered and dies as a deployment error.

@@ -31,6 +31,7 @@
     "test:transport": "node --no-warnings server/test/transport.test.js",
     "test:ui:required": "node --no-warnings server/test/ui/flow.test.js --require-ui",
     "backup": "node --no-warnings server/data/backup.js",
+    "restore": "node --no-warnings server/data/backup.js --restore",
     "test:ops": "node --no-warnings server/test/ops.test.js",
     "test:finder": "node --no-warnings server/test/finder.test.js",
     "find-leads": "node --no-warnings scripts/find-leads.js",

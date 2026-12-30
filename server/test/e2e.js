@@ -9,9 +9,13 @@
  * to the static file server, so the public unsubscribe link in every outgoing
  * message 404'd. Nothing below the HTTP layer could have found that.
  */
+require("./support/clean-env.js"); // QA-17: no real credentials or auth settings from the shell
 const { finish } = require("./support/exit.js");
 const os=require("os"),fs=require("fs"),nodePath=require("path");
-const path=nodePath.join(fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-")),"e2e.db");
+const tmpDir=fs.mkdtempSync(nodePath.join(os.tmpdir(),"drd-e2e-"));
+// QA-17: removed on every exit (pass, fail or crash), not only on success.
+process.on("exit",()=>{ try{fs.rmSync(tmpDir,{recursive:true,force:true});}catch(e){} });
+const path=nodePath.join(tmpDir,"e2e.db");
 process.env.DRD_DB_PATH=path;
 process.env.DRD_PUBLIC_URL="https://leads.example.invalid";
 process.env.DRD_ADMIN_PASSWORD="e2e-test-password";
@@ -116,7 +120,7 @@ srv.listen(0,"127.0.0.1",async()=>{
 
   console.log("\n9. Unauthenticated access to private routes is refused");
   const bad=await fetch(base+"/v1/readiness");
-  ok("readiness requires auth",bad.status===401||bad.status===403,bad.status);
+  ok("readiness requires auth (401, QA-16 F14)",bad.status===401,bad.status);
 
   console.log("\n10. Reply polling is scheduled for a Gmail mailbox, and callers cannot pick the credential");
   r=await call("POST","/v1/mailboxes",{address:"replies@example.invalid",provider:"gmail-draft",status:"Active",credential_env:"GMAIL_REFRESH_E2E",daily_cap:20,min_gap_seconds:0});

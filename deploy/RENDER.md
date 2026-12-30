@@ -27,8 +27,7 @@ For the real engine, with real contacts and a database that persists, use
 2. Allow Render to read the `edvisingu/drd-lead-engine` repository when GitHub
    asks.
 3. **New → Blueprint**. Pick `edvisingu/drd-lead-engine` and the branch to run
-   (`main`, or `student-build/phase1-safe-parallel` until `render.yaml` is
-   merged into `main`).
+   (`main`; `render.yaml` is on `main`).
 4. Render reads `render.yaml` and asks for two values:
    - **DRD_ADMIN_PASSWORD**: the password testers will share (12+ characters).
    - **DRD_PUBLIC_URL**: `https://leadgen.drdverse.com` if you will do step 2,

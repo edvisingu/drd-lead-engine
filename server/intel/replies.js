@@ -544,8 +544,22 @@ function ensurePolling(db, runner, opts) {
     const r = runner.enqueue(db, mb.org_id, "replies.poll", { mailboxId: mb.id }, {
       idempotencyKey: "replies.poll:" + mb.id, repeatEveryMs: every,
     });
-    if (r.duplicate && r.state === "DEAD") runner.revive(db, mb.org_id, r.id);
-    out.push({ mailboxId: mb.id, jobId: r.id, created: !r.duplicate, revived: r.duplicate && r.state === "DEAD" });
+    let revived = false;
+    if (r.duplicate && r.state === "DEAD") revived = !!runner.revive(db, mb.org_id, r.id).ok;
+    if (r.duplicate) {
+      // A poll enqueued once without a repeat (roadmap item 21, IND-14) ends
+      // DONE and keeps the key, so this call found it and polling silently
+      // stopped. Queue it again, and make every poll job recur. A RUNNING
+      // job is left alone: the runner already holds its row.
+      const done = db.prepare(
+        "UPDATE jobs SET state='QUEUED', attempts=0, run_at=?, error=NULL, lease_until=NULL, repeat_every_ms=?, updated_at=?" +
+          " WHERE id=? AND state='DONE'"
+      ).run(Date.now(), every, Date.now(), r.id);
+      if (done.changes) revived = true;
+      db.prepare("UPDATE jobs SET repeat_every_ms=?, updated_at=? WHERE id=? AND state IN ('QUEUED','DEAD') AND repeat_every_ms IS NULL")
+        .run(every, Date.now(), r.id);
+    }
+    out.push({ mailboxId: mb.id, jobId: r.id, created: !r.duplicate, revived });
   }
   return out;
 }
