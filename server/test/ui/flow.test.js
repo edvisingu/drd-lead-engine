@@ -307,6 +307,14 @@ srv.listen(0, '127.0.0.1', async () => {
   }));
   ok("Analytics draws the conversion funnel, stages named in its text alternative",
     more[0].canvas && /Enrolled \d+, Emailed \d+, Hot \d+, Meeting \d+/.test(more[0].label), JSON.stringify(more[0]));
+  const edge = await pg.evaluate(() => {
+    const el = document.querySelector('[data-chart="weekly"]'), c = window.echarts.getInstanceByDom(el);
+    const o = c.getOption(), days = o.xAxis[0].data, last = days[days.length - 1];
+    const g = document.createElement("canvas").getContext("2d");
+    g.font = o.textStyle.fontSize + "px " + o.textStyle.fontFamily;
+    return { last, right: c.convertToPixel({ xAxisIndex: 0 }, last) + g.measureText(last).width / 2, width: c.getWidth() };
+  });
+  ok("the weekly chart has room for its last date", edge.right > 0 && edge.right <= edge.width, JSON.stringify(edge));
   const tt = await pg.evaluate(async () => {
     const box = document.createElement("div");
     box.style.cssText = "position:fixed;left:0;top:0;width:600px;height:180px";
@@ -367,6 +375,17 @@ srv.listen(0, '127.0.0.1', async () => {
       getComputedStyle(document.querySelector(".sidebar")).position, document.querySelector("#page").innerText.length]);
     ok("picking Aluminium applies it, keeps it and closes the menu", th[0] === "aluminium" && th[1] === "aluminium" && !th[2], th.join(","));
     ok("Aluminium moves the rail into a top bar and keeps the same screen", th[3] === "fixed" && Math.abs(th[4] - before) < 40, th[3] + " " + before + "/" + th[4]);
+    // Widened from phone width, the pill must follow: the label on it is white.
+    await pg.setViewportSize({ width: 500, height: 950 }); await pg.reload(); await pg.waitForTimeout(1400);
+    await pg.setViewportSize({ width: 1440, height: 1100 }); await pg.waitForTimeout(500);
+    const pill = await pg.evaluate(() => {
+      const on = document.querySelector(".sidebar .js-nav button.on"), g = document.querySelector(".sidebar .js-nav .nav-glide");
+      if (!on || !g) return { on: !!on, glide: !!g };
+      const a = on.getBoundingClientRect(), z = g.getBoundingClientRect();
+      return { on: true, glide: true, dx: Math.abs(a.left - z.left), dw: Math.abs(a.width - z.width) };
+    });
+    ok("widening from phone width keeps the current screen's highlight under its name",
+      pill.glide && pill.dx < 2 && pill.dw < 2, JSON.stringify(pill));
     await pg.keyboard.press("t"); await pg.waitForTimeout(1400);
     ok("T cycles to the next theme", (await pg.evaluate(() => document.documentElement.dataset.theme)) === "layers");
     await pg.goto(base + "/?theme=signal"); await pg.waitForTimeout(1600);
