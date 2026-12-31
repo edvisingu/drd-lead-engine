@@ -116,7 +116,8 @@
   CHARTS.weekly = (t) => {
     const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [] };
     return Object.assign(chartBase(t), {
-      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+      // The last week's label is centred on the right edge, so half of it needs room.
+      grid: { left: 8, right: 32, top: 12, bottom: 8, containLabel: true },
       xAxis: { type: "category", boundaryGap: false, data: w.labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: t.text } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
       series: [

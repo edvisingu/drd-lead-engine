@@ -84,6 +84,19 @@
       navTops[i] = to;
     });
   }
+  // The rail is hidden on phones and relaid by width, so a resize measures the
+  // highlight afresh. Without it, Aluminium's white label sits on no pill.
+  let glideQueued = false;
+  window.addEventListener("resize", () => {
+    if (glideQueued) return;
+    glideQueued = true;
+    requestAnimationFrame(() => {
+      glideQueued = false;
+      $$(".js-nav .nav-glide").forEach((g) => g.remove());
+      navTops.length = 0;
+      placeNavGlide();
+    });
+  });
 
   // A word that changed in the top bar rolls in rather than swapping.
   function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }

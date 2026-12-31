@@ -4502,7 +4502,8 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
   CHARTS.weekly = (t) => {
     const w = CHART_DATA.weekly || { labels: [], replies: [], meetings: [] };
     return Object.assign(chartBase(t), {
-      grid: { left: 8, right: 16, top: 12, bottom: 8, containLabel: true },
+      // The last week's label is centred on the right edge, so half of it needs room.
+      grid: { left: 8, right: 32, top: 12, bottom: 8, containLabel: true },
       xAxis: { type: "category", boundaryGap: false, data: w.labels, axisTick: { show: false }, axisLine: { show: false }, axisLabel: { color: t.text } },
       yAxis: { type: "value", minInterval: 1, axisLabel: { color: t.text }, splitLine: { lineStyle: { color: t.rule } } },
       series: [
@@ -4725,6 +4726,19 @@ var Lr={},Or={};var Rr,Nr=function(){function t(t,e,n){var i=this;this._sleepAft
       navTops[i] = to;
     });
   }
+  // The rail is hidden on phones and relaid by width, so a resize measures the
+  // highlight afresh. Without it, Aluminium's white label sits on no pill.
+  let glideQueued = false;
+  window.addEventListener("resize", () => {
+    if (glideQueued) return;
+    glideQueued = true;
+    requestAnimationFrame(() => {
+      glideQueued = false;
+      $$(".js-nav .nav-glide").forEach((g) => g.remove());
+      navTops.length = 0;
+      placeNavGlide();
+    });
+  });
 
   // A word that changed in the top bar rolls in rather than swapping.
   function rollIn(el) { A({ targets: el, translateY: [10, 0], opacity: [0, 1], duration: 420, easing: "easeOutExpo" }); }
